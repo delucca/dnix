@@ -1,0 +1,64 @@
+{
+  "output": "C:/Projetos/exemplo/executivo/exemplo-executivo-R00.layout",
+  "template": "C:/Projetos/padrao/prancha-a3.layout",
+  "auto_text": {
+    "Projeto": "Reforma de apartamento",
+    "Cliente": "Nome do cliente",
+    "Endereco": "Rua, número, unidade",
+    "Revisao": "R00",
+    "Data": "13/11/2026"
+  },
+  "pages": [
+    {
+      "name": "03 Layout",
+      "viewports": [
+        {
+          "scene": "PL 03 Layout",
+          "frame_mm": [25, 15, 300, 240],
+          "scale": 50,
+          "render": "vector",
+          "title": "PLANTA DE LAYOUT"
+        }
+      ]
+    },
+    {
+      "name": "07 Forro",
+      "viewports": [
+        {
+          "scene": "FR 07 Forro",
+          "frame_mm": [25, 15, 300, 240],
+          "scale": 50,
+          "render": "vector",
+          "mirror": true,
+          "title": "PLANTA DE FORRO"
+        }
+      ]
+    },
+    {
+      "name": "12 Vistas da cozinha",
+      "viewports": [
+        {
+          "scene": "VT 12 Cozinha parede A",
+          "frame_mm": [25, 15, 145, 115],
+          "scale": 25,
+          "render": "hybrid",
+          "title": "VISTA A"
+        },
+        {
+          "scene": "VT 13 Cozinha parede B",
+          "frame_mm": [180, 15, 145, 115],
+          "scale": 25,
+          "render": "hybrid",
+          "title": "VISTA B"
+        }
+      ],
+      "texts": [
+        {
+          "text": "COTAS EM CENTÍMETROS. CONFERIR MEDIDAS NO LOCAL.",
+          "at_mm": [25, 270],
+          "size_pt": 10
+        }
+      ]
+    }
+  ]
+}
