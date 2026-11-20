@@ -1,7 +1,7 @@
 # desktop
 
 Configure a desktop with Ghostty and Git, plus macOS app copying, home folders and a Chrome debugging session.
-The Home Manager module applies Git settings and Ghostty configuration on every platform; app copying, folder management, Chrome and the optional Siri shortcut guard run only on Darwin.
+The Home Manager module applies Git settings and Ghostty configuration on every platform; app copying, folder management, Chrome and the optional Caps Lock layer run only on Darwin.
 
 ## Use
 
@@ -22,7 +22,7 @@ The module installs Ghostty's app bundle on Darwin. On other platforms it writes
 - [App copying](mac-apps.nix) installs `dnix.macApps.apps` bundles into `/Applications`. That directory must be writable by the user; otherwise activation warns and skips the bundle. Ghostty's self-updater is disabled, so update it through the consumer's flake lock.
 - [Home folder settings](home-folders.nix) create directories, hide them in Finder or link them into iCloud Drive. Existing real directories are left in place with a warning.
 - [Chrome](chrome.nix) uses a separate `~/.chrome-debug-profile` with DevTools on port 9222. `chrome_up [url]` starts it and waits for readiness; `chrome_down` stops that profile. Chrome itself is an external prerequisite.
-- [The Siri guard](siri-shortcut.nix) is opt-in through `dnix.desktop.disableSiriShortcut`. It keeps Ask Siri's keyboard shortcut disabled while retaining the stored shortcut value, and restarts the Siri daemons. The daemons can keep a stale Command listener while the preference reads disabled, so the guard also restarts them whenever Siri logs a keyboard invocation.
+- [The Caps Lock layer](karabiner.nix) is opt-in through `dnix.desktop.capsLayer.enable` and needs Karabiner-Elements installed by the consumer. Holding Caps Lock turns on a layer and tapping it toggles Caps Lock. In the layer, `arrows` keys send plain arrows with no modifiers, `bindings` maps a key to Karabiner `to` events, and every other key is sent with Shift, Control, Option and Command. The module writes `~/.config/karabiner/karabiner.json` as a regular file on each switch, because Karabiner does not reload a symlinked configuration, and sets the virtual keyboard type from `keyboardType`.
 
 ## Git and terminal settings
 
