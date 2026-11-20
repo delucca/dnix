@@ -22,7 +22,7 @@ The module installs Ghostty's app bundle on Darwin. On other platforms it writes
 - [App copying](mac-apps.nix) installs `dnix.macApps.apps` bundles into `/Applications`. That directory must be writable by the user; otherwise activation warns and skips the bundle. Ghostty's self-updater is disabled, so update it through the consumer's flake lock.
 - [Home folder settings](home-folders.nix) create directories, hide them in Finder or link them into iCloud Drive. Existing real directories are left in place with a warning.
 - [Chrome](chrome.nix) uses a separate `~/.chrome-debug-profile` with DevTools on port 9222. `chrome_up [url]` starts it and waits for readiness; `chrome_down` stops that profile. Chrome itself is an external prerequisite.
-- [The Siri guard](siri-shortcut.nix) is opt-in through `dnix.desktop.disableSiriShortcut`. It keeps Ask Siri's keyboard shortcut disabled while retaining the stored shortcut value, and restarts the Siri daemons.
+- [The Siri guard](siri-shortcut.nix) is opt-in through `dnix.desktop.disableSiriShortcut`. It keeps Ask Siri's keyboard shortcut disabled while retaining the stored shortcut value, and restarts the Siri daemons. The daemons can keep a stale Command listener while the preference reads disabled, so the guard also restarts them whenever Siri logs a keyboard invocation.
 
 ## Git and terminal settings
 

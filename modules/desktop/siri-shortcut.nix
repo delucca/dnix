@@ -14,6 +14,16 @@ let
 
     note() { printf '%(%F %T)T %s: %s\n' -1 "$mode" "$1"; }
 
+    if [ "$mode" = hotkey ]; then
+      log stream --style compact \
+        --predicate 'process == "Siri" AND eventMessage CONTAINS "SiriNCActionHotkeyPressBegin"' |
+        while IFS= read -r line; do
+          # The stream's header line echoes the predicate.
+          case "$line" in *" Siri["*) "$0" heal ;; esac
+        done
+      exit 0
+    fi
+
     current=$(defaults read "$domain" "$key" 2>/dev/null) || current=""
 
     if [ -z "$current" ]; then
@@ -23,11 +33,11 @@ let
 
     case "$current" in
       *"enabled = 0;"*)
-        if [ "$mode" != login ]; then
+        if [ "$mode" = watch ]; then
           note "already disabled -- skipping"
           exit 0
         fi
-        note "already disabled -- reasserting, a macOS update leaves the daemons holding a Cmd listener with nothing on disk"
+        note "already disabled -- reasserting, the daemons can hold a Cmd listener with nothing on disk"
         ;;
       *)
         note "enabled flag is set -- disabling, keeping the stored value"
@@ -73,6 +83,11 @@ in
 
     launchd.agents.siri-shortcut-guard-login = agent "login" {
       RunAtLoad = true;
+    };
+
+    launchd.agents.siri-shortcut-guard-hotkey = agent "hotkey" {
+      RunAtLoad = true;
+      KeepAlive = true;
     };
   };
 }
