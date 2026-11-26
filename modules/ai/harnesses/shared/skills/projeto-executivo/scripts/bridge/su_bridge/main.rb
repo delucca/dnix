@@ -6,7 +6,7 @@ require 'socket'
 require 'sketchup'
 
 module SUBridge
-  VERSION = '0.1.0'
+  VERSION = '0.1.1'
   HOST = '127.0.0.1'
   # Other SketchUp bridges default to 9876. A busy port falls back to one the system picks.
   DEFAULT_PORT = 9877
@@ -118,6 +118,9 @@ module SUBridge
 
       reply(answer(@buffer[0, newline]))
       drop_client
+      # What a request leaves behind can be a LayOut document of hundreds of megabytes behind a wrapper of a few
+      # bytes, which gives the collector no reason to run: unreleased, they pile up until SketchUp dies.
+      GC.start
     end
 
     def drop_client

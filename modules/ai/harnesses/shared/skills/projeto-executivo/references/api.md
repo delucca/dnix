@@ -9,6 +9,7 @@ Signatures below come from the SketchUp Ruby API documentation (ruby.sketchup.co
 - How the pieces fit
 - Client
 - Routines
+- Composing sheets
 - Writing Ruby for eval
 - What scripts cannot do
 - Calibrate on a new machine
@@ -19,6 +20,8 @@ Signatures below come from the SketchUp Ruby API documentation (ruby.sketchup.co
 - The bridge writes its port and a random token to `~/.sketchup-bridge.json` at start. The client reads that file; a request without the token is refused.
 - LayOut has no live API. The LayOut Ruby API runs inside SketchUp and reads and writes `.layout` files. Nothing reaches a document that is open in the LayOut app, and saving a file that LayOut has open raises.
 - A call blocks SketchUp's interface until it returns. Rendering viewports and exporting take from seconds to minutes.
+- After each reply the bridge runs Ruby's collector, which is what releases the LayOut documents a routine opened. Bridge 0.1.0 did not: every call kept its document, and SketchUp died in the third build of a 1 GB document. `status` shows the bridge version; after `install`, SketchUp must restart to load it.
+- A SketchUp that dies leaves its documents' working folders in `%LOCALAPPDATA%/SketchUp/SketchUp <year>/LayOut/working`. The folder also serves the LayOut app, so ask before deleting anything there.
 
 ## Client
 
@@ -27,7 +30,9 @@ python3 {baseDir}/scripts/sketchup.py install            # copy the bridge into 
 python3 {baseDir}/scripts/sketchup.py status             # SketchUp version, bridge version, open model
 python3 {baseDir}/scripts/sketchup.py routines           # routines this skill ships
 python3 {baseDir}/scripts/sketchup.py run model_info
+python3 {baseDir}/scripts/sketchup.py --timeout 900 run model_survey --args '{"depth": 4}' > levantamento.json
 python3 {baseDir}/scripts/sketchup.py run scenes --args - < cenas.json
+python3 {baseDir}/scripts/sheets.py lint pranchas.json   # text that would leave the sheet
 python3 {baseDir}/scripts/sketchup.py eval 'Sketchup.active_model.title'
 python3 {baseDir}/scripts/sketchup.py --timeout 1800 run layout_export --args '{"layout": "...", "pdf": "..."}'
 ```
@@ -49,15 +54,83 @@ Each routine's header comment lists every argument. `run <name>` with no argumen
 | Routine | Does | Changes |
 |---|---|---|
 | `model_info` | tags, scenes, styles, section planes, top-level objects with bounds in mm and persistent ids | nothing |
+| `model_survey` | every group and component down to a depth, with its box in world mm and its materials; plan corners of simple solids such as walls; every material with total, floor and wall area and its texture size | nothing |
 | `screenshot` | PNG of the view, optionally after switching to a scene | the active scene, when `scene` is given |
-| `scenes` | creates scenes from a list: camera, section plane, visible tags, style | the model, in one undo step |
-| `layout_build` | builds a new `.layout` from a page list: viewports by scene and scale, titles, texts, auto-text values | writes a new file |
+| `scenes` | creates scenes from a list: from scratch or from an existing scene, with a camera given outright or a view, a section plane, visible tags, a style | the model, in one undo step |
+| `tags` | moves top-level objects to tags by persistent id, creating the tags that are missing | the model, in one undo step |
+| `layout_build` | builds a new `.layout` from a page list: viewports by scene and scale, turned or mirrored; dimensions, callouts, tables, shapes, texts and images; edits to template pages | writes a new file |
 | `layout_inspect` | pages, layers, and each entity's kind, layer, frame, scene, scale and modified flags | nothing |
-| `layout_export` | PDF and one PNG per page | writes new files |
+| `layout_export` | PDF and one PNG per page, with the paper colour printed in the PNG | writes new files |
 
 No routine replaces an existing file: give a new name for every output. `assets/layout-spec-exemplo.json` is a complete `layout_build` argument for an A3 sheet.
 
 Paper coordinates in the arguments are millimetres from the top left corner of the page. The routines convert to the API's inches.
+
+`model_survey` walks every face: a 570 MB model took 100 seconds. Tag visibility belongs to the active scene, so it reports only the hidden flag. A wall whose face is reversed shows its back material: read both sides before naming a finish.
+
+## Composing sheets
+
+`layout_build` takes one JSON object; its header comment lists every key. What a page can hold:
+
+| Key | Makes | Notes |
+|---|---|---|
+| `viewports` | a drawing from a scene | `id` names it for the items below; `scale`, `render`, `rotate` (quarter turns), `mirror`, `background`, `clip_mm` (crop on the page; the camera target stays at the frame centre), `view` (a standard view of the scene: `top`, `front`, `back`, `left`, `right`, `bottom`, `iso`; the scene's tags and hidden objects stay), `anchor` (`model` point in mm and `at_mm` page point: moves the drawing so the point lands there; make the frame large enough around the camera target, then crop with `clip_mm`) |
+| `dimensions` | a linear dimension | `from` and `to`, and `at`: a point its line passes through; the value shown comes back in the reply |
+| `labels` | a callout | a dot on `target`, a leader, and text with a shelf under its first line; `offset_mm` places the text from the target |
+| `tables` | a schedule | `columns_mm`, one row height or a list, `header_rows` in bold; an empty cell stays empty |
+| `shapes` | line, polygon, rect, circle | `fill`, `color`, `stroke_pt`, `dash`; for marks, hatched areas, tile grids, level tags |
+| `texts` | a text | `font`, `size_pt`, `bold`, `color`, `anchor`, `rotate` |
+| `images` | a picture | `path` and `frame_mm` |
+| `clear`, `remove_kinds`, `shift_existing` | edits to a page that came from the template | remove everything, remove some kinds, or move what is there |
+| `insert_at` | a new page between the template's pages | position counting from 1; only for pages beyond the template's |
+
+A point is `[x, y]` in page millimetres, or `[x, y, z]` in model millimetres with `"viewport"` naming the viewport it is seen through. Model points keep working when the viewport is turned or mirrored.
+
+`scripts/sheets.py` writes these objects:
+
+```python
+import sheets
+page = sheets.Page("Terreo - Hidraulica")
+plan = sheets.Plan(page, "Terreo - Hidraulica", frame=[47.6, -4.1, 208.9, 207.0], centre=(-3098, 12014), scale=50, rotate=90, z=1200)
+plan.along_y([6932, 13981, 17082], x=-4831, at=58.4)        # a chain on a row above the drawing
+plan.mark(-3683, 13981, 1)                                  # a code that a table row explains
+plan.callout(-3683, 13981, "Cuba de sobrepor", 150, 120)    # text starting at 150, 120 on the page
+page.add("tables", sheets.table(150, 8, [8, 70, 30], [["Nº", "Aparelho", "Água"], ["1", "Cuba da cozinha", "50 a 60"]]))
+spec = sheets.document("C:/.../projeto-executivo-R00.layout", [page], template="C:/.../prancha.layout")
+problems = [line for item in spec["pages"] for line in sheets.lint(item)]
+```
+
+- `Plan` needs the camera target of the scene as `centre`: it lands on the centre of the frame. Read it with `eval` from `page.camera.target`.
+- `elevation_scenes` turns a list of walls (side looked at, where the cut sits, horizontal and vertical range) into the argument of `scenes` and the facts `Elevation` needs. `Elevation` then places the viewport and gives `widths`, `heights` and `callout`.
+- `lint` estimates text width, so it catches text that leaves the frame or a cell, not text that lands on a drawing: read the export for that.
+- Build a few pages without a template first: a page takes 10 to 20 seconds, a template of several hundred megabytes adds minutes.
+
+Measured on LayOut 2026.1 for Windows:
+
+- `Layout::LinearDimension.new(start, finish, height)` puts a positive height on the side `(dy, -dx)` of the direction of travel, with page y growing downwards. With `auto_scale = false` and `scale = 1.0 / 50`, a dimension between page points shows the model length.
+- Stroke, arrows and font of a dimension live in sub-styles: `style.get_sub_style(Layout::Style::DIMENSION_LINE)` and its siblings, then `set_sub_style`. Setting them on the style itself changes nothing.
+- `viewport.model_to_paper_point` follows a viewport that was turned or mirrored with `transform!`.
+- `Layout::Label` placed its text away from the bounds it was given; the callout is a path and a text instead.
+- `Layout::FormattedText.new("")` raises. A table sets column widths one by one; the given bounds do not stretch them.
+- A document made from nothing has transparent paper, and so does a PNG exported with `print_paper_color` off.
+- Raster rendering of a plain painted wall came out white where SketchUp showed a tint.
+
+### Detail sheets from one scene per piece
+
+Joinery and stone pages can follow the designer's own habit: one perspective scene per piece, with the walls hidden, and its plan and elevations drawn as standard views of that scene in LayOut. Measured on LayOut 2026.1 for Windows:
+
+- A standard view (`view`) centres on the scene camera's target and keeps the viewport scale. Pin it with `anchor`, using a frame of about 300 x 240 mm around the page centre, then crop with `clip_mm`. `layout_build` renders before it anchors, because `model_to_paper_point` keeps the previous camera until a render; a missing render leaves the drawing off its place and cropped, which looks like a squashed drawing.
+- A standard view draws everything the scene leaves visible along the line of sight, so a door in another room can stand in front of the cabinets. Isolate the piece with `tags_only`. Untagged top-level objects stay visible whatever the tags say: cut them away with a section plane, in a style that displays section cuts (`rendering_options['DisplaySectionCuts']`), because a style with section cuts off ignores the active plane. A parallel camera placed inside the room does not help, since SketchUp still draws what is behind its eye.
+- A top view of something under a stair or a wall cabinet shows only the top. Make a second scene without the covering tag for the plan, or draw the hidden outlines dashed.
+- A perspective viewport keeps the scene camera's framing at the frame's aspect ratio. When the piece comes out small, build the frame k times larger (1.15 to 1.8), shift it, and crop it to the wanted frame with `clip_mm`. A scene whose camera frames the piece needs little of this.
+- Turning: `rotate` 90 puts model x down and y to the right, 270 puts x up and y to the left. Choose the turn that puts the wall at the top of the plan and lines the plan up with the elevation under it: `left` view (looking +x) runs model y from right to left, `right` runs it left to right, `front` runs x left to right, `back` right to left.
+
+Reading and saving the user's model:
+
+- When the user's model is open, read it in place with an `eval` that changes nothing. When another model is open, `model.definitions.load(path)` inside `start_operation` and `abort_operation` reads it without opening it; check `model.path` first so the abort never hits the user's model.
+- A group's material shows only on faces left with the default material. When a front's faces carry one material and its group another, the face material is what the model shows: name it, and ask about the other.
+- `screenshot` with `scene` leaves that scene active. Before saving, select again the scene the user had active, so the model opens where they left it.
+- SketchUp keeps one `.skb` backup, the version before the last save. Copy the `.skp` to a folder outside the synced one before the first save, and say where the copy is.
 
 ## Writing Ruby for eval
 
@@ -130,8 +203,10 @@ A connection point without a persistent id draws as disconnected (red) in LayOut
 | Wanted | Instead |
 |---|---|
 | Touch a document open in LayOut | write a new file; the user opens it |
+| Dimensions that follow the model | dimensions between page points with the viewport's scale: right when built, not updated when the model changes |
+| Drop the model a template refers to | removing its viewports leaves the reference in the file; build without the template, or accept a file with two models |
 | Tag, style or camera override per viewport | one scene per drawing |
-| Update or relink model references | the user does it in LayOut (File > Document Setup > References) |
+| Update or relink model references | the user does it in LayOut (File > Document Setup > References). A template that already refers to the model by the same path keeps its own copy, and `add_entity` links every new viewport to that copy: scenes saved after its last update are missing until the reference is updated |
 | Insert scrapbook symbols | the user places them; texts and plain shapes can be scripted |
 | Link a table to a spreadsheet | fill the table cell by cell, or the user imports the file |
 | Named LayOut hatch patterns | image pattern fills only |

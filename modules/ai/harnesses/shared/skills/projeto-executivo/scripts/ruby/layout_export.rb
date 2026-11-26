@@ -40,6 +40,8 @@ if @args['png_folder']
   raise "the folder #{folder} does not exist" unless File.directory?(folder)
   raise "the folder #{folder} is not empty" unless Dir.children(folder).empty?
 
+  # Paper that is not printed exports as transparent, which most viewers show as black. The document on disk keeps its setting.
+  document.page_info.print_paper_color = true
   document.export(File.join(folder, 'pagina.png'), options.merge(dpi: (@args['dpi'] || 110).to_i))
   result[:png] = Dir.children(folder).sort.map { |name| File.join(folder, name) }
 end

@@ -52,6 +52,7 @@ in
 
   ai-projeto-executivo = pkgs.runCommand "ai-projeto-executivo" { nativeBuildInputs = [ pkgs.ruby ]; } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/projeto-executivo/tests/test_sketchup.py ${shared} 2>&1 | tee $out
+    ${pkgs.python3}/bin/python3 ${shared}/skills/projeto-executivo/tests/test_sheets.py ${shared} 2>&1 | tee -a $out
   '';
 
   ai-vectorcraft = craft "vectorcraft";

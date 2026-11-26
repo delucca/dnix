@@ -19,7 +19,7 @@ COMMON = (Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().p
 SKILL = COMMON / "skills/projeto-executivo"
 SCRIPT = SKILL / "scripts/sketchup.py"
 RUBY = shutil.which("ruby")
-ROUTINES = {"layout_build", "layout_export", "layout_inspect", "model_info", "scenes", "screenshot"}
+ROUTINES = {"layout_build", "layout_export", "layout_inspect", "model_info", "model_survey", "scenes", "screenshot", "tags"}
 
 
 @contextmanager
@@ -252,8 +252,18 @@ class BridgeTests(unittest.TestCase):
         result = cli(self.state, "status")
         self.assertEqual(result.returncode, 0, result.stderr)
         status = json.loads(result.stdout)
-        self.assertEqual(status["bridge"], "0.1.0")
+        self.assertEqual(status["bridge"], "0.1.1")
         self.assertEqual(status["model"], {"title": "Projeto", "path": "/tmp/projeto.skp", "modified": False, "scenes": 3})
+
+    def test_what_a_request_leaves_behind_is_released_before_the_next(self):
+        marker = self.folder / "liberados"
+        code = ('50.times { ObjectSpace.define_finalizer(Object.new, proc { File.write("%s", "x", mode: "a") }) }; 50'
+                % marker.as_posix())
+        made = cli(self.state, "eval", code)
+        self.assertEqual((made.returncode, json.loads(made.stdout)), (0, 50), made.stderr)
+        self.assertEqual(cli(self.state, "status").returncode, 0)
+        self.assertTrue(marker.exists() and marker.read_text(encoding="utf-8"),
+                        "nothing the request left behind was collected after its reply")
 
     def test_eval_returns_json_values(self):
         result = cli(self.state, "eval", '{ "soma" => 1 + 2, "nome" => "vão", "lista" => [1.5, nil, true] }')

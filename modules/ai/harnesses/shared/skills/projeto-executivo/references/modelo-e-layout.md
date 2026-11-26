@@ -70,6 +70,10 @@ Exemplos: `PL 03 Layout`, `PL 04 Pontos elétricos`, `FR 07 Forro`, `VT 12 Cozin
 
 Plantas de disciplinas diferentes usam a mesma câmera e o mesmo plano de seção, e mudam só as tags visíveis.
 
+Vista de parede [S]: câmera paralela de frente para a parede, plano de seção próprio logo à frente do que deve aparecer, com a normal apontando para o lado mantido. Tags de móvel solto desligadas. Uma vista por parede que tem marcenaria, louça ou revestimento.
+
+Planta ampliada [S]: a mesma cena da planta, com a câmera centrada no ambiente, para caber em 1:25. O alvo da câmera cai no centro da viewport, então ambiente fora do centro pede cena própria.
+
 Planta de forro: não existe comando nativo [U]. Método da skill [S]: cena com câmera olhando de baixo para cima e plano de seção abaixo do forro; no LayOut a viewport é espelhada na horizontal para ficar na mesma orientação da planta. Textos e cotas entram no LayOut, porque texto do modelo sairia espelhado. Confirmar com o escritório se ele já tem outro método.
 
 ## Estilos
@@ -110,18 +114,24 @@ Template do escritório [O]:
 - Estilos de cota e de texto já no padrão; scrapbook com norte, marcação de corte, de vista, de detalhe e de nível.
 - Tamanho de papel e margens definidos.
 
-Camadas padrão do documento gerado [S]: `Carimbo` (compartilhada, do template), `Viewports`, `IA cotas`, `IA textos`, `Cotas`, `Textos`, `Símbolos`. As camadas com prefixo `IA` são as únicas em que a skill escreve além de `Viewports`.
+Camadas padrão do documento gerado [S]: `Carimbo` (compartilhada, do template), `Viewports`, `IA desenho`, `IA cotas`, `IA textos`, `Cotas`, `Textos`, `Símbolos`. As camadas com prefixo `IA` são as únicas em que a skill escreve além de `Viewports`: `IA desenho` recebe marcas, tabelas e linhas.
+
+Usar como template o `.layout` em que o profissional trabalha traz junto o modelo que ele referencia, mesmo depois de apagar as viewports: o arquivo gerado fica com dois modelos e o dobro do tamanho. Template leve (só moldura e carimbo) evita isso [A].
 
 ## O que a skill gera e o que fica para o profissional
 
 | A skill gera por script | O profissional faz no LayOut |
 |---|---|
 | páginas com nome e ordem do conjunto | ajuste fino de posição e de enquadramento |
-| viewports ligadas às cenas, em escala, no modo de renderização certo | simbologia: cortes, vistas, detalhes, níveis, norte |
-| títulos de desenho com escala | chamadas de material e notas específicas |
-| campos do carimbo | tabelas finais e legenda |
-| cotas gerais ligadas ao modelo, quando pedidas | cotas de detalhe e conferência de todas |
-| PDF e imagens de conferência | emissão |
+| viewports ligadas às cenas, em escala, giradas ou espelhadas | simbologia de scrapbook: norte, níveis, símbolos de elétrica |
+| títulos de desenho com escala e unidade | o que o modelo não tem: pontos, luminárias embutidas, ralos |
+| cadeias de cotas, com o valor conferido contra o modelo | cotas de detalhe e conferência de todas |
+| chamadas com produto e material, como o modelo nomeia | decisão de cada pendência marcada em vermelho |
+| tabelas e legendas com quantidade | texto final de notas e memorial |
+| marcas de código, linhas de corte, sentido das vistas, malha de paginação | emissão |
+| PDF e imagens de conferência | |
+
+As cotas geradas ficam entre pontos da folha, com a escala da viewport: estão certas na geração e não acompanham mudança no modelo. Mudou o modelo, gerar de novo [A].
 
 Limites que mudam o fluxo [A]:
 

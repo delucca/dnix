@@ -22,7 +22,9 @@ render_names = {
 }
 
 describe = lambda do |entity|
-  info = { kind: entity.class.name.split('::').last, layer: entity.layer_instance.definition.name }
+  # An entity inside a group has no layer of its own.
+  instance = entity.layer_instance
+  info = { kind: entity.class.name.split('::').last, layer: instance && instance.definition.name }
   begin
     info[:frame_mm] = kit.frame_mm(entity.bounds)
   rescue StandardError

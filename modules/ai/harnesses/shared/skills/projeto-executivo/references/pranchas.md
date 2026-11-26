@@ -55,6 +55,8 @@ Em apartamento pequeno, pranchas vizinhas podem se juntar (forro com luminotécn
 
 ## Conteúdo mínimo por prancha
 
+O que compõe cada prancha na folha, de onde sai cada informação e como conferir antes de entregar estão em `prancha-pronta.md`.
+
 Em todas as plantas [P]: nome de cada ambiente, legenda e simbologia, cotas gerais, internas e de amarração, norte, carimbo completo.
 
 **Capa e índice.** Cliente, endereço, unidade, autor e responsável técnico, data, revisão. Lista de pranchas e documentos, exigida no executivo [N]. Notas gerais e legenda geral.
