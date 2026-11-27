@@ -168,6 +168,7 @@ def parser():
     # Rendering and exporting a full sheet set inside SketchUp takes minutes, not seconds.
     cli.add_argument("--timeout", type=positive_timeout, default=600.0, help="seconds to wait for a reply (default: 600)")
     cli.add_argument("--state", default=str(STATE), help="bridge state file written by SketchUp")
+    cli.add_argument("--out", help="write the result to this UTF-8 file instead of stdout")
     commands = cli.add_subparsers(dest="action", required=True)
     setup = commands.add_parser("install", help="copy the bridge extension into SketchUp's Plugins folder")
     setup.add_argument("--year", help="SketchUp release, for example 2026 (default: the newest installed)")
@@ -176,10 +177,22 @@ def parser():
     commands.add_parser("routines", help="list the routines this skill ships")
     run = commands.add_parser("run", help="run one routine inside SketchUp")
     run.add_argument("routine", help="routine name, or the path of a .rb file")
-    run.add_argument("--args", default="{}", help="JSON object of arguments, or - to read it from stdin")
+    # Windows PowerShell pipes text to programs in ASCII, so accents never reach stdin: the file options read UTF-8.
+    given = run.add_mutually_exclusive_group()
+    given.add_argument("--args", default="{}", help="JSON object of arguments, or - to read it from stdin")
+    given.add_argument("--args-file", help="UTF-8 file holding the JSON object of arguments")
     evaluate = commands.add_parser("eval", help="evaluate Ruby inside SketchUp")
-    evaluate.add_argument("code", help="Ruby source, or - to read it from stdin")
+    source = evaluate.add_mutually_exclusive_group(required=True)
+    source.add_argument("code", nargs="?", help="Ruby source, or - to read it from stdin")
+    source.add_argument("--file", help="UTF-8 file holding the Ruby source")
     return cli
+
+
+def read_text(path):
+    try:
+        return Path(path).expanduser().read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        raise BridgeError(f"cannot read {path}; nothing was sent: {exc}") from exc
 
 
 def main(argv=None):
@@ -198,15 +211,25 @@ def main(argv=None):
             if options.action == "status":
                 result = request(state, "status", {}, options.timeout)
             elif options.action == "eval":
-                code = sys.stdin.read() if options.code == "-" else options.code
+                if options.file:
+                    code = read_text(options.file)
+                else:
+                    code = sys.stdin.read() if options.code == "-" else options.code
                 result = request(state, "eval", {"code": code}, options.timeout)
             else:
                 named = ROUTINES / f"{options.routine}.rb"
                 path = named if named.is_file() else Path(options.routine).expanduser().resolve()
                 if not path.is_file():
                     raise BridgeError(f"no routine named {options.routine}; nothing was sent. Run: sketchup.py routines")
-                result = request(state, "run", {"path": path.as_posix(), "args": json_object(options.args)}, options.timeout)
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+                raw = read_text(options.args_file) if options.args_file else options.args
+                result = request(state, "run", {"path": path.as_posix(), "args": json_object(raw)}, options.timeout)
+        text = json.dumps(result, ensure_ascii=False, indent=2)
+        if options.out:
+            # Windows PowerShell decodes a program's output in the console code page, which garbles accents.
+            Path(options.out).expanduser().write_text(text + "\n", encoding="utf-8")
+            print(json.dumps({"written": str(Path(options.out).expanduser())}, ensure_ascii=False))
+        else:
+            print(text)
         return 0
     except (BridgeError, OSError, UnicodeError) as exc:
         print(f"sketchup: {exc}", file=sys.stderr)

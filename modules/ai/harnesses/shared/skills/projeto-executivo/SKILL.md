@@ -11,7 +11,7 @@ Take an interior-design project from a SketchUp model to a set of construction s
 
 A drawing at scale inside a frame is the base of a sheet, not a sheet. `references/prancha-pronta.md` says what a finished one holds.
 
-If `$ARGUMENTS` names a phase or a request, start there; otherwise ask what is needed and where the project folder is.
+If `$ARGUMENTS`, or the user's message where nothing fills it, names a phase or a request, start there; otherwise ask what is needed and where the project folder is.
 
 Talk to the user in their language. Text that goes on sheets is Brazilian Portuguese, in the wording of the office standard.
 
@@ -26,6 +26,15 @@ Talk to the user in their language. Text that goes on sheets is Brazilian Portug
 - `scripts/sheets.py` composes the specification `layout_build` takes: plan and elevation viewports, chains of dimensions, callouts, schedules, and a check for text that leaves the sheet.
 - `references/` holds the craft knowledge. Each file marks where a rule comes from. Most of it is office and trade practice, not a standard, so present it as a reference and let the office standard and the manufacturer's manual win.
 - Each project keeps its state in an `executivo/` folder beside the model, so a later session continues where this one stopped.
+- `{baseDir}` in commands is this skill's folder.
+
+## When the designer drives it
+
+The skill runs on the machine that has SketchUp, in whatever agent the designer uses there: Claude Code, Codex, or the ChatGPT desktop app, which runs commands in PowerShell on Windows (read "PowerShell" in `references/api.md` before the first call).
+
+- She is not a developer: never ask her to type a command or edit a file. Say in plain words what the next step does and what she will see.
+- A build or an export freezes SketchUp, for minutes on a large template. Say so and wait for her go-ahead before starting one while she works in it.
+- The client reads `~/.sketchup-bridge.json` and reaches SketchUp on `127.0.0.1`. An agent sandbox that blocks local network or the home folder makes every call fail with `cannot connect to the bridge` or `cannot read the bridge state` while SketchUp shows the bridge running: let the client run with that access, and say why when asking her to approve it.
 
 ## Setup, once per machine
 
@@ -54,7 +63,7 @@ Ask what is missing instead of assuming: appliance models, finishes not yet chos
 
 ### 2. Read the model
 
-1. Run `model_info`, then `model_survey`. The survey lists every group and component with its box in millimetres, and every material with its area: component and material names are the product specification the project already has.
+1. Run `model_info`, then `model_survey`. The survey lists every group and component with its box in millimetres, and every material with its area: component and material names are the product specification the project already has. `model_info` also lists guides: each one draws as a dashed line in every LayOut viewport that looks along it. Ask the designer before deleting any, and look for new ones before each build.
 2. Take a `screenshot` of each existing scene and look at it.
 3. Compare with `references/modelo-e-layout.md` and the sheet list. Write in `projeto.md`, per sheet, what the model holds and what it lacks: an early-stage model usually has no electrical points, drains, recessed lights, floor layout or split between existing and new walls.
 
@@ -138,7 +147,9 @@ Load only the files the current step needs.
 | `may have run` | inspect the model or the output folder first; the action may have completed |
 | `already exists` | outputs are never replaced: choose the next revision name |
 | `no scene named` in `layout_build` | the model was not saved after creating scenes |
-| `no scene named ... as the template stores it` in `layout_build` | when the model is saved, the template refers to it and keeps its own older copy: the designer updates that reference in LayOut (File > Document Setup > References) and saves; no script can |
+| `no scene named ... as the template stores it` in `layout_build` | when the model is saved, the template refers to it and keeps its own older copy: the designer updates that reference in LayOut (File > Document Setup > References) and saves; no script can. Or build from the model saved under a new name: see "Update or relink model references" in `references/api.md` |
+| a dashed line crosses every elevation or perspective at one height | a guide in the model: `model_info` lists it |
+| an anchored viewport comes out cut along one side | the anchor moved its frame off the clip: give the viewport a frame much larger than the sheet |
 | viewport flagged modified in `layout_inspect` | someone moved the camera inside LayOut: reset the viewport camera there, or fix the scene |
 | SketchUp closes in the middle of a long build, and the client says `may have run` | check that the process is gone and the output file is missing; `status` must show bridge 0.1.1 or newer, else `install` and restart SketchUp; then build again |
 | exported pages are black | the paper is transparent: export with the current `layout_export`, which prints the paper colour |

@@ -37,6 +37,12 @@ Convenções [P]:
 - Tomadas em marcenaria e em bancada aparecem também nas vistas e no detalhamento do móvel.
 - Orientação da caixa (vertical ou horizontal) e modelo e cor do acabamento na legenda.
 
+Um formato de prancha que funcionou numa obra nova [P]:
+
+- Planta com uma seta por ponto, na parede, apontando para dentro do ambiente, com uma cor por altura de montagem; seta dupla para caixa com duas tomadas. A legenda dá cor, altura e uso de cada uma (0,45 uso geral; 0,70 lava-louças, lavadora e cooktop; 1,10 bancadas e TV; 2,20 coifa).
+- Vistas das paredes que recebem pontos, com cada caixa 4x2 desenhada, a altura cotada a partir do piso e uma corrente de cotas a partir de uma parede de referência.
+- Equipamento de ligação direta, como cooktop de indução, com chamada de tensão e "circuito exclusivo". Carga e disjuntor vêm do manual e ficam com o eletricista.
+
 Quantidade mínima de tomadas da norma de instalações [N]:
 
 | Ambiente | Mínimo |
@@ -98,11 +104,17 @@ A fonte fica em local ventilado e acessível (nicho na marcenaria ou alçapão n
 - Cortes típicos de sanca e de rasgo de luz.
 - Conferir contra forro, sancas, grelhas e evaporadoras, cortineiro, vigas e a marcenaria que chega ao teto.
 
+Duas pranchas dividem bem o conteúdo [P]: a primeira com a planta dos circuitos e a legenda (representação, produto com código, especificação, quantidade, potência e total); a segunda com as cotas de cada luminária e um quadro de iluminância por ambiente.
+
+Iluminância média pelo método dos lúmens [?]: E = fluxo total x Fu x Fm / área. Fm de 0,8 para ambiente limpo; Fu estimado pelo tamanho e pela forma do ambiente quando não há curva fotométrica. Pendente conta o fluxo da lâmpada especificada. Escrever na prancha o método e os fatores e chamar o resultado de estimativa. Comparar com a tabela de referências de mercado acima sem chamá-la de norma: a NBR ISO/CIE 8995-1 trata de ambientes de trabalho.
+
 ## Pontos hidráulicos e gás
 
 Mostra: água fria, água quente, esgoto, ralos, registros, pontos de gás e dreno do ar-condicionado, cada um cotado pelo eixo e com altura. Caimentos indicados com seta e percentual. Ralo, caixa sifonada e esgoto do vaso exigem altura de enchimento ou forro no andar de baixo: tubo de vaso de 100 mm com caimento mínimo de 2% [P]. Conferir antes de mover qualquer peça sanitária.
 
 Antes de cotar, ter em mãos a ficha da louça, do metal e do aparelho especificados.
+
+Prancha [P]: planta com cada ponto numerado e um símbolo por tipo (água fria, água quente, esgoto, saída do chuveiro, ralo sifonado, caixa sifonada); vistas das paredes molhadas com a altura de cada ponto; e um quadro de pontos com número, ponto, tipo e altura. Água quente sem aquecedor definido entra como ponto, e o sistema fica com o projeto de instalações.
 
 Aquecedor a gás [?]: precisa de chaminé até o exterior e de ventilação permanente; não se instala em banheiro nem em dormitório. Seguir o manual, a concessionária e o regulamento do condomínio.
 

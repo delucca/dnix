@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Reads the open model: tags, scenes, styles, section planes and top-level objects. Changes nothing.
+# Reads the open model: tags, scenes, styles, section planes, guides and top-level objects. Changes nothing.
 # args: { "limit" => 200 }
 
 load File.join(File.dirname(__FILE__), 'kit.rb')
@@ -36,6 +36,23 @@ planes = model.entities.grep(Sketchup::SectionPlane).map do |plane|
   { name: plane.name, symbol: plane.symbol, active: plane.active? }
 end
 
+# A guide draws as a dashed line in every LayOut viewport that looks along it, an infinite one across the whole view.
+guide_kinds = [Sketchup::ConstructionLine, Sketchup::ConstructionPoint]
+count_guides = ->(entities) { entities.count { |entity| guide_kinds.any? { |kind| entity.is_a?(kind) } } }
+in_definitions = model.definitions.reject(&:image?).select { |definition| definition.instances.any? }
+                      .map { |definition| { definition: definition.name, guides: count_guides.call(definition.entities) } }
+                      .select { |entry| entry[:guides].positive? }
+top_lines = model.entities.grep(Sketchup::ConstructionLine).first(limit).map do |line|
+  { at_mm: line.position.to_a.map { |value| value.to_mm.round(1) }, direction: line.direction.to_a.map { |value| value.round(3) },
+    tag: line.layer.name, hidden: line.hidden? }
+end
+guides = {
+  shown_in_current_style: !model.rendering_options['HideConstructionGeometry'],
+  top_level: count_guides.call(model.entities),
+  top_level_lines: top_lines,
+  in_definitions: in_definitions.first(limit)
+}
+
 containers = model.entities.select { |entity| entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance) }
 objects = containers.first(limit).map do |entity|
   {
@@ -59,6 +76,7 @@ end
   scenes: scenes,
   styles: model.styles.map(&:name),
   section_planes: planes,
+  guides: guides,
   loose_geometry: model.entities.count { |entity| entity.is_a?(Sketchup::Edge) || entity.is_a?(Sketchup::Face) },
   objects_total: containers.size,
   objects: objects

@@ -37,7 +37,21 @@ python3 {baseDir}/scripts/sketchup.py eval 'Sketchup.active_model.title'
 python3 {baseDir}/scripts/sketchup.py --timeout 1800 run layout_export --args '{"layout": "...", "pdf": "..."}'
 ```
 
-On Windows the interpreter may be `python` or `py`. `--args -` and `eval -` read UTF-8 from standard input, which avoids shell quoting. Results print as JSON on stdout; errors go to stderr with exit code 1. Pass absolute paths with forward slashes.
+On Windows the interpreter may be `python` or `py`. `--args -` and `eval -` read UTF-8 from standard input, and `--args-file` and `eval --file` from a file, which avoids shell quoting. Results print as JSON on stdout; errors go to stderr with exit code 1. Pass absolute paths with forward slashes.
+
+### PowerShell
+
+Agents on Windows, such as the ChatGPT desktop app, run commands in PowerShell. Pass arguments and Ruby in UTF-8 files, never inline or through a pipe:
+
+```powershell
+python {baseDir}/scripts/sketchup.py run scenes --args-file C:/projeto/executivo/specs/cenas.json
+python {baseDir}/scripts/sketchup.py eval --file C:/projeto/executivo/specs/ler.rb
+python {baseDir}/scripts/sketchup.py --out C:/projeto/executivo/levantamento.json run model_survey --args-file C:/projeto/executivo/specs/survey.json
+```
+
+- There is no `<` in PowerShell, and Windows PowerShell 5.1 pipes text to a program in ASCII: accents turn into `?` before the client reads them.
+- Windows PowerShell 5.1 strips the inner double quotes of an argument passed to a program, so `--args '{"depth": 4}'` arrives broken.
+- It decodes a program's output in the console code page, and `>` writes UTF-16. Save replies with `--out`, which writes UTF-8; read them back from that file when accents look garbled on screen. The client reads argument files with or without a byte order mark.
 
 Three kinds of failure:
 
@@ -53,7 +67,7 @@ Each routine's header comment lists every argument. `run <name>` with no argumen
 
 | Routine | Does | Changes |
 |---|---|---|
-| `model_info` | tags, scenes, styles, section planes, top-level objects with bounds in mm and persistent ids | nothing |
+| `model_info` | tags, scenes, styles, section planes, guides, top-level objects with bounds in mm and persistent ids | nothing |
 | `model_survey` | every group and component down to a depth, with its box in world mm and its materials; plan corners of simple solids such as walls; every material with total, floor and wall area and its texture size | nothing |
 | `screenshot` | PNG of the view, optionally after switching to a scene | the active scene, when `scene` is given |
 | `scenes` | creates scenes from a list: from scratch or from an existing scene, with a camera given outright or a view, a section plane, visible tags, a style | the model, in one undo step |
@@ -119,8 +133,11 @@ Measured on LayOut 2026.1 for Windows:
 
 Joinery and stone pages can follow the designer's own habit: one perspective scene per piece, with the walls hidden, and its plan and elevations drawn as standard views of that scene in LayOut. Measured on LayOut 2026.1 for Windows:
 
+- `anchor` moves the whole viewport, frame included. When the anchored point lies far from the scene camera's target, as in an enlarged plan of one room taken from the whole-floor plan scene at 1:25, a frame the size of the sheet ends up beside the clip and the drawing comes out cut. A frame of 1100 x 800 mm worked there.
 - A standard view (`view`) centres on the scene camera's target and keeps the viewport scale. Pin it with `anchor`, using a frame of about 300 x 240 mm around the page centre, then crop with `clip_mm`. `layout_build` renders before it anchors, because `model_to_paper_point` keeps the previous camera until a render; a missing render leaves the drawing off its place and cropped, which looks like a squashed drawing.
 - A standard view draws everything the scene leaves visible along the line of sight, so a door in another room can stand in front of the cabinets. Isolate the piece with `tags_only`. Untagged top-level objects stay visible whatever the tags say: cut them away with a section plane, in a style that displays section cuts (`rendering_options['DisplaySectionCuts']`), because a style with section cuts off ignores the active plane. A parallel camera placed inside the room does not help, since SketchUp still draws what is behind its eye.
+- A detail scene that hides a box, a mirror or another piece cannot show it in a standard view. Draw that view with shapes and dimensions between page points, from the numbers `model_survey` or an `eval` gave, and keep the plan as a viewport.
+- Guides draw dashed in viewports when the style shows them. An infinite guide along one axis crosses every elevation and perspective that looks along it, on every sheet that uses those scenes.
 - A top view of something under a stair or a wall cabinet shows only the top. Make a second scene without the covering tag for the plan, or draw the hidden outlines dashed.
 - A perspective viewport keeps the scene camera's framing at the frame's aspect ratio. When the piece comes out small, build the frame k times larger (1.15 to 1.8), shift it, and crop it to the wanted frame with `clip_mm`. A scene whose camera frames the piece needs little of this.
 - Turning: `rotate` 90 puts model x down and y to the right, 270 puts x up and y to the left. Choose the turn that puts the wall at the top of the plan and lines the plan up with the elevation under it: `left` view (looking +x) runs model y from right to left, `right` runs it left to right, `front` runs x left to right, `back` right to left.
@@ -206,7 +223,7 @@ A connection point without a persistent id draws as disconnected (red) in LayOut
 | Dimensions that follow the model | dimensions between page points with the viewport's scale: right when built, not updated when the model changes |
 | Drop the model a template refers to | removing its viewports leaves the reference in the file; build without the template, or accept a file with two models |
 | Tag, style or camera override per viewport | one scene per drawing |
-| Update or relink model references | the user does it in LayOut (File > Document Setup > References). A template that already refers to the model by the same path keeps its own copy, and `add_entity` links every new viewport to that copy: scenes saved after its last update are missing until the reference is updated |
+| Update or relink model references | the user does it in LayOut (File > Document Setup > References). A template that already refers to the model by the same path keeps its own copy, and `add_entity` links every new viewport to that copy: scenes saved after its last update are missing until the reference is updated. A model saved under another path, such as a `v2` copy, loads fresh: the new pages read it, the template's own pages keep the old copy until the user relinks them, and the file carries both models |
 | Insert scrapbook symbols | the user places them; texts and plain shapes can be scripted |
 | Link a table to a spreadsheet | fill the table cell by cell, or the user imports the file |
 | Named LayOut hatch patterns | image pattern fills only |

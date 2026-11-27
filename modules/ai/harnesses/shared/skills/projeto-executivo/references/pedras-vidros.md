@@ -131,6 +131,8 @@ Box [N]:
 
 Na prancha: tipo de box (frontal ou de canto, de abrir ou de correr), vidro e espessura, ferragens e acabamento, altura, transpasse, sentido de abertura, soleira ou baguete, caimento do piso até o ralo.
 
+Prancha de vidraçaria [P]: planta ampliada do ambiente a 1:25, uma vista por face do box (folhas fixas e de correr, largura de cada folha, altura do vidro e dos trilhos, puxador) e uma vista de cada espelho com a base e o topo a partir do piso, quadro de vidros e espelhos (item, especificação, medidas) e as notas de medição no local. Folhas que se sobrepõem menos que o transpasse da tabela, e altura acima da tabela da norma, vão para o designer resolver com o vidraceiro.
+
 ## Espelhos
 
 | Item | Regra | Origem |

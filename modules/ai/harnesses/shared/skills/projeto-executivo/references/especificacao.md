@@ -119,6 +119,14 @@ Estrutura estável em oito seções [P]:
 
 O memorial diz o que o material é e como se aplica. Quantidade fica na planilha.
 
+Memorial em caderno com imagem, em pranchas ou slides [P]:
+
+- Uma linha por item: imagem, item e local, especificação técnica (fabricante, código, medidas, acabamento), fornecedor com link e preço com a data da consulta.
+- Cada número da especificação sai do levantamento, de uma prancha ou do manual. O que não tiver fonte sai da linha.
+- A imagem que o varejista publica pode ser de outro produto: conferir cada imagem no arquivo exportado.
+- Conferir a lista de referências do designer (quadro de inspiração, planilha de compras) contra o modelo. Quando os dois divergem, mostrar as duas versões e perguntar.
+- O que a skill propôs no lugar de uma escolha do designer (linha de tinta, marca de lâmpada, ferragem) fica marcado para confirmação.
+
 ## Quantitativos
 
 Guardar três colunas separadas: quantidade líquida, percentual de perda e quantidade a comprar.

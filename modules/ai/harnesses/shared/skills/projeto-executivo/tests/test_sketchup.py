@@ -119,6 +119,45 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(seen[0])["params"], {"code": '"vão"'})
 
+    def test_files_carry_accents_and_a_byte_order_mark(self):
+        with tempfile.TemporaryDirectory() as folder:
+            arguments, code = Path(folder) / "cenas.json", Path(folder) / "ler.rb"
+            # Windows PowerShell 5.1 writes UTF-8 with a byte order mark.
+            arguments.write_text('{"scenes": [{"name": "Luminotécnico"}]}', encoding="utf-8-sig")
+            code.write_text('"vão"\n', encoding="utf-8")
+            with fake_bridge(message(None)) as (state, seen):
+                ran = cli(state, "run", "scenes", "--args-file", str(arguments))
+            with fake_bridge(message("vão")) as (state, evaluated):
+                read = cli(state, "eval", "--file", str(code))
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(json.loads(seen[0])["params"]["args"], {"scenes": [{"name": "Luminotécnico"}]})
+        self.assertEqual(read.returncode, 0, read.stderr)
+        self.assertEqual(json.loads(evaluated[0])["params"], {"code": '"vão"\n'})
+
+    def test_out_writes_the_result_as_utf8(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "levantamento.json"
+            with fake_bridge(message({"tags": ["Cozinha - Bancada", "Iluminação"]})) as (state, seen):
+                result = cli(state, "--out", str(target), "run", "model_info")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"tags": ["Cozinha - Bancada", "Iluminação"]})
+            self.assertEqual(json.loads(result.stdout), {"written": str(target)})
+
+    def test_a_missing_file_sends_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder) / "state.json"
+            state.write_text(json.dumps({"port": 1, "token": "secret"}), encoding="utf-8")
+            missing_args = cli(state, "run", "scenes", "--args-file", str(Path(folder) / "cenas.json"))
+            missing_code = cli(state, "eval", "--file", str(Path(folder) / "ler.rb"))
+            both = cli(state, "run", "scenes", "--args", "{}", "--args-file", str(Path(folder) / "cenas.json"))
+            neither = cli(state, "eval")
+        for result in (missing_args, missing_code):
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("cannot read", result.stderr)
+            self.assertIn("nothing was sent", result.stderr)
+        for result in (both, neither):
+            self.assertEqual(result.returncode, 2)
+
     def test_eval_reads_code_from_stdin(self):
         with fake_bridge(message(3)) as (state, seen):
             result = cli(state, "eval", "-", input="1 + 2\n")
