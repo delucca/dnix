@@ -1,6 +1,6 @@
 ---
 name: write-in-voice
-description: Drafts new text in the user's voice from a topic or notes, then humanizes it. Use for write as me, draft in my voice. NOT for cleaning existing text (humanize-text).
+description: Drafts new text in the user's voice from a topic or notes, then humanizes it. Use for write as me, draft in my voice. NOT for cleaning existing text (humanize-text) or a message to a person (write-message).
 argument-hint: "[topic | prompt | file path | 'prompt-me' | 'extract' | 'add <register>'] [--raw]"
 allowed-tools: Bash(cat *), Bash(wc *), Bash(grep *), Bash(ls *), Bash(date *), Bash(mkdir *), Bash(stat *), Bash(git *), Read, Grep, Glob, Write, Edit, Skill, AskUserQuestion
 ---
@@ -12,6 +12,7 @@ Take a topic, prompt, or rough notes and draft text the way the user would write
 ## When NOT to use this skill
 
 - Cleaning up existing AI-assisted text rather than drafting something new — use `humanize-text` (see "Pairing with /humanize-text" below for how the two fit together).
+- A message to a person, such as a Slack DM or reply, a review comment, a ticket or doc comment — use `write-message`.
 
 This skill pairs with `/humanize-text`:
 - `/write-in-voice` is the **positive** layer (drafts in voice).
