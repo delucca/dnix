@@ -1,7 +1,7 @@
 # ~/.claude/settings.json belongs to the CLI: it writes runtime state there and
 # deletes the file when a write fails, which a read-only store link provokes
 # (home-manager issue 9831). So policy goes to the managed file, which
-# darwinModules.ai installs from dnix.ai.claude.settings.
+# darwinModules.ai or nixosModules.ai installs from dnix.ai.claude.settings.
 { config, lib, pkgs, ... }:
 
 let
@@ -9,6 +9,16 @@ let
   cfg = ai.claude;
   jsonFormat = pkgs.formats.json { };
   hook = command: { hooks = [{ type = "command"; inherit command; }]; };
+  rulePath = p: if lib.hasPrefix "/" p then "/${p}" else p;
+
+  sandboxPlaceholders = map (f: "/${f}") [
+    ".bash_profile" ".bashrc" ".gitconfig" ".gitmodules" ".mcp.json" ".profile" ".ripgreprc" ".zprofile" ".zshrc"
+    ".claude/.cc-writes" ".claude/launch.json" ".claude/loop.md" ".claude/scheduled_tasks.json" ".claude/settings.json" ".claude/settings.local.json"
+  ]
+  ++ lib.concatMap (d: [ "/${d}" "!/${d}/" ]) [
+    ".idea" ".vscode"
+    ".claude/agents" ".claude/commands" ".claude/hooks" ".claude/output-styles" ".claude/routines" ".claude/skills" ".claude/workflows"
+  ];
   vendorPath = "$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 in
 {
@@ -37,23 +47,54 @@ in
   };
 
   config = lib.mkIf (ai.enable && cfg.enable) (lib.mkMerge [{
-    dnix.ai.claude.settings = {
-      managedSourcesBehavior = "merge";
-      preferredNotifChannel = "notifications_disabled";
-      env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1";
-      hooks.PreToolUse = [
-        ((hook "~/.config/ai/common/hooks/check-pinned-versions.sh") // { matcher = "Edit|Write"; })
-      ];
-    } // lib.optionalAttrs ai.skipPermissions.enable {
-      permissions.defaultMode = "bypassPermissions";
-      skipDangerousModePermissionPrompt = true;
-    };
+    dnix.ai.claude.settings = lib.mkMerge [
+      {
+        managedSourcesBehavior = "merge";
+        preferredNotifChannel = "notifications_disabled";
+        env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1";
+        hooks.PreToolUse = [
+          ((hook "~/.config/ai/common/hooks/check-pinned-versions.sh") // { matcher = "Edit|Write"; })
+        ];
+      }
+      (lib.mkIf ai.skipPermissions.enable {
+        permissions.defaultMode = "bypassPermissions";
+        skipDangerousModePermissionPrompt = true;
+      })
+      (lib.mkIf ai.protectLogin.enable {
+        allowManagedHooksOnly = true;
+        allowManagedMcpServersOnly = true;
+        allowedMcpServers = [ ];
+        allowManagedPermissionRulesOnly = true;
+        permissions = {
+          deny = lib.concatMap (p: [ "Read(${rulePath p})" "Edit(${rulePath p})" ]) ([ "/proc" ] ++ ai.protectLogin.credentials);
+          blockWritesOutsideWorkingDirectories = true;
+          additionalDirectories = ai.protectLogin.writable;
+        };
+        sandbox = {
+          enabled = true;
+          failIfUnavailable = true;
+          allowUnsandboxedCommands = false;
+          autoAllowBashIfSandboxed = true;
+          filesystem.allowWrite = ai.protectLogin.writable;
+          credentials = {
+            envVars = [{ name = "CLAUDE_CODE_OAUTH_TOKEN"; mode = "deny"; }];
+            files = map (path: { inherit path; mode = "deny"; }) ai.protectLogin.credentials;
+          };
+          network = {
+            allowedDomains = [ "*" ];
+            allowAllUnixSockets = true;
+          };
+        };
+      })
+    ];
 
     # Its own directory: Claude Code watches the settings file's parent, and a
     # bare store file would have it watch /nix/store.
     dnix.ai.claude.managedSettings = pkgs.runCommand "claude-managed-settings" { } ''
       install -Dm444 ${jsonFormat.generate "managed-settings.json" cfg.settings} $out/managed-settings.json
     '';
+
+    programs.git.ignores = lib.mkIf (ai.protectLogin.enable && pkgs.stdenv.hostPlatform.isLinux) sandboxPlaceholders;
 
     home.file = {
       ".claude/CLAUDE.md".text = ai.instructionsText;

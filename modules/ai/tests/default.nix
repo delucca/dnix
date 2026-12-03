@@ -1,4 +1,4 @@
-{ pkgs }:
+{ pkgs, nixpkgs, home-manager }:
 
 let
   shared = ../harnesses/shared;
@@ -45,6 +45,8 @@ in
   ai-review-cross-audit = pkgs.runCommand "ai-review-cross-audit" { nativeBuildInputs = [ pkgs.git ]; } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/review/tests/test_cross_audit.py ${shared}/skills/review/scripts 2>&1 | tee $out
   '';
+
+  ai-nixos = import ./nixos.nix { inherit pkgs nixpkgs home-manager; };
 
   ai-credential = pkgs.runCommand "ai-credential" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/lib/tests/test_credential.py ${shared}/lib 2>&1 | tee $out

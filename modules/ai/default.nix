@@ -127,7 +127,21 @@ in
     skipPermissions.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Run every harness without permission prompts or a sandbox.";
+      description = "Run every harness without permission prompts, and without a sandbox unless protectLogin is on.";
+    };
+
+    protectLogin = {
+      enable = lib.mkEnableOption "keeping a plan login from the commands an agent runs: Claude Code and Codex run them in their own sandbox, with the network open and the three clients' credentials hidden. agy has no such layer";
+      writable = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "~/Developer" ];
+        description = "Folders those commands, and Claude Code's file tools, may write. Claude Code adds the one a session starts in and Codex does not, so list every folder sessions start in. Activation creates the ones under ~/, since a missing folder has no effect.";
+      };
+      credentials = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        description = "Files and folders those commands may not read, added to the three clients' own.";
+      };
     };
 
     devTree = lib.mkOption {
@@ -188,6 +202,13 @@ in
     ];
     dnix.ai.instructionsText = lib.concatMapStrings (s: s.text) (lib.sortOn (s: s.order) (lib.attrValues (enabled cfg.instructions)));
 
+    dnix.ai.protectLogin.credentials = [
+      "~/.claude/.credentials.json"
+      "~/.codex/auth.json"
+      "~/.gemini/antigravity-cli/antigravity-oauth-token"
+    ]
+    ++ lib.optional pkgs.stdenv.hostPlatform.isLinux "/run/user";
+
     dnix.ai.resolved = {
       skills = lib.mapAttrs (_: e: link e.source) (enabled cfg.skills);
       agents = lib.mapAttrs (_: e: link e.source) (enabled cfg.agents);
@@ -202,6 +223,10 @@ in
       fi
     '';
 
+    home.activation.aiWritable = lib.mkIf cfg.protectLogin.enable (lib.hm.dag.entryAfter [ "writeBoundary" ]
+      (lib.concatMapStrings (p: "run mkdir -p \"$HOME/${lib.removePrefix "~/" p}\"\n")
+        (lib.filter (lib.hasPrefix "~/") cfg.protectLogin.writable)));
+
     home.file = {
       ".config/ai/common".source = sharedLink;
     }
@@ -214,6 +239,7 @@ in
     };
 
     home.packages = lib.concatMap (e: e.packages) (lib.attrValues (enabled cfg.skills // enabled cfg.agents))
-      ++ [ pkgs.uv pkgs.pandoc pkgs.ghostscript pkgs.poppler-utils ];
+      ++ [ pkgs.uv pkgs.pandoc pkgs.ghostscript pkgs.poppler-utils ]
+      ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.jq pkgs.python3 ];
   };
 }

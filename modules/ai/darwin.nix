@@ -17,5 +17,8 @@ in
     (lib.mkIf ai.codex.enable {
       environment.etc."codex/managed_config.toml".source = ai.codex.managedConfig;
     })
+    (lib.mkIf (ai.codex.enable && ai.codex.requirements != { }) {
+      environment.etc."codex/requirements.toml".source = ai.codex.managedRequirements;
+    })
   ]);
 }

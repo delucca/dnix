@@ -19,7 +19,20 @@ Add this module to a Home Manager configuration that receives `inputs` through `
 
 `skipPermissions.enable` defaults to `true`: Claude uses `bypassPermissions`, Codex uses `approval_policy = "never"` with `danger-full-access`, and agy uses `always-proceed`. The example disables that default. Claude and Codex configuration are enabled by default; enable agy with `dnix.ai.antigravity.enable = true`.
 
-On macOS, also import `dnix.darwinModules.ai` into the nix-darwin configuration. It installs policy files outside the home directory using the primary user's Home Manager options. The consumer supplies the client executables; Claude's optional installer is configured in [its module](harnesses/claude/default.nix).
+On macOS, also import `dnix.darwinModules.ai` into the nix-darwin configuration. It installs policy files outside the home directory using the primary user's Home Manager options. On NixOS, import `dnix.nixosModules.ai` beside Home Manager's NixOS module and set `dnix.ai.user` to the user whose options they come from. The consumer supplies the client executables; Claude's optional installer is configured in [its module](harnesses/claude/default.nix).
+
+## Protect a plan login
+
+A client signed in with a subscription keeps its credential where the commands its agent runs can read it. `protectLogin.enable = true` makes Claude Code and Codex run those commands in their own sandbox:
+
+- The three clients' credential files, what `protectLogin.credentials` adds and `CLAUDE_CODE_OAUTH_TOKEN` are hidden from those commands. On Linux so is `/run/user`, through which a command could start another outside the sandbox.
+- The network stays open. Writes reach the folders in `protectLogin.writable`: list every folder sessions start in. A repository in them keeps its git hooks and configuration writable, and git runs those outside the sandbox too.
+- Hooks and MCP servers come only from the policy files, since they run outside the sandbox.
+- Prompts stay off when `skipPermissions` is on.
+
+Treat it as one layer: the vendors do not promise it stops a malicious command. agy has none, so any command it runs can read every login of that user.
+
+On Linux, git ignores the empty files Claude's sandbox places in the session's folder, through Home Manager's `programs.git.ignores`: enable `programs.git`. In an unprivileged container whose `/proc/sys` is read-only, Claude's sandbox starts only inside a user and process namespace of its own, such as an outer `bwrap --unshare-user --unshare-pid --proc /proc`.
 
 ## Customize through options
 
@@ -40,6 +53,7 @@ Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live 
 | Codex configuration | [harnesses/codex](harnesses/codex/default.nix) |
 | agy configuration | [harnesses/antigravity](harnesses/antigravity/default.nix) |
 | macOS policy installation | [darwin.nix](darwin.nix) |
+| NixOS policy installation | [nixos.nix](nixos.nix) |
 | Linked-directory sessions | [dsession](dsession/README.md) |
 | Helpers shared by skill scripts | [shared/lib](harnesses/shared/lib/README.md) |
 
@@ -51,4 +65,4 @@ From the repository root:
 nix flake check
 ```
 
-The [AI checks](tests/default.nix) register tests beside their implementations. The `ai-codex-skill-budget` check measures the shipped skill descriptions; consumers should also check their full installed set with the [budget script](harnesses/codex/tests/codex-skill-budget.py). Keep routing descriptions short, including their exclusions, because Codex can truncate the skill list when it exceeds its description budget.
+The [AI checks](tests/default.nix) register tests beside their implementations. `ai-nixos` evaluates the module for an x86_64-linux guest without building it. The `ai-codex-skill-budget` check measures the shipped skill descriptions; consumers should also check their full installed set with the [budget script](harnesses/codex/tests/codex-skill-budget.py). Keep routing descriptions short, including their exclusions, because Codex can truncate the skill list when it exceeds its description budget.
