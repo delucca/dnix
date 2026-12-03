@@ -39,6 +39,14 @@ check "agy prose arguments do not count" 0 "" \
   '{"toolCall":{"name":"replace_file_content","args":{"TargetFile":"/r/package.json","Description":"bump to >= 2","Instruction":"use ^2 later","TargetContent":"\"a\": \"1.0.0\"","ReplacementContent":"\"a\": \"2.0.0\""}}}'
 check "agy single replace adding a caret denies" 0 "$deny" \
   '{"toolCall":{"name":"replace_file_content","args":{"TargetFile":"/r/package.json","Description":"pin","TargetContent":"\"a\": \"1.0.0\"","ReplacementContent":"\"a\": \"^2.0.0\""}}}'
+check "agy 1.5 write denies a caret" 0 "$deny" \
+  '{"toolCall":{"name":"write_file","args":{"Path":"/r/package.json","Content":"{\"a\":\"^1.2.3\"}"}}}'
+check "agy 1.5 write passes a pin" 0 "" \
+  '{"toolCall":{"name":"write_file","args":{"Path":"/r/package.json","Content":"{\"a\":\"1.2.3\"}"}}}'
+check "agy 1.5 edit removing a caret passes" 0 "" \
+  '{"toolCall":{"name":"edit_file","args":{"Path":"/r/package.json","Target":"\"a\": \"^1.2.3\"","Replacement":"\"a\": \"1.2.3\""}}}'
+check "agy 1.5 edit adding a range denies" 0 "$deny" \
+  '{"toolCall":{"name":"edit_file","args":{"Path":"/r/package.json","Target":"\"a\": \"1.2.3\"","Replacement":"\"a\": \">=1.2.3\""}}}'
 check "agy read is ignored" 0 "" \
   '{"toolCall":{"name":"view_file","args":{"AbsolutePath":"/r/package.json"}}}'
 

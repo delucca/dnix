@@ -43,7 +43,7 @@ in
     };
 
     dnix.ai.antigravity.hooks.pinned-versions.PreToolUse = [{
-      matcher = "write_to_file|replace_file_content|multi_replace_file_content";
+      matcher = "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content";
       hooks = [{ command = "~/.config/ai/common/hooks/check-pinned-versions.sh"; timeout = 5; }];
     }];
 
