@@ -42,6 +42,11 @@ in
       type = lib.types.nullOr lib.types.str;
       default = null;
     };
+    workUser = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "A user without sudo, for work the admin user must not run. Its user services keep running while it is logged out.";
+    };
     authorizedKeyFiles = lib.mkOption {
       type = lib.types.listOf lib.types.path;
       default = [ ];
@@ -74,7 +79,17 @@ in
         extraGroups = [ "wheel" ];
         openssh.authorizedKeys.keyFiles = cfg.authorizedKeyFiles;
       };
+    } // lib.optionalAttrs (cfg.workUser != null) {
+      ${cfg.workUser} = {
+        isNormalUser = true;
+        linger = true;
+        openssh.authorizedKeys.keyFiles = cfg.authorizedKeyFiles;
+      };
     };
+    assertions = [{
+      assertion = cfg.workUser == null || !(lib.elem "wheel" config.users.users.${cfg.workUser}.extraGroups || lib.elem cfg.workUser config.users.groups.wheel.members);
+      message = "dnix.guest.workUser: '${toString cfg.workUser}' is in wheel, which has passwordless sudo.";
+    }];
     security.sudo.wheelNeedsPassword = false;
 
     proxmoxLXC = {

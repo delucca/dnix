@@ -20,6 +20,8 @@ With [the dnix input available](../../README.md#use-a-module), add this module t
 
 Supply `dnix.guest.authorizedKeyFiles` with your public key files before deployment. Root receives those keys; setting `adminUser` also creates a normal wheel user with the same keys and passwordless sudo. SSH password authentication is disabled.
 
+`workUser` adds a normal user with the same keys and no sudo, for work the admin must not run, such as a coding agent. Its user services keep running while it is logged out. An evaluation fails if that user ends up in `wheel`.
+
 ## Container and deployment boundaries
 
 The module imports nixpkgs' `proxmox-lxc` base, manages the hostname, and requests DHCP on `eth0`. Network-online waits for IPv4. It sets the platform to `x86_64-linux` and the NixOS state version to `26.05`.
