@@ -33,8 +33,7 @@ from pathlib import Path
 # -- Constants ----------------------------------------------------------------
 
 NPX_REGISTRY = "--registry=https://registry.npmjs.org/"
-# Pinned so `npx` does not float the server to whatever is newest at call time.
-MCP_PACKAGE = "@notionhq/notion-mcp-server@2.5.1"
+MCP_PACKAGE = "@notionhq/notion-mcp-server@2.6.1"
 
 SKILL = "use-notion"
 
@@ -313,12 +312,18 @@ def emit_result(label: str, result: dict, as_json: bool = False) -> None:
 
 # -- Client lifecycle ----------------------------------------------------------
 
-def find_npx() -> str:
+def find_server() -> list[str]:
+    """The packaged notion-mcp-server on PATH, else npx on the pinned package."""
+    packaged = shutil.which("notion-mcp-server")
+    if packaged:
+        return [packaged]
     npx = shutil.which("npx")
     if not npx:
-        sys.exit("npx not found on PATH.\n"
-                 "Install Node.js/npm, or if using Volta: volta install node")
-    return npx
+        sys.exit(
+            "Neither notion-mcp-server nor npx found on PATH.\n"
+            "Enable the skill through dnix's ai module, which installs notion-mcp-server, or install Node.js for npx."
+        )
+    return [npx, NPX_REGISTRY, "-y", MCP_PACKAGE]
 
 
 class Notion:
@@ -326,8 +331,7 @@ class Notion:
 
     def __init__(self, account: str, token: str):
         self.account = account
-        cmd = [find_npx(), NPX_REGISTRY, "-y", MCP_PACKAGE]
-        self._client = MCPClient(cmd, env={"NOTION_TOKEN": token},
+        self._client = MCPClient(find_server(), env={"NOTION_TOKEN": token},
                                  client_name="use-notion", process_label="notion-mcp",
                                  call_timeout=MCP_CALL_TIMEOUT)
         self._client.initialize(MCP_STARTUP_TIMEOUT)

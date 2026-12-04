@@ -16,6 +16,7 @@ buildNpmPackage (finalAttrs: {
   npmDepsHash = "sha256-aTslO3IWmse5lTln6Wb/cidBgSypXe9ShRlhzRKiFfA=";
 
   dontNpmBuild = true;
+  makeWrapperArgs = [ "--set" "NODE_USE_ENV_PROXY" "1" ];
   npmFlags = [ "--ignore-scripts" ];
   npmRebuildFlags = [ "--ignore-scripts" ];
 })

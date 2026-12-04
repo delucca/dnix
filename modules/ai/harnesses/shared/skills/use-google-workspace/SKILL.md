@@ -195,7 +195,7 @@ user's Google account.
 - `uv` / `uvx` on PATH (`brew install uv`, or the astral install script on
   debian). The script's shebang uses `uv run --script`; the MCP runs via `uvx`.
 - The secret reader on PATH: the credentials are read per call.
-- Network access for `uvx` to fetch `workspace-mcp` on first run.
+- Network access for `uvx` to fetch `workspace-mcp` and PySocks on first run.
 
 ## Known limits
 

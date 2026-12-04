@@ -270,8 +270,8 @@ reader finds it.
 
 ## Dependencies
 
-`uv` on PATH (`brew install uv`) and `npx` (Node, via Volta). The MCP package is
-pinned to `@notionhq/notion-mcp-server@2.5.1` in `scripts/notion.py`. The secret
+`uv` on PATH, and `notion-mcp-server`, which dnix's ai module installs. Without it
+the script runs `@notionhq/notion-mcp-server@2.6.1` through `npx`. The secret
 reader must be on PATH for a `local` account.
 
 ## Hard prohibitions

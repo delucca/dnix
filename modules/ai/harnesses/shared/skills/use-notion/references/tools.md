@@ -1,4 +1,4 @@
-# Raw tool surface — `@notionhq/notion-mcp-server@2.5.1`
+# Raw tool surface — `@notionhq/notion-mcp-server@2.6.1`
 
 Load this only when a `raw` call is needed: the curated subcommands in SKILL.md
 cover everything below except block-level editing and page-property items.

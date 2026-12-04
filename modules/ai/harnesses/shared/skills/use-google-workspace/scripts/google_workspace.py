@@ -8,7 +8,7 @@ google_workspace.py -- Read/write Google Docs, Drive, and Sheets via the
 taylorwilsdon/google_workspace_mcp server (PyPI: workspace-mcp), spawned as a
 short-lived stdio MCP subprocess.
 
-Spawns `uvx workspace-mcp@<pinned>` as a subprocess, performs the JSON-RPC 2.0
+Spawns `uvx --with pysocks workspace-mcp@<pinned>` as a subprocess, performs the JSON-RPC 2.0
 MCP handshake over its stdin/stdout, calls one tool, prints the result, then
 terminates it. No persistent registration, no state leak between calls.
 
@@ -34,6 +34,8 @@ from pathlib import Path
 
 # Pinned: global rule is no floating versions. Bump deliberately.
 WORKSPACE_MCP_VERSION = "1.21.1"
+# httplib2 ignores the proxy variables, without a word, when PySocks is missing.
+PYSOCKS_VERSION = "1.7.1"
 
 # Which Google services to load, and the feature tier. "complete" is required
 # for inspect_doc_structure / batch_update_doc / formatting tools.
@@ -78,6 +80,7 @@ def build_cmd(uvx: str) -> list[str]:
     """Command line to launch workspace-mcp as a stdio single-user server."""
     return [
         uvx,
+        "--with", f"pysocks=={PYSOCKS_VERSION}",
         f"workspace-mcp@{WORKSPACE_MCP_VERSION}",
         "--transport", "stdio",
         "--single-user",
