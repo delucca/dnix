@@ -80,6 +80,7 @@ def build_cmd(uvx: str) -> list[str]:
     """Command line to launch workspace-mcp as a stdio single-user server."""
     return [
         uvx,
+        "--isolated",  # otherwise uv makes ~/.local/share/uv/tools, which a sandbox may refuse
         "--with", f"pysocks=={PYSOCKS_VERSION}",
         f"workspace-mcp@{WORKSPACE_MCP_VERSION}",
         "--transport", "stdio",
