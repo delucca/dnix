@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -63,7 +64,34 @@ def run(fake, *argv, env=CLIENT, debug_up=True):
             return stop.code, out.getvalue(), err.getvalue()
 
 
+class DebugChrome:
+    """Stands in for the debug Chrome's tabs: id to the id of the tab that opened it."""
+
+    def __init__(self, **tabs):
+        self.tabs, self.made = tabs, 0
+
+    def call(self, method, **params):
+        if method == "Target.getTargets":
+            return {"targetInfos": [{"type": "page", "targetId": t, "openerId": o} if o else {"type": "page", "targetId": t} for t, o in self.tabs.items()]}
+        assert (method, params["background"]) == ("Target.createTarget", True)
+        self.made += 1
+        self.tabs[f"made{self.made}"] = None
+        return {"targetId": f"made{self.made}"}
+
+    def http(self, path):
+        self.tabs.pop(path.removeprefix("close/"))
+
+
 class UseBrowserTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.chrome = DebugChrome(users=None)
+        for name, stand_in in (("SOCKETS", Path(folder.name)), ("chrome_call", self.chrome.call), ("debug_chrome", self.chrome.http)):
+            patcher = patch.object(ub, name, stand_in)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_each_mode_starts_its_own_browser(self):
         for flags, lane, expected in (
             ([], "light", ["--engine", "lightpanda"]),
@@ -156,15 +184,38 @@ class UseBrowserTest(unittest.TestCase):
         self.assertNotIn("close", fake.sent("light"))
         self.assertFalse(fake.state.exists())
 
-    def test_signed_in_close_takes_its_own_tab_along(self):
+    def test_signed_in_works_in_one_background_tab_until_close(self):
         fake = Fake()
-        self.assertEqual(run(fake, "--signed-in", "close")[0], 0)
-        self.assertEqual(fake.sent("signed"), ["tab close", "close"])
+        for command in (["open", "http://a/"], ["open", "http://b/"], ["click", "@e1"]):
+            self.assertEqual(run(fake, "--signed-in", *command)[0], 0)
+        self.assertEqual(fake.sent("signed"), ["close", "tab keep live", "open http://a/", "open http://b/", "click @e1"])
+        self.assertEqual(self.chrome.tabs, {"users": None, "made1": None})
+        binding = json.loads(next(ub.SOCKETS.glob("*.target")).read_text())
+        self.assertEqual(binding, {"targetId": "made1", "url": "about:blank", "pinned": True})
 
-    def test_signed_in_opens_a_new_tab_when_its_own_is_gone(self):
-        fake = Fake(get_url={"code": "tab_gone"})
+        self.chrome.tabs.update(popup="made1", nested="popup", other="users")
+        self.assertEqual(run(fake, "--signed-in", "close")[0], 0)
+        self.assertEqual(self.chrome.tabs, {"users": None, "other": "users"})
+        self.assertEqual(list(ub.SOCKETS.iterdir()), [])
+
+    def test_signed_in_close_without_a_tab_closes_none(self):
+        self.assertEqual(run(Fake(), "--signed-in", "close")[0], 0)
+        self.assertEqual(self.chrome.tabs, {"users": None})
+
+    def test_signed_in_replaces_a_closed_tab_only_to_open_a_page(self):
+        fake = Fake()
         run(fake, "--signed-in", "open", "http://a/")
-        self.assertEqual(fake.sent("signed")[-1], "tab new http://a/")
+        del self.chrome.tabs["made1"]
+        sent = len(fake.calls)
+        code, _, err = run(fake, "--signed-in", "click", "@e1")
+        self.assertEqual((code, len(fake.calls), self.chrome.made), (1, sent, 1))
+        self.assertIn("open", err)
+        self.assertEqual(run(fake, "--signed-in", "open", "http://b/")[0], 0)
+        self.assertIn("made2", self.chrome.tabs)
+
+    def test_signed_in_refuses_a_tab_in_front_of_the_user(self):
+        fake = Fake()
+        self.assertEqual((run(fake, "--signed-in", "tab", "new", "http://a/")[0], fake.calls), (2, []))
 
     def test_headless_chrome_starts_once(self):
         fake = Fake()

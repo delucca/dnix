@@ -9,11 +9,13 @@ Commands of its own:
   show [URL] [--in safari|chrome]   open a page in the user's own browser
 Everything else goes to agent-browser (see `agent-browser --help`), or with --safari to safari.py (see `--safari --help`).
 """
+import base64
 import hashlib
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -23,6 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEBUG_PORT = "9222"
 MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+SOCKETS = Path(os.environ.get("AGENT_BROWSER_SOCKET_DIR") or Path.home() / ".agent-browser")
 LINUX_CHROMES = ("google-chrome-stable", "google-chrome", "chromium")
 
 # A client started by another one inherits its variable, so the innermost client's comes first.
@@ -65,12 +68,33 @@ def find_chrome():
     return found or fail("Chrome is not installed here; only Lightpanda is available.")
 
 
+def debug_chrome(path):
+    with urllib.request.urlopen(f"http://127.0.0.1:{DEBUG_PORT}/json/{path}", timeout=5) as reply:
+        return reply.read()
+
+
 def debug_chrome_up():
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{DEBUG_PORT}/json/version", timeout=2):
-            return True
+        return bool(debug_chrome("version"))
     except OSError:
         return False
+
+
+def chrome_call(method, **params):
+    """One command to the debug Chrome. Only its WebSocket can open a tab behind the others or say which tab opened another."""
+    path = json.loads(debug_chrome("version"))["webSocketDebuggerUrl"].split("/", 3)[3]
+    message = json.dumps({"id": 1, "method": method, "params": params}).encode()
+    with socket.create_connection(("127.0.0.1", int(DEBUG_PORT)), 5) as sock, sock.makefile("rb") as reply:
+        sock.sendall((f"GET /{path} HTTP/1.1\r\nHost: 127.0.0.1:{DEBUG_PORT}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                      f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\n\r\n").encode())
+        while reply.readline().strip():
+            pass
+        # One text frame with a zero mask. A short frame holds under 126 bytes, which every message here is.
+        sock.sendall(bytes([0x81, 0x80 | len(message)]) + bytes(4) + message)
+        size = reply.read(2)[1]
+        if size > 125:
+            size = int.from_bytes(reply.read(2 if size == 126 else 8), "big")
+        return json.loads(reply.read(size))["result"]
 
 
 class Browser:
@@ -96,7 +120,7 @@ class Browser:
     def run(self, *args, capture=False, stdin=None):
         return subprocess.run(
             ["agent-browser", "--session", self.session, *self.flags, *args],
-            env={**os.environ, "AGENT_BROWSER_NO_VERSION_CHECK": "1"}, text=True, capture_output=capture, stdin=stdin,
+            env={**os.environ, "AGENT_BROWSER_NO_VERSION_CHECK": "1", "AGENT_BROWSER_SOCKET_DIR": str(SOCKETS)}, text=True, capture_output=capture, stdin=stdin,
         )
 
     def ask(self, *args):
@@ -158,11 +182,59 @@ def run_light(browser, command, yes):
     return done.returncode
 
 
+class SignedTab:
+    """The session's tab in the debug Chrome.
+
+    agent-browser 0.45.0 opens its own in front of the user, so this makes one behind and writes it where a session
+    remembers its tab. `--background` replaces this class once vercel-labs/agent-browser#2821 is released.
+    """
+
+    def __init__(self, browser):
+        self.browser = browser
+        self.binding = SOCKETS / f"{browser.session}.target"
+        self.first = SOCKETS / f"{browser.session}.first"
+
+    def bound(self):
+        try:
+            return json.loads(self.binding.read_text())["targetId"]
+        except (OSError, ValueError, KeyError):
+            return None
+
+    def ready(self, command):
+        bound = self.bound()
+        if bound in {tab["targetId"] for tab in self.tabs()}:
+            return
+        if bound and command[0] not in OPEN:
+            fail("your tab was closed. Open the page again with `open`.", 1)
+        self.browser.run("close", capture=True)
+        tab = chrome_call("Target.createTarget", url="about:blank", background=True)["targetId"]
+        SOCKETS.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.first.write_text(tab)
+        self.binding.write_text(json.dumps({"targetId": tab, "url": "about:blank", "pinned": True}))
+        # Chrome slows a tab that is not in front to seconds per command.
+        self.browser.must("tab", "keep", "live")
+
+    def tabs(self):
+        return [target for target in chrome_call("Target.getTargets")["targetInfos"] if target["type"] == "page"]
+
+    def close(self):
+        ours = {self.first.read_text()} if self.first.exists() else set()
+        tabs = self.tabs()
+        for _ in tabs:
+            ours |= {tab["targetId"] for tab in tabs if tab.get("openerId") in ours}
+        code = self.browser.run("close").returncode
+        for tab in ours & {tab["targetId"] for tab in self.tabs()}:
+            debug_chrome(f"close/{tab}")
+        self.binding.unlink(missing_ok=True)
+        self.first.unlink(missing_ok=True)
+        return code
+
+
 def run_chrome(browser, command, yes):
-    if browser.lane == "signed" and command[0] in OPEN:
-        # The session stays bound to its tab after `close`, so the next page needs a new one.
-        if "tab_gone" in browser.run("get", "url", "--json", capture=True, stdin=subprocess.DEVNULL).stdout:
-            command = ["tab", "new", *command[1:]]
+    if browser.lane == "signed":
+        if command[:2] == ["tab", "new"]:
+            fail("a new tab would take the user's screen. Use `open` in this one, or `--agent NAME` for a second.")
+        SignedTab(browser).ready(command)
     code = browser.run(*command).returncode
     if yes:
         box = browser.ask("dialog", "status")
@@ -170,12 +242,6 @@ def run_chrome(browser, command, yes):
             browser.must("dialog", "accept")
             print(f"said yes to: {box.get('message')}")
     return code
-
-
-def close(browser):
-    if browser.lane == "signed":
-        browser.run("tab", "close", capture=True, stdin=subprocess.DEVNULL)
-    return browser.run("close").returncode
 
 
 def switch(agent):
@@ -250,7 +316,7 @@ def main():
         sys.exit(show(lambda: Browser(lane, agent), args[1:]))
     browser = Browser(lane, agent)
     if args[0] == "close":
-        sys.exit(close(browser))
+        sys.exit(SignedTab(browser).close() if lane == "signed" else browser.run("close").returncode)
     sys.exit((run_light if lane == "light" else run_chrome)(browser, args, yes))
 
 

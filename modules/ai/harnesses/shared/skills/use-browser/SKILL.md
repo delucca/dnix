@@ -52,7 +52,7 @@ Open the saved picture with `Read`.
 - **Wait:** `wait --text "words"`, `wait @e1`, `wait --url "**/done"`
 - **Move:** `open <url>`, `back`, `reload`, `tab new <url>`, `tab`, `frame '#id'`, `frame main`
 
-`agent-browser <command> --help` has the flags and the rest. In Lightpanda a link that opens a new tab does nothing visible: read it with `get attr <ref> href` and `open` it.
+`agent-browser <command> --help` has the flags and the rest. When a link opens a new tab, read it with `get attr <ref> href` and `open` that: the new tab is out of your reach, and with `--signed-in` it takes the user's screen.
 
 **Confirm boxes.** In Lightpanda the script stops a confirm box, prints its question and exits 3. When the task calls for a yes, repeat the command as `--yes click @e5`. `--yes` answers one box, in Chrome too.
 
