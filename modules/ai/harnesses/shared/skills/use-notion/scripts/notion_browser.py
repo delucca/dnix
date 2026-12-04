@@ -81,19 +81,23 @@ def _cdp_targets() -> list[dict]:
 
 
 def _open_notion_tab() -> dict:
-    """Open an app.notion.com tab and return its target once it exists."""
-    url = f"http://127.0.0.1:{CDP_PORT}/json/new?{APP_URL}"
+    """Open an app.notion.com tab and return its target once it exists.
+
+    Through the browser's WebSocket, because a tab made with /json/new brings
+    Chrome in front of whatever the user is doing.
+    """
     try:
-        req = urllib.request.Request(url, method="PUT")
-        with urllib.request.urlopen(req, timeout=10) as r:
-            json.loads(r.read().decode())
-    except Exception:
-        # Older Chrome builds only accept GET on /json/new.
+        with urllib.request.urlopen(f"http://127.0.0.1:{CDP_PORT}/json/version", timeout=5) as r:
+            ws_url = json.loads(r.read().decode())["webSocketDebuggerUrl"]
+        ws = websocket.create_connection(ws_url, timeout=CDP_TIMEOUT, suppress_origin=True)
         try:
-            with urllib.request.urlopen(url, timeout=10):
-                pass
-        except Exception as e:
-            raise BrowserTransportError(f"Could not open a Notion tab: {e}")
+            ws.send(json.dumps({"id": 1, "method": "Target.createTarget",
+                                "params": {"url": APP_URL, "background": True}}))
+            ws.recv()
+        finally:
+            ws.close()
+    except Exception as e:
+        raise BrowserTransportError(f"Could not open a Notion tab: {e}")
     time.sleep(PAGE_LOAD_WAIT)
     for t in _cdp_targets():
         if t.get("type") == "page" and APP_ORIGIN in (t.get("url") or ""):
