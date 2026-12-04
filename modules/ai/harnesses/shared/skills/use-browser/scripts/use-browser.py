@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Runs agent-browser on Lightpanda, on headless Chrome or on the signed-in debug Chrome, or drives the user's own Safari.
+"""Runs agent-browser on Lightpanda or Chrome, with or without the user's sign-ins, or drives the user's own Safari.
 
-usage: use-browser.py [--chrome | --signed-in] [--agent NAME] [--yes] COMMAND [ARG...]
+usage: use-browser.py [--signed-in] [--chrome] [--agent NAME] [--yes] COMMAND [ARG...]
        use-browser.py --safari COMMAND [ARG...]
 
 Commands of its own:
@@ -10,10 +10,13 @@ Commands of its own:
 Everything else goes to agent-browser (see `agent-browser --help`), or with --safari to safari.py (see `--safari --help`).
 """
 import base64
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -31,13 +34,19 @@ LINUX_CHROMES = ("google-chrome-stable", "google-chrome", "chromium")
 # A client started by another one inherits its variable, so the innermost client's comes first.
 SESSION_VARS = ("CODEX_THREAD_ID", "ANTIGRAVITY_CONVERSATION_ID", "CLAUDE_CODE_SESSION_ID")
 
-OWN_FLAGS = {"--chrome": "chrome", "--signed-in": "signed", "--safari": "safari", "--yes": None, "--agent": None}
+LANES = {
+    frozenset(): "light", frozenset({"--chrome"}): "chrome", frozenset({"--signed-in"}): "signed",
+    frozenset({"--signed-in", "--chrome"}): "debug", frozenset({"--safari"}): "safari",
+}
+OWN_FLAGS = {"--chrome", "--signed-in", "--safari", "--yes", "--agent"}
 SAFARI_NAMES = {"open": "navigate", "eval": "evaluate", "read": "text"}
 # Each one leaves the browser this script picked; --profile and --auto-connect reach the user's own Chrome.
 REFUSED_FLAGS = {
     "--session", "--engine", "--executable-path", "--cdp", "--auto-connect", "--profile", "--provider",
-    "--action-policy", "--init-script", "--no-pin-tab",
+    "--action-policy", "--init-script", "--no-pin-tab", "--restore", "--restore-save", "--session-name", "--state", "--namespace",
 }
+# With the saved sign-ins, each one can print them, copy them out or wipe them.
+SIGN_IN_VERBS = {"cookies", "storage", "state", "auth", "batch"}
 PICTURES = {"screenshot", "pdf", "record"}
 POINTER = {"click", "dblclick", "hover", "check", "uncheck"}
 OPEN = {"open", "goto", "navigate"}
@@ -97,12 +106,30 @@ def chrome_call(method, **params):
         return json.loads(reply.read(size))["result"]
 
 
+def saved_key():
+    """The key of the saved sign-ins, made on first use. Without a Keychain agent-browser saves them as a private plain file."""
+    if sys.platform != "darwin":
+        return {}
+    item = ["-s", "use-browser", "-a", "signed-in"]
+    found = subprocess.run(["security", "find-generic-password", *item, "-w"], capture_output=True, text=True)
+    if found.returncode == 44:  # no such item
+        key = secrets.token_hex(32)
+        # Through stdin, since other programs can read a command line.
+        subprocess.run(["security", "-i"], input=f"add-generic-password {' '.join(item)} -w {key}\n", capture_output=True, text=True)
+        found = subprocess.run(["security", "find-generic-password", *item, "-w"], capture_output=True, text=True)
+    if found.returncode:
+        fail(f"the Keychain did not give the key of the saved sign-ins: {found.stderr.strip()}", 1)
+    return {"AGENT_BROWSER_ENCRYPTION_KEY": found.stdout.strip()}
+
+
 class Browser:
     def __init__(self, lane, agent):
-        self.lane = lane
+        self.lane, self.env = lane, {}
         owner = next((os.environ[v] for v in SESSION_VARS if os.environ.get(v)), os.getcwd())
-        self.session = f"ub-{hashlib.sha256(f'{owner}/{agent}'.encode()).hexdigest()[:10]}-{lane}"
-        self.flags = {"light": self.light, "chrome": self.chrome, "signed": self.signed}[lane]()
+        self.owner = hashlib.sha256(f"{owner}/{agent}".encode()).hexdigest()[:10]
+        # The saved sign-ins have one browser for everybody: two would each save their own copy, and the last would undo the other.
+        self.session = "ub-signed" if lane == "signed" else f"ub-{self.owner}-{lane}"
+        self.flags = {"light": self.light, "chrome": self.chrome, "signed": self.signed, "debug": self.debug}[lane]()
 
     def light(self):
         engine = shutil.which("use-browser-lightpanda") or fail("use-browser-lightpanda is not on PATH.")
@@ -113,14 +140,20 @@ class Browser:
         return ["--executable-path", find_chrome()]
 
     def signed(self):
+        # agent-browser deletes a saved file nobody used for 30 days.
+        self.env = {**saved_key(), "AGENT_BROWSER_STATE_EXPIRE_DAYS": "365"}
+        return [*self.light(), "--restore", "signed-in", "--idle-timeout", "10m"]
+
+    def debug(self):
         if not debug_chrome_up():
-            fail(f"the signed-in Chrome is not answering on port {DEBUG_PORT}. Run `chrome_up`, then try again.", 1)
+            fail(f"the debug Chrome is not answering on port {DEBUG_PORT}. `chrome_up` starts it, and takes the user's screen.", 1)
         return ["--cdp", DEBUG_PORT, "--pin-tab"]
 
     def run(self, *args, capture=False, stdin=None):
         return subprocess.run(
             ["agent-browser", "--session", self.session, *self.flags, *args],
-            env={**os.environ, "AGENT_BROWSER_NO_VERSION_CHECK": "1", "AGENT_BROWSER_SOCKET_DIR": str(SOCKETS)}, text=True, capture_output=capture, stdin=stdin,
+            env={**os.environ, "AGENT_BROWSER_NO_VERSION_CHECK": "1", "AGENT_BROWSER_SOCKET_DIR": str(SOCKETS), **self.env},
+            text=True, capture_output=capture, stdin=stdin,
         )
 
     def ask(self, *args):
@@ -136,6 +169,29 @@ class Browser:
             fail(f"`{args[0]}` failed: {(done.stderr or done.stdout).strip()}", 1)
 
 
+@contextlib.contextmanager
+def holding(browser, command):
+    """Let one agent at a time use the browser with the saved sign-ins, from its `open` to its `close`."""
+    SOCKETS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    holder = SOCKETS / f"{browser.session}.holder"
+    with open(SOCKETS / f"{browser.session}.turn", "w") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)  # two agents starting at once would both find it free
+        sessions = browser.ask("session", "list").get("sessions")
+        if sessions is None:
+            fail("agent-browser did not say whether the signed-in browser is in use. Try again.", 1)
+        if browser.session in [s if isinstance(s, str) else s.get("name") for s in sessions]:
+            if not holder.exists() or holder.read_text() != browser.owner:
+                fail("another agent is using the user's sign-ins. They are free when it runs `close`, or after 10 minutes without a command.", 1)
+        elif command[0] not in OPEN | {"close"}:
+            fail("no signed-in page is open. Start with `open`.", 1)
+        holder.write_text(browser.owner)
+        yield
+
+
+def way_out(browser, what):
+    return f"{what} with --signed-in --chrome" if browser.lane == "signed" else f"run `switch`, then {what} with --chrome"
+
+
 def pointer_on_lightpanda(browser, action, target, rest):
     """agent-browser checks a ref's click with DOM.getNodeForLocation, which Lightpanda lacks; a selector's click it checks in the page."""
     selector = target
@@ -147,7 +203,7 @@ def pointer_on_lightpanda(browser, action, target, rest):
             mark = browser.ask("get", "attr", target, MARK).get("value")
             if mark is None:
                 fail(f"cannot reach {target}. Take a new snapshot. If it is still listed, it sits in an iframe or a web component, "
-                     "where Lightpanda cannot click: run `switch` and use --chrome.", 1)
+                     f"where Lightpanda cannot click: {way_out(browser, 'do it')}.", 1)
             selector = f"[{MARK}='{mark}']"
         if action in ("check", "uncheck"):
             if browser.ask("is", "checked", selector).get("checked") == (action == "check"):
@@ -164,7 +220,7 @@ def pointer_on_lightpanda(browser, action, target, rest):
 def run_light(browser, command, yes):
     verb = command[0]
     if verb in PICTURES:
-        fail("Lightpanda draws only text, so its pictures mislead. Run `switch`, then repeat this with --chrome.")
+        fail(f"Lightpanda draws only text, so its pictures mislead. Instead, {way_out(browser, 'take it')}.")
     if yes:
         browser.ask("eval", "window.top.__useBrowserYes = true")
     if verb in POINTER and len(command) > 1:
@@ -174,11 +230,11 @@ def run_light(browser, command, yes):
     sys.stdout.write(done.stdout)
     sys.stderr.write(done.stderr)
     if "getNodeForLocation" in done.stderr + done.stdout:
-        fail("Lightpanda cannot do that click. Use a ref from `snapshot -i`; inside an iframe, run `switch` and use --chrome.", 1)
+        fail(f"Lightpanda cannot do that click. Use a ref from `snapshot -i`; inside an iframe, {way_out(browser, 'do it')}.", 1)
     blocked = browser.ask("eval", TAKE_BLOCKED_JS).get("result") if verb in CAN_ASK else ""
     if blocked:
         how = "To say yes, repeat that command with --yes. If it is blocked again" if blocked.startswith("confirm") else "To answer it"
-        fail(f"the page asked [{blocked}] and nothing was confirmed. {how}, run `switch` and use --chrome.", 3)
+        fail(f"the page asked [{blocked}] and nothing was confirmed. {how}, {way_out(browser, 'do it')}.", 3)
     return done.returncode
 
 
@@ -231,7 +287,7 @@ class SignedTab:
 
 
 def run_chrome(browser, command, yes):
-    if browser.lane == "signed":
+    if browser.lane == "debug":
         if command[:2] == ["tab", "new"]:
             fail("a new tab would take the user's screen. Use `open` in this one, or `--agent NAME` for a second.")
         SignedTab(browser).ready(command)
@@ -283,7 +339,7 @@ def show(browser_of, args):
 
 
 def main():
-    args, lane, agent, yes = sys.argv[1:], "light", "", False
+    args, picked, agent, yes = sys.argv[1:], set(), "", False
     while args and args[0] in OWN_FLAGS:
         flag = args.pop(0)
         if flag == "--agent":
@@ -291,7 +347,8 @@ def main():
         elif flag == "--yes":
             yes = True
         else:
-            lane = OWN_FLAGS[flag]
+            picked.add(flag)
+    lane = LANES.get(frozenset(picked)) or fail("--safari goes alone.")
     if lane == "safari" and args:
         if yes:
             fail("a question box in Safari is the user's to answer.")
@@ -301,7 +358,7 @@ def main():
         print(__doc__.strip())
         sys.exit(0 if args else 2)
     flags = {a.split("=", 1)[0] for a in args}
-    if late := sorted(flags & OWN_FLAGS.keys()):
+    if late := sorted(flags & OWN_FLAGS):
         fail(f"put {late[0]} before the command.")
     if refused := sorted(flags & REFUSED_FLAGS):
         fail(f"{refused[0]} is not for you to set: this script picks the browser. Use --chrome, --signed-in or --safari.")
@@ -311,13 +368,20 @@ def main():
         fail("agent-browser is not on PATH.")
 
     if args[0] == "switch":
+        if lane != "light":
+            fail("`switch` moves a page without sign-ins. For a signed-in one, open its address with --signed-in --chrome.")
         sys.exit(switch(agent))
-    if args[0] == "show":
+    if args[0] == "show" and (lane != "signed" or args[1:]):
         sys.exit(show(lambda: Browser(lane, agent), args[1:]))
+    if lane == "signed" and args[0] in SIGN_IN_VERBS:
+        fail(f"`{args[0]}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in.")
     browser = Browser(lane, agent)
-    if args[0] == "close":
-        sys.exit(SignedTab(browser).close() if lane == "signed" else browser.run("close").returncode)
-    sys.exit((run_light if lane == "light" else run_chrome)(browser, args, yes))
+    with holding(browser, args) if lane == "signed" else contextlib.nullcontext():
+        if args[0] == "show":
+            sys.exit(show(lambda: browser, []))
+        if args[0] == "close":
+            sys.exit(SignedTab(browser).close() if lane == "debug" else browser.run("close").returncode)
+        sys.exit((run_light if lane in ("light", "signed") else run_chrome)(browser, args, yes))
 
 
 if __name__ == "__main__":

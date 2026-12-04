@@ -1,9 +1,9 @@
 ---
 name: use-browser
-description: Drives a browser to open pages, read, click, fill forms and take screenshots, in the agent's own browser or the user's signed-in Chrome or Safari. Use for open a URL, check a local app, screenshot a page, use a signed-in site. NOT for bot-protected pages (use-bright-data).
+description: Drives a browser to open pages, read, click, fill forms and take screenshots, in the agent's own browser or with the user's sign-ins. Use for open a URL, check a local app, screenshot a page, use a signed-in site. NOT for bot-protected pages (use-bright-data).
 argument-hint: "[--chrome|--signed-in|--safari] [open|snapshot|click|fill|read|screenshot|switch|show|close] [args]"
 allowed-tools: Bash(python3 */use-browser/scripts/use-browser.py *), Read
-compatibility: Requires python3, agent-browser and Lightpanda, which dnix installs. Chrome modes need Google Chrome or Chromium; --signed-in, --safari and show need macOS.
+compatibility: Requires python3, agent-browser and Lightpanda, which dnix installs. Chrome modes need Google Chrome or Chromium; --signed-in --chrome, --safari and show need macOS.
 ---
 
 # use-browser
@@ -27,16 +27,18 @@ The page stays open between calls. Take a new snapshot after the page changes, b
 |---|---|---|
 | none | Lightpanda, no sign-ins | Everything first: reading, links, forms, uploads, local apps |
 | `--chrome` | Headless Chrome, no sign-ins | Only the cases below |
-| `--signed-in` | The debug Chrome the user signed in to | Pages behind one of the user's sign-ins |
+| `--signed-in` | Lightpanda with the user's saved sign-ins | Pages behind one of the user's sign-ins |
+| `--signed-in --chrome` | The debug Chrome the user signed in to | Only the cases below, on a signed-in page |
 | `--safari` | The Safari the user has open | Only when the user names Safari, or a site accepts only its sign-in |
 
-Put the flag before the command, on every command. Leave Lightpanda only when:
+Put the flags before the command, on every command. Leave Lightpanda only when:
 
 - you need to see the page: a screenshot, a layout or colour check, a chart or other canvas;
-- the page stays blank or on "Loading" after a `wait`, or says the browser is not supported;
+- the page stays blank or on "Loading" after a `wait`, says the browser is not supported, or keeps checking that you are human;
+- with `--signed-in`, the site is signed out and the user has to sign in by hand;
 - the script tells you to, as it does for a button inside an iframe or a web component.
 
-`switch` moves the current page, with its cookies and local storage, from Lightpanda to headless Chrome. Text typed but not sent is lost.
+`switch` moves the current page, with its cookies and local storage, from Lightpanda to headless Chrome. Text typed but not sent is lost. It does not move a `--signed-in` page: open that address with `--signed-in --chrome`.
 
 ```bash
 python3 {baseDir}/scripts/use-browser.py switch
@@ -52,28 +54,29 @@ Open the saved picture with `Read`.
 - **Wait:** `wait --text "words"`, `wait @e1`, `wait --url "**/done"`
 - **Move:** `open <url>`, `back`, `reload`, `tab new <url>`, `tab`, `frame '#id'`, `frame main`
 
-`agent-browser <command> --help` has the flags and the rest. When a link opens a new tab, read it with `get attr <ref> href` and `open` that: the new tab is out of your reach, and with `--signed-in` it takes the user's screen.
+`agent-browser <command> --help` has the flags and the rest. When a link opens a new tab, read it with `get attr <ref> href` and `open` that: the new tab is out of your reach, and in the debug Chrome it takes the user's screen.
 
 **Confirm boxes.** In Lightpanda the script stops a confirm box, prints its question and exits 3. When the task calls for a yes, repeat the command as `--yes click @e5`. `--yes` answers one box, in Chrome too.
 
-**Several agents at once.** Subagents of one session share its browser. Give each one a name: `--agent checkout open <url>`, and the same name on its later commands.
+**Several agents at once.** Subagents of one session share its browser. Give each one a name: `--agent checkout open <url>`, and the same name on its later commands. Only one agent at a time can use `--signed-in` without `--chrome`, from its `open` to its `close`; the others get an error that says so. Close as soon as you finish.
 
 ## Signed-in pages
 
-`--signed-in` works in a tab of its own inside the Chrome started by `chrome_up`. `--safari` works in the user's own windows and has its own commands: read [references/safari.md](references/safari.md) before the first one.
+`--signed-in` keeps its sign-ins in an encrypted file from one run to the next, apart from the user's own browsers, so a site works there once somebody signed in to it there. A site that keeps its sign-in in local storage comes back signed out. `--signed-in --chrome` works in a background tab of the Chrome started by `chrome_up`, which takes the user's screen when it starts. `--safari` works in the user's own windows and has its own commands: read [references/safari.md](references/safari.md) before the first one.
 
 ```bash
 python3 {baseDir}/scripts/use-browser.py --signed-in open https://example.com/orders
 python3 {baseDir}/scripts/use-browser.py --safari open https://example.com/orders    # prints the tab's id for --tab
 ```
 
-Everything you do in either one is done as the user:
+Everything you do in any of them is done as the user:
 
 - Get the user's go-ahead for that specific action before you send, submit, buy, publish, delete or change an account setting.
 - Check which account the page is signed in to before you act.
 - Work in tabs you opened, and close them when you finish. Leave the user's other tabs, windows and browser settings alone, and never quit their browser.
 - Keep passwords, tokens and cookies out of your output. In Safari, `copy` moves one between tabs without printing it.
-- When a site asks for a sign-in, ask the user to sign in themselves: in Safari, or in the debug Chrome after `chrome_up <url>`. Never type their password.
+- When a site is signed out in `--signed-in` and offers "Continue with Google", you can use that if the user agrees. Stop if Google asks for a new permission.
+- Any other sign-in is the user's: in Safari, or in the debug Chrome after `chrome_up <url>`. Never type their password.
 
 ## Show the user something
 

@@ -27,7 +27,7 @@ class Fake:
     """Stands in for agent-browser. `replies` maps the start of a command to its JSON data, or to (exit code, stderr)."""
 
     def __init__(self, **replies):
-        self.replies = {k.replace("_", " "): v for k, v in replies.items()}
+        self.replies = {"session list": {"sessions": []}, **{k.replace("_", " "): v for k, v in replies.items()}}
         self.calls, self.commands = [], []
 
     def __call__(self, command, **_):
@@ -56,6 +56,7 @@ def run(fake, *argv, env=CLIENT, debug_up=True):
     out, err = io.StringIO(), io.StringIO()
     with patch.object(ub.subprocess, "run", fake), patch.object(ub.shutil, "which", lambda n: f"/bin/{n}"), \
          patch.object(ub, "find_chrome", lambda: "/chrome"), patch.object(ub, "debug_chrome_up", lambda: debug_up), \
+         patch.object(ub, "saved_key", lambda: {"AGENT_BROWSER_ENCRYPTION_KEY": "k"}), \
          patch.dict(ub.os.environ, env, clear=True), patch.object(sys, "argv", ["use-browser.py", *argv]), \
          redirect_stdout(out), redirect_stderr(err):
         try:
@@ -96,7 +97,9 @@ class UseBrowserTest(unittest.TestCase):
         for flags, lane, expected in (
             ([], "light", ["--engine", "lightpanda"]),
             (["--chrome"], "chrome", ["--executable-path", "/chrome"]),
-            (["--signed-in"], "signed", ["--cdp", "9222", "--pin-tab"]),
+            (["--signed-in"], "signed", ["--engine", "lightpanda"]),
+            (["--signed-in", "--chrome"], "debug", ["--cdp", "9222", "--pin-tab"]),
+            (["--chrome", "--signed-in"], "debug", ["--cdp", "9222", "--pin-tab"]),
         ):
             fake = Fake()
             self.assertEqual(run(fake, *flags, "open", "http://a/")[0], 0)
@@ -113,10 +116,12 @@ class UseBrowserTest(unittest.TestCase):
         names = [session(), session("--agent", "a"), session("--agent", "b"), session("--chrome"),
                  session(env={"CLAUDE_CODE_SESSION_ID": "claude-2"}), session(env=nested)]
         self.assertEqual(len(set(names)), len(names))
+        self.assertEqual(session("--signed-in"), session("--signed-in", "--agent", "a", env={"CLAUDE_CODE_SESSION_ID": "claude-2"}))
 
     def test_refuses_flags_that_would_reach_another_browser(self):
         for argv in (["--profile", "Default", "open", "http://a/"], ["open", "http://a/", "--auto-connect"],
-                     ["open", "http://a/", "--engine=chrome"], ["connect", "9222"], ["close", "--all"], ["click", "#a", "--yes"]):
+                     ["open", "http://a/", "--engine=chrome"], ["connect", "9222"], ["close", "--all"], ["click", "#a", "--yes"],
+                     ["--safari", "--chrome", "open", "http://a/"], ["open", "http://a/", "--restore", "signed-in"]):
             fake = Fake()
             self.assertEqual(run(fake, *argv)[0], 2, argv)
             self.assertEqual(fake.calls, [], argv)
@@ -184,49 +189,99 @@ class UseBrowserTest(unittest.TestCase):
         self.assertNotIn("close", fake.sent("light"))
         self.assertFalse(fake.state.exists())
 
-    def test_signed_in_works_in_one_background_tab_until_close(self):
+    def test_debug_chrome_works_in_one_background_tab_until_close(self):
         fake = Fake()
         for command in (["open", "http://a/"], ["open", "http://b/"], ["click", "@e1"]):
-            self.assertEqual(run(fake, "--signed-in", *command)[0], 0)
-        self.assertEqual(fake.sent("signed"), ["close", "tab keep live", "open http://a/", "open http://b/", "click @e1"])
+            self.assertEqual(run(fake, "--signed-in", "--chrome", *command)[0], 0)
+        self.assertEqual(fake.sent("debug"), ["close", "tab keep live", "open http://a/", "open http://b/", "click @e1"])
         self.assertEqual(self.chrome.tabs, {"users": None, "made1": None})
         binding = json.loads(next(ub.SOCKETS.glob("*.target")).read_text())
         self.assertEqual(binding, {"targetId": "made1", "url": "about:blank", "pinned": True})
 
         self.chrome.tabs.update(popup="made1", nested="popup", other="users")
-        self.assertEqual(run(fake, "--signed-in", "close")[0], 0)
+        self.assertEqual(run(fake, "--signed-in", "--chrome", "close")[0], 0)
         self.assertEqual(self.chrome.tabs, {"users": None, "other": "users"})
         self.assertEqual(list(ub.SOCKETS.iterdir()), [])
 
-    def test_signed_in_close_without_a_tab_closes_none(self):
-        self.assertEqual(run(Fake(), "--signed-in", "close")[0], 0)
+    def test_debug_chrome_close_without_a_tab_closes_none(self):
+        self.assertEqual(run(Fake(), "--signed-in", "--chrome", "close")[0], 0)
         self.assertEqual(self.chrome.tabs, {"users": None})
 
-    def test_signed_in_replaces_a_closed_tab_only_to_open_a_page(self):
+    def test_debug_chrome_replaces_a_closed_tab_only_to_open_a_page(self):
         fake = Fake()
-        run(fake, "--signed-in", "open", "http://a/")
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
         del self.chrome.tabs["made1"]
         sent = len(fake.calls)
-        code, _, err = run(fake, "--signed-in", "click", "@e1")
+        code, _, err = run(fake, "--signed-in", "--chrome", "click", "@e1")
         self.assertEqual((code, len(fake.calls), self.chrome.made), (1, sent, 1))
         self.assertIn("open", err)
-        self.assertEqual(run(fake, "--signed-in", "open", "http://b/")[0], 0)
+        self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "http://b/")[0], 0)
         self.assertIn("made2", self.chrome.tabs)
 
-    def test_signed_in_refuses_a_tab_in_front_of_the_user(self):
+    def test_debug_chrome_refuses_a_tab_in_front_of_the_user(self):
         fake = Fake()
-        self.assertEqual((run(fake, "--signed-in", "tab", "new", "http://a/")[0], fake.calls), (2, []))
+        self.assertEqual((run(fake, "--signed-in", "--chrome", "tab", "new", "http://a/")[0], fake.calls), (2, []))
 
     def test_headless_chrome_starts_once(self):
         fake = Fake()
         run(fake, "--chrome", "open", "--headed", "http://a/")
         self.assertEqual(fake.sent("chrome"), ["open --headed http://a/"])
 
-    def test_signed_in_needs_the_debug_chrome(self):
+    def test_signed_in_chrome_needs_the_debug_chrome(self):
         fake = Fake()
-        code, _, err = run(fake, "--signed-in", "open", "http://a/", debug_up=False)
+        code, _, err = run(fake, "--signed-in", "--chrome", "open", "http://a/", debug_up=False)
         self.assertEqual((code, fake.calls), (1, []))
         self.assertIn("chrome_up", err)
+
+    def test_one_agent_at_a_time_has_the_saved_sign_ins(self):
+        busy, other = {"session_list": {"sessions": ["ub-signed"]}}, {"CLAUDE_CODE_SESSION_ID": "claude-2"}
+        self.assertEqual(run(Fake(), "--signed-in", "open", "http://a/")[0], 0)
+        for env, code in ((CLIENT, 0), (other, 1)):
+            for command in (["get", "url"], ["open", "http://b/"], ["close"]):
+                fake = Fake(**busy)
+                self.assertEqual(run(fake, "--signed-in", *command, env=env)[0], code)
+                self.assertEqual(" ".join(command) in fake.sent("signed"), code == 0)
+        self.assertEqual(run(Fake(), "--signed-in", "open", "http://b/", env=other)[0], 0)
+        self.assertEqual(run(Fake(**busy), "--signed-in", "get", "url")[0], 1)
+
+    def test_the_saved_sign_ins_are_never_taken_on_a_guess(self):
+        fake = Fake(session_list={})
+        self.assertEqual(run(fake, "--signed-in", "open", "http://a/")[0], 1)
+        self.assertEqual(fake.sent("signed"), ["session list --json"])
+
+    def test_signed_in_starts_with_open(self):
+        fake = Fake()
+        code, _, err = run(fake, "--signed-in", "click", "#a")
+        self.assertEqual((code, fake.sent("signed")), (1, ["session list --json"]))
+        self.assertIn("open", err)
+
+    def test_signed_in_keeps_the_sign_ins_in(self):
+        for argv in (["cookies", "get"], ["state", "save", "/tmp/a"], ["storage", "local"], ["batch", "cookies get"], ["switch"]):
+            fake = Fake()
+            self.assertEqual((run(fake, "--signed-in", *argv)[0], fake.calls), (2, []), argv)
+
+    def test_signed_in_pages_go_to_the_signed_in_chrome(self):
+        run(Fake(), "--signed-in", "open", "http://a/")
+        _, _, err = run(Fake(session_list={"sessions": ["ub-signed"]}), "--signed-in", "screenshot", "/tmp/a.png")
+        self.assertIn("--signed-in --chrome", err)
+        self.assertNotIn("switch", err)
+
+    def test_the_key_is_made_once_and_never_on_a_command_line(self):
+        chain, lines = [], []
+
+        def security(command, input=None, **_):
+            lines.append(command)
+            if command[1] == "-i":
+                chain.append(input.split(" -w ")[1].strip())
+                return subprocess.CompletedProcess(command, 0, "", "")
+            return subprocess.CompletedProcess(command, 0 if chain else 44, "\n".join([*chain, ""]), "")
+
+        with patch.object(ub.subprocess, "run", security), patch.object(ub.sys, "platform", "darwin"):
+            first, again = ub.saved_key(), ub.saved_key()
+        self.assertEqual(first, again)
+        self.assertRegex(first["AGENT_BROWSER_ENCRYPTION_KEY"], r"^[0-9a-f]{64}$")
+        self.assertEqual(len(chain), 1)
+        self.assertNotIn(chain[0], str(lines))
 
     def test_safari_mode_never_starts_another_browser(self):
         for argv, sent in ((["open", "http://a/"], ["navigate", "http://a/"]), (["click", "#a", "--tab", "1:2"], ["click", "#a", "--tab", "1:2"])):
