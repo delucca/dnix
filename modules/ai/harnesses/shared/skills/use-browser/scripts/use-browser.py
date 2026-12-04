@@ -46,7 +46,7 @@ REFUSED_FLAGS = {
     "--action-policy", "--init-script", "--no-pin-tab", "--restore", "--restore-save", "--session-name", "--state", "--namespace",
 }
 # With the saved sign-ins, each one can print them, copy them out or wipe them.
-SIGN_IN_VERBS = {"cookies", "storage", "state", "auth", "batch"}
+SIGN_IN_VERBS = {"cookies", "storage", "auth", "batch", "network"}
 PICTURES = {"screenshot", "pdf", "record"}
 POINTER = {"click", "dblclick", "hover", "check", "uncheck"}
 OPEN = {"open", "goto", "navigate"}
@@ -140,8 +140,7 @@ class Browser:
         return ["--executable-path", find_chrome()]
 
     def signed(self):
-        # agent-browser deletes a saved file nobody used for 30 days.
-        self.env = {**saved_key(), "AGENT_BROWSER_STATE_EXPIRE_DAYS": "365"}
+        self.env = saved_key()
         return [*self.light(), "--restore", "signed-in", "--idle-timeout", "10m"]
 
     def debug(self):
@@ -150,9 +149,10 @@ class Browser:
         return ["--cdp", DEBUG_PORT, "--pin-tab"]
 
     def run(self, *args, capture=False, stdin=None):
+        # Any agent-browser deletes the sign-ins nobody used for 30 days, unless told otherwise.
         return subprocess.run(
             ["agent-browser", "--session", self.session, *self.flags, *args],
-            env={**os.environ, "AGENT_BROWSER_NO_VERSION_CHECK": "1", "AGENT_BROWSER_SOCKET_DIR": str(SOCKETS), **self.env},
+            env={**os.environ, "AGENT_BROWSER_NO_VERSION_CHECK": "1", "AGENT_BROWSER_SOCKET_DIR": str(SOCKETS), "AGENT_BROWSER_STATE_EXPIRE_DAYS": "365", **self.env},
             text=True, capture_output=capture, stdin=stdin,
         )
 
@@ -175,11 +175,14 @@ def holding(browser, command):
     SOCKETS.mkdir(mode=0o700, parents=True, exist_ok=True)
     holder = SOCKETS / f"{browser.session}.holder"
     with open(SOCKETS / f"{browser.session}.turn", "w") as turn:
-        fcntl.flock(turn, fcntl.LOCK_EX)  # two agents starting at once would both find it free
+        try:
+            fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)  # two agents starting at once would both find it free
+        except BlockingIOError:
+            fail("another command is using the user's sign-ins right now. Try again when it ends.", 1)
         sessions = browser.ask("session", "list").get("sessions")
         if sessions is None:
             fail("agent-browser did not say whether the signed-in browser is in use. Try again.", 1)
-        if browser.session in [s if isinstance(s, str) else s.get("name") for s in sessions]:
+        if browser.session in sessions:
             if not holder.exists() or holder.read_text() != browser.owner:
                 fail("another agent is using the user's sign-ins. They are free when it runs `close`, or after 10 minutes without a command.", 1)
         elif command[0] not in OPEN | {"close"}:
@@ -229,6 +232,10 @@ def run_light(browser, command, yes):
         done = browser.run(*command, capture=True)
     sys.stdout.write(done.stdout)
     sys.stderr.write(done.stderr)
+    if "restore: load_failed" in done.stderr:
+        browser.run("close", capture=True)
+        fail("the saved sign-ins did not open, most likely because their key in the Keychain changed. Tell the user: "
+             "they are in ~/.agent-browser/sessions, and removing that file starts again with every site signed out.", 1)
     if "getNodeForLocation" in done.stderr + done.stdout:
         fail(f"Lightpanda cannot do that click. Use a ref from `snapshot -i`; inside an iframe, {way_out(browser, 'do it')}.", 1)
     blocked = browser.ask("eval", TAKE_BLOCKED_JS).get("result") if verb in CAN_ASK else ""
@@ -362,6 +369,10 @@ def main():
         fail(f"put {late[0]} before the command.")
     if refused := sorted(flags & REFUSED_FLAGS):
         fail(f"{refused[0]} is not for you to set: this script picks the browser. Use --chrome, --signed-in or --safari.")
+    if args[0].startswith("-"):
+        fail(f"put {args[0]} after the command.")
+    if args[0] == "state":
+        fail("`state` can copy or delete the user's saved sign-ins, whatever the browser.")
     if args[0] == "connect" or (args[0] == "close" and "--all" in args):
         fail(f"`{' '.join(args)}` would touch another agent's browser.")
     if not shutil.which("agent-browser"):
@@ -371,14 +382,12 @@ def main():
         if lane != "light":
             fail("`switch` moves a page without sign-ins. For a signed-in one, open its address with --signed-in --chrome.")
         sys.exit(switch(agent))
-    if args[0] == "show" and (lane != "signed" or args[1:]):
-        sys.exit(show(lambda: Browser(lane, agent), args[1:]))
+    if args[0] == "show":
+        sys.exit(show(lambda: fail("with --signed-in, give `show` the address.") if lane == "signed" else Browser(lane, agent), args[1:]))
     if lane == "signed" and args[0] in SIGN_IN_VERBS:
         fail(f"`{args[0]}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in.")
     browser = Browser(lane, agent)
     with holding(browser, args) if lane == "signed" else contextlib.nullcontext():
-        if args[0] == "show":
-            sys.exit(show(lambda: browser, []))
         if args[0] == "close":
             sys.exit(SignedTab(browser).close() if lane == "debug" else browser.run("close").returncode)
         sys.exit((run_light if lane in ("light", "signed") else run_chrome)(browser, args, yes))

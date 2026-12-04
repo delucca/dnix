@@ -62,7 +62,7 @@ Open the saved picture with `Read`.
 
 ## Signed-in pages
 
-`--signed-in` keeps its sign-ins in an encrypted file from one run to the next, apart from the user's own browsers, so a site works there once somebody signed in to it there. A site that keeps its sign-in in local storage comes back signed out. `--signed-in --chrome` works in a background tab of the Chrome started by `chrome_up`, which takes the user's screen when it starts. `--safari` works in the user's own windows and has its own commands: read [references/safari.md](references/safari.md) before the first one.
+`--signed-in` keeps its sign-ins from one run to the next, apart from the user's own browsers, in a file that is encrypted on macOS. Every site starts signed out there, and the user cannot type in it: a sign-in gets in through "Continue with Google", as below, or through another skill that signs in by itself. A site that keeps its sign-in in local storage comes back signed out. `--signed-in --chrome` works in a background tab of the Chrome started by `chrome_up`, which takes the user's screen when it starts. `--safari` works in the user's own windows and has its own commands: read [references/safari.md](references/safari.md) before the first one.
 
 ```bash
 python3 {baseDir}/scripts/use-browser.py --signed-in open https://example.com/orders

@@ -256,9 +256,53 @@ class UseBrowserTest(unittest.TestCase):
         self.assertIn("open", err)
 
     def test_signed_in_keeps_the_sign_ins_in(self):
-        for argv in (["cookies", "get"], ["state", "save", "/tmp/a"], ["storage", "local"], ["batch", "cookies get"], ["switch"]):
+        for argv in (["cookies", "get"], ["--json", "cookies", "get"], ["storage", "local"], ["batch", "cookies get"],
+                     ["network", "har", "stop", "/tmp/a"], ["switch"], ["show"], ["show", "--in", "safari"]):
             fake = Fake()
             self.assertEqual((run(fake, "--signed-in", *argv)[0], fake.calls), (2, []), argv)
+
+    def test_no_browser_reaches_the_saved_file(self):
+        for flags in ([], ["--chrome"], ["--signed-in"], ["--signed-in", "--chrome"]):
+            for argv in (["state", "clear", "--all"], ["--json", "state", "clear", "--all"]):
+                fake = Fake()
+                self.assertEqual((run(fake, *flags, *argv)[0], fake.calls), (2, []), (flags, argv))
+
+    def test_signed_in_runs_on_the_saved_encrypted_sign_ins(self):
+        envs = []
+
+        class Watched(Fake):
+            def __call__(self, command, env=None, **kw):
+                envs.append(env or {})
+                return super().__call__(command, **kw)
+
+        fake = Watched()
+        run(fake, "--signed-in", "open", "http://a/")
+        for command, env in zip(fake.commands, envs, strict=True):
+            self.assertEqual(command[command.index("--restore") + 1], "signed-in")
+            self.assertIn("--idle-timeout", command)
+            self.assertEqual(env["AGENT_BROWSER_ENCRYPTION_KEY"], "k")
+        fake = Watched()
+        run(fake, "open", "http://a/")
+        self.assertNotIn("--restore", str(fake.commands))
+        self.assertEqual({env["AGENT_BROWSER_STATE_EXPIRE_DAYS"] for env in envs}, {"365"})
+
+    def test_a_second_command_is_refused_while_one_runs(self):
+        with open(ub.SOCKETS / "ub-signed.turn", "w") as turn:
+            ub.fcntl.flock(turn, ub.fcntl.LOCK_EX)
+            fake = Fake()
+            self.assertEqual((run(fake, "--signed-in", "open", "http://a/")[0], fake.calls), (1, []))
+
+    def test_sign_ins_that_do_not_open_are_an_error(self):
+        class Locked(Fake):
+            def __call__(self, command, **kw):
+                done = super().__call__(command, **kw)
+                done.stderr = "[agent-browser] launched browser; restore: load_failed\n"
+                return done
+
+        fake = Locked()
+        code, _, err = run(fake, "--signed-in", "open", "http://a/")
+        self.assertEqual((code, fake.sent("signed")[-1]), (1, "close"))
+        self.assertIn("Keychain", err)
 
     def test_signed_in_pages_go_to_the_signed_in_chrome(self):
         run(Fake(), "--signed-in", "open", "http://a/")
