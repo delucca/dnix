@@ -49,7 +49,7 @@ Never hand a sub-agent the broad topic. Hand it a specific claim to confirm or b
 
 ## 6. Verify returns before trusting them
 
-A sub-agent's confidence is not evidence. Never promote SUPPORT to `corroborated` on a sub-agent's say-so. Promotion requires either: you opened the primary source yourself (`use-chrome` / `WebFetch` / the doc tool / a code-search skill, if installed) and saw the claim, or two **independent origins** (judged by tracing, not counting — ten restatements of one study is one source). Verify **lazily**: only the load-bearing claims the user actually drills into. Unverifiable claims stay `unverified` and are labeled as leads, not facts.
+A sub-agent's confidence is not evidence. Never promote SUPPORT to `corroborated` on a sub-agent's say-so. Promotion requires either: you opened the primary source yourself (`use-browser` / `WebFetch` / the doc tool / a code-search skill, if installed) and saw the claim, or two **independent origins** (judged by tracing, not counting — ten restatements of one study is one source). Verify **lazily**: only the load-bearing claims the user actually drills into. Unverifiable claims stay `unverified` and are labeled as leads, not facts.
 
 Watch sub-agent **independence**: if all fan-out workers hit the same blog ecosystem (external) or the same copy-pasted wiki page (internal), their agreement is one source wearing many hats.
 

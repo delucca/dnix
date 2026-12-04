@@ -60,5 +60,9 @@ in
   ai-vectorcraft = craft "vectorcraft";
   ai-figcraft = craft "figcraft";
   ai-glyphs = craft "glyphs";
-  ai-safari = craft "safari";
+
+  ai-use-browser = pkgs.runCommand "ai-use-browser" { } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-browser/tests/test_use_browser.py ${shared} 2>&1 | tee $out
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-browser/tests/test_safari.py ${shared} 2>&1 | tee -a $out
+  '';
 }

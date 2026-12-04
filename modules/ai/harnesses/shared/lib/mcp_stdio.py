@@ -1,11 +1,10 @@
 """Shared JSON-RPC 2.0 stdio MCP client for ~/.config/ai skill scripts.
 
-Five skills (use-chrome, use-pdf-reader and three others) each embedded a ~100-150-line ``MCPClient`` that spawns an MCP
+Several skills, use-pdf-reader among them, each embedded a ~100-150-line ``MCPClient`` that spawns an MCP
 server as a subprocess and speaks newline-delimited JSON-RPC over its stdio.
 The copies drifted -- notably the stdout read loop: the fixed reader-thread
 variant shipped in nia/bright-data/google_workspace, while use-pdf-reader still
-did the deadlock-prone ``select`` + ``read(1)`` on a BufferedReader and
-use-chrome had its own ``select`` + ``os.read`` variant. This is the single
+did the deadlock-prone ``select`` + ``read(1)`` on a BufferedReader. This is the single
 copy, using the reader-thread design as canonical.
 
 A background thread drains stdout line by line into a queue (each line is one
@@ -26,7 +25,7 @@ output helpers stay in the scripts.
 
 Renders to ``~/.config/ai/common/lib/mcp_stdio.py``; imported through a ``sys.path`` shim
 each script computes from its own location. Pure stdlib so it imports under both
-the uv PEP-723 scripts and use-chrome's plain ``python3``.
+the uv PEP-723 scripts and plain ``python3``.
 """
 from __future__ import annotations
 

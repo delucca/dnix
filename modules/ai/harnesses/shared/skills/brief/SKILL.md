@@ -16,7 +16,7 @@ allowed-tools:
   - Skill(research)
   - Skill(bilbo:recall)
   - Skill(bilbo:reference)
-  - Skill(use-chrome)
+  - Skill(use-browser)
   - Skill(bilbo:note)
 ---
 

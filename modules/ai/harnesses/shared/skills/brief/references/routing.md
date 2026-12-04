@@ -16,7 +16,7 @@ Decide where to investigate and where to land, by capability first and content s
 | public | `research` | `bilbo:recall` | `bilbo:note` |
 | mixed | both engines, findings tagged by origin | both | per-finding |
 
-Lens-specific reads during investigation (internal, via whichever gateway skills are installed): a chat-reading skill (thread reconstruction for decode-thread), a document-reading skill (provided docs and sheets), a code-search skill (verify a load-bearing code claim), an internal search skill (broad "what do we have on X" sweep), `use-chrome` (render a live page that needs JS).
+Lens-specific reads during investigation (internal, via whichever gateway skills are installed): a chat-reading skill (thread reconstruction for decode-thread), a document-reading skill (provided docs and sheets), a code-search skill (verify a load-bearing code claim), an internal search skill (broad "what do we have on X" sweep), `use-browser` (render a live page that needs JS).
 
 ## Degradation contract
 

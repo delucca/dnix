@@ -80,7 +80,7 @@ def call(op: str, js: bool = False, **req) -> dict:
             input=json.dumps(req), capture_output=True, text=True, timeout=CALL_TIMEOUT,
         )
     except FileNotFoundError:
-        raise SafariError("osascript is missing; use-safari runs only on macOS")
+        raise SafariError("osascript is missing; --safari runs only on macOS")
     except subprocess.TimeoutExpired:
         raise SafariError(
             f"Safari did not answer within {CALL_TIMEOUT}s. A page dialog (alert, confirm, a sign-in "
@@ -417,7 +417,7 @@ def cmd_close(args) -> None:
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog="safari.py", description="Drive the running Safari through Apple Events.")
+    root = argparse.ArgumentParser(prog="use-browser.py --safari", description="Drive the running Safari through Apple Events.")
     sub = root.add_subparsers(dest="cmd", required=True)
     tab = argparse.ArgumentParser(add_help=False)
     tab.add_argument("--tab", help="window:tab id from `tabs`, or a URL/title substring (default: front window's current tab)")
@@ -488,7 +488,7 @@ def main(argv=None) -> int:
     try:
         args.fn(args)
     except SafariError as e:
-        print(f"use-safari: {e}", file=sys.stderr)
+        print(f"use-browser: {e}", file=sys.stderr)
         return 1
     return 0
 

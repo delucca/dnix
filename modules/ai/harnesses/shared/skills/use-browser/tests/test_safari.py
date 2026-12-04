@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 
 COMMON = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[3]
-SCRIPT = COMMON / "skills/use-safari/scripts/safari.py"
+SCRIPT = COMMON / "skills/use-browser/scripts/safari.py"
 sys.argv = sys.argv[:1]
 spec = importlib.util.spec_from_file_location("safari_cli", SCRIPT)
 safari = importlib.util.module_from_spec(spec)
