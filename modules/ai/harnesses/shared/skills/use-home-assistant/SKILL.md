@@ -2,7 +2,7 @@
 name: use-home-assistant
 description: Controls smart home devices, lights, climate and vacuum, via Home Assistant. Use for "turn on the lights" or setting temperature. NOT for non-smart-home tasks.
 allowed-tools: Bash(uv run *), Read
-argument-hint: "[on|off|light|climate|play|pause|volume|vacuum|broadcast|status|raw] [args]"
+argument-hint: "[on|off|light|climate|pause|volume|vacuum|broadcast|status|tools|raw] [args]"
 ---
 
 # use-home-assistant -- on-demand smart home control via Home Assistant MCP
@@ -13,7 +13,7 @@ Control smart home devices through Home Assistant without keeping the MCP server
 
 - **Non-smart-home tasks** — this skill only talks to Home Assistant. For web scraping use `/use-bright-data`, for library docs use `/use-context7`.
 
-**Why this design.** Registering the Home Assistant MCP in `~/.claude.json` injects 27 tool schemas into every conversation -- even when you never touch the smart home. This skill loads nothing until you invoke it, and cleans up immediately after.
+**Why this design.** Registering the Home Assistant MCP in `~/.claude.json` injects every tool schema into every conversation -- even when you never touch the smart home. This skill loads nothing until you invoke it, and cleans up immediately after.
 
 **Setup.** `settings.url` is the Home Assistant instance's base URL, with the MCP Server integration enabled. The script reads the bearer token at use time: it runs the command `dnix.ai.secrets.readCommand` names (`op-agent read` by default) on the reference in `settings.secrets.token`, and exits with a clear error if either is missing.
 
@@ -89,19 +89,6 @@ Options:
 ---
 
 ## Media
-
-### play -- Search and play media
-
-```bash
-uv run $SCRIPT play "bohemian rhapsody"
-uv run $SCRIPT play "chill vibes" --device "kitchen speaker" --type playlist
-uv run $SCRIPT play "miles davis" --area "living room" --type artist
-```
-
-Options:
-- `--device` -- Speaker or media player name
-- `--area` -- Target area
-- `--type` -- Media class: track, album, artist, playlist, genre, movie, tvshow, channel, episode
 
 ### pause / resume -- Pause or resume playback
 
@@ -229,15 +216,24 @@ uv run $SCRIPT broadcast "Time to leave for school"
 
 ## Escape hatch
 
+### tools -- List the tools this instance offers
+
+```bash
+uv run $SCRIPT tools
+```
+
+One tool per line, with its arguments; the optional ones are in brackets. Home Assistant offers a tool only when an exposed device supports it.
+
 ### raw -- Call any HA MCP tool directly
 
 ```bash
-uv run $SCRIPT raw HassTurnOn --args '{"name": "desk lamp"}'
-uv run $SCRIPT raw GetLiveContext --args '{"domain": "sensor"}'
-uv run $SCRIPT raw for_all_mankind --args '{}'
+uv run $SCRIPT raw intent__HassTurnOn --args '{"name": "desk lamp"}'
+uv run $SCRIPT raw homeassistant__GetLiveContext --args '{"domain": "sensor"}'
 ```
 
-Full tool list: `HassTurnOn`, `HassTurnOff`, `HassLightSet`, `HassClimateSetTemperature`, `HassMediaSearchAndPlay`, `HassMediaPause`, `HassMediaUnpause`, `HassMediaNext`, `HassMediaPrevious`, `HassMediaPlayerMute`, `HassMediaPlayerUnmute`, `HassSetVolume`, `HassSetVolumeRelative`, `HassSetPosition`, `HassStopMoving`, `HassVacuumStart`, `HassVacuumCleanArea`, `HassVacuumReturnToBase`, `HassBroadcast`, `HassCancelAllTimers`, `HassListAddItem`, `HassListCompleteItem`, `HassListRemoveItem`, `todo_get_items`, `GetDateTime`, `GetLiveContext`, `for_all_mankind`.
+Take the name from `tools`. Since Home Assistant 2026.12 each name starts with its domain, such as `light__HassLightSet`.
+
+To play media, use `raw` with `media_player__search_media` and then `media_player__play_media`. They are there only when a player supports media search.
 
 ---
 
@@ -246,6 +242,7 @@ Full tool list: `HassTurnOn`, `HassTurnOff`, `HassLightSet`, `HassClimateSetTemp
 - Short results (up to 4 KB of text) print to stdout inline.
 - Larger results spill to `~/.cache/ha-cm/<timestamp>-<label>.json`. The script prints the file path and the first 1500 characters.
 - Read the spilled file path with the `Read` tool when you need the full content.
+- A tool that fails prints `Home Assistant error:` with the reason and exits 1.
 
 ## Common mistakes
 
@@ -256,4 +253,4 @@ Full tool list: `HassTurnOn`, `HassTurnOff`, `HassLightSet`, `HassClimateSetTemp
 
 ## Performance notes
 
-SSE connection setup takes 2-5 seconds. Most device commands (on, off, light, volume) complete in under 5 seconds. Media search and status queries may take longer. The tool call timeout is 15 seconds with a 15-second connection timeout.
+SSE connection setup takes 2-5 seconds. Most device commands (on, off, light, volume) complete in under 5 seconds. Status queries may take longer. The tool call timeout is 15 seconds with a 15-second connection timeout.

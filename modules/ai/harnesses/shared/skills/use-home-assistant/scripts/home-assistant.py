@@ -186,11 +186,14 @@ class HomeAssistantClient:
                 client.post(self._message_url, json=notification, headers=self._headers)
 
     def call_tool(self, name: str, arguments: dict | None = None) -> dict:
-        """Call a Home Assistant MCP tool and return the raw result."""
+        """Call a Home Assistant MCP tool and return the raw result, or raise if the tool failed."""
         params: dict = {"name": name}
         if arguments:
             params["arguments"] = arguments
-        return self.request("tools/call", params=params)
+        result = self.request("tools/call", params=params)
+        if result.get("isError"):
+            raise RuntimeError(extract_text(result))
+        return result
 
     def close(self) -> None:
         """Clean up. The daemon thread exits when the process does."""
@@ -248,14 +251,14 @@ def _device_args(args, extra: dict | None = None) -> dict:
 def cmd_on(client: HomeAssistantClient, args) -> None:
     """Turn on / open / press a device."""
     tool_args = _device_args(args)
-    result = client.call_tool("HassTurnOn", tool_args)
+    result = client.call_tool("intent__HassTurnOn", tool_args)
     emit("on", extract_text(result))
 
 
 def cmd_off(client: HomeAssistantClient, args) -> None:
     """Turn off / close a device."""
     tool_args = _device_args(args)
-    result = client.call_tool("HassTurnOff", tool_args)
+    result = client.call_tool("intent__HassTurnOff", tool_args)
     emit("off", extract_text(result))
 
 
@@ -272,7 +275,7 @@ def cmd_light(client: HomeAssistantClient, args) -> None:
         tool_args["color"] = args.color
     if args.temperature is not None:
         tool_args["temperature"] = args.temperature
-    result = client.call_tool("HassLightSet", tool_args)
+    result = client.call_tool("light__HassLightSet", tool_args)
     emit("light", extract_text(result))
 
 
@@ -283,21 +286,8 @@ def cmd_climate(client: HomeAssistantClient, args) -> None:
         tool_args["name"] = args.name
     if args.area:
         tool_args["area"] = args.area
-    result = client.call_tool("HassClimateSetTemperature", tool_args)
+    result = client.call_tool("climate__HassClimateSetTemperature", tool_args)
     emit("climate", extract_text(result))
-
-
-def cmd_play(client: HomeAssistantClient, args) -> None:
-    """Search and play media."""
-    tool_args: dict = {"search_query": args.query}
-    if args.device:
-        tool_args["name"] = args.device
-    if args.area:
-        tool_args["area"] = args.area
-    if args.type:
-        tool_args["media_class"] = args.type
-    result = client.call_tool("HassMediaSearchAndPlay", tool_args)
-    emit("play", extract_text(result))
 
 
 def cmd_pause(client: HomeAssistantClient, args) -> None:
@@ -307,7 +297,7 @@ def cmd_pause(client: HomeAssistantClient, args) -> None:
         tool_args["name"] = args.name
     if args.area:
         tool_args["area"] = args.area
-    result = client.call_tool("HassMediaPause", tool_args)
+    result = client.call_tool("media_player__HassMediaPause", tool_args)
     emit("pause", extract_text(result))
 
 
@@ -318,7 +308,7 @@ def cmd_resume(client: HomeAssistantClient, args) -> None:
         tool_args["name"] = args.name
     if args.area:
         tool_args["area"] = args.area
-    result = client.call_tool("HassMediaUnpause", tool_args)
+    result = client.call_tool("media_player__HassMediaUnpause", tool_args)
     emit("resume", extract_text(result))
 
 
@@ -329,7 +319,7 @@ def cmd_next(client: HomeAssistantClient, args) -> None:
         tool_args["name"] = args.name
     if args.area:
         tool_args["area"] = args.area
-    result = client.call_tool("HassMediaNext", tool_args)
+    result = client.call_tool("media_player__HassMediaNext", tool_args)
     emit("next", extract_text(result))
 
 
@@ -340,7 +330,7 @@ def cmd_prev(client: HomeAssistantClient, args) -> None:
         tool_args["name"] = args.name
     if args.area:
         tool_args["area"] = args.area
-    result = client.call_tool("HassMediaPrevious", tool_args)
+    result = client.call_tool("media_player__HassMediaPrevious", tool_args)
     emit("prev", extract_text(result))
 
 
@@ -351,7 +341,7 @@ def cmd_volume(client: HomeAssistantClient, args) -> None:
         tool_args["name"] = args.device
     if args.area:
         tool_args["area"] = args.area
-    result = client.call_tool("HassSetVolume", tool_args)
+    result = client.call_tool("media_player__HassSetVolume", tool_args)
     emit("volume", extract_text(result))
 
 
@@ -360,7 +350,7 @@ def cmd_volume_up(client: HomeAssistantClient, args) -> None:
     tool_args: dict = {"volume_step": "up"}
     if args.name:
         tool_args["name"] = args.name
-    result = client.call_tool("HassSetVolumeRelative", tool_args)
+    result = client.call_tool("media_player__HassSetVolumeRelative", tool_args)
     emit("volume-up", extract_text(result))
 
 
@@ -369,7 +359,7 @@ def cmd_volume_down(client: HomeAssistantClient, args) -> None:
     tool_args: dict = {"volume_step": "down"}
     if args.name:
         tool_args["name"] = args.name
-    result = client.call_tool("HassSetVolumeRelative", tool_args)
+    result = client.call_tool("media_player__HassSetVolumeRelative", tool_args)
     emit("volume-down", extract_text(result))
 
 
@@ -380,7 +370,7 @@ def cmd_mute(client: HomeAssistantClient, args) -> None:
         tool_args["name"] = args.name
     if args.area:
         tool_args["area"] = args.area
-    result = client.call_tool("HassMediaPlayerMute", tool_args)
+    result = client.call_tool("media_player__HassMediaPlayerMute", tool_args)
     emit("mute", extract_text(result))
 
 
@@ -391,7 +381,7 @@ def cmd_unmute(client: HomeAssistantClient, args) -> None:
         tool_args["name"] = args.name
     if args.area:
         tool_args["area"] = args.area
-    result = client.call_tool("HassMediaPlayerUnmute", tool_args)
+    result = client.call_tool("media_player__HassMediaPlayerUnmute", tool_args)
     emit("unmute", extract_text(result))
 
 
@@ -404,7 +394,7 @@ def cmd_vacuum(client: HomeAssistantClient, args) -> None:
             tool_args["name"] = args.name
         if args.area:
             tool_args["area"] = args.area
-        result = client.call_tool("HassVacuumStart", tool_args)
+        result = client.call_tool("vacuum__HassVacuumStart", tool_args)
     elif action == "clean":
         tool_args = {}
         if args.name:
@@ -412,12 +402,12 @@ def cmd_vacuum(client: HomeAssistantClient, args) -> None:
         if not args.area:
             sys.exit("vacuum clean requires --area (e.g. --area kitchen)")
         tool_args["area"] = args.area
-        result = client.call_tool("HassVacuumCleanArea", tool_args)
+        result = client.call_tool("vacuum__HassVacuumCleanArea", tool_args)
     elif action == "return":
         tool_args = {}
         if args.name:
             tool_args["name"] = args.name
-        result = client.call_tool("HassVacuumReturnToBase", tool_args)
+        result = client.call_tool("vacuum__HassVacuumReturnToBase", tool_args)
     else:
         sys.exit(f"Unknown vacuum action: {action}. Use: start, clean, return")
     emit("vacuum", extract_text(result))
@@ -425,13 +415,13 @@ def cmd_vacuum(client: HomeAssistantClient, args) -> None:
 
 def cmd_broadcast(client: HomeAssistantClient, args) -> None:
     """Broadcast a message through the home."""
-    result = client.call_tool("HassBroadcast", {"message": args.message})
+    result = client.call_tool("assist_satellite__broadcast", {"message": args.message})
     emit("broadcast", extract_text(result))
 
 
 def cmd_list_add(client: HomeAssistantClient, args) -> None:
     """Add an item to a todo list."""
-    result = client.call_tool("HassListAddItem", {
+    result = client.call_tool("todo__HassListAddItem", {
         "name": args.list_name,
         "item": args.item,
     })
@@ -440,7 +430,7 @@ def cmd_list_add(client: HomeAssistantClient, args) -> None:
 
 def cmd_list_done(client: HomeAssistantClient, args) -> None:
     """Complete an item on a todo list."""
-    result = client.call_tool("HassListCompleteItem", {
+    result = client.call_tool("todo__HassListCompleteItem", {
         "name": args.list_name,
         "item": args.item,
     })
@@ -449,7 +439,7 @@ def cmd_list_done(client: HomeAssistantClient, args) -> None:
 
 def cmd_list_remove(client: HomeAssistantClient, args) -> None:
     """Remove an item from a todo list."""
-    result = client.call_tool("HassListRemoveItem", {
+    result = client.call_tool("todo__HassListRemoveItem", {
         "name": args.list_name,
         "item": args.item,
     })
@@ -461,7 +451,7 @@ def cmd_list_get(client: HomeAssistantClient, args) -> None:
     tool_args: dict = {"todo_list": args.list_name}
     if args.status:
         tool_args["status"] = args.status
-    result = client.call_tool("todo_get_items", tool_args)
+    result = client.call_tool("todo__get_items", tool_args)
     emit("list-get", extract_text(result))
 
 
@@ -474,8 +464,19 @@ def cmd_status(client: HomeAssistantClient, args) -> None:
         tool_args["area"] = args.area
     if args.domain:
         tool_args["domain"] = args.domain
-    result = client.call_tool("GetLiveContext", tool_args)
+    result = client.call_tool("homeassistant__GetLiveContext", tool_args)
     emit("status", extract_text(result))
+
+
+def cmd_tools(client: HomeAssistantClient, args) -> None:
+    """List the tools this instance offers, with their arguments."""
+    lines = []
+    for tool in client.request("tools/list")["tools"]:
+        schema = tool.get("inputSchema", {})
+        required = schema.get("required", [])
+        names = [n if n in required else f"[{n}]" for n in schema.get("properties", {})]
+        lines.append(" ".join([tool["name"], *names]))
+    emit("tools", "\n".join(lines))
 
 
 def cmd_raw(client: HomeAssistantClient, args) -> None:
@@ -544,20 +545,6 @@ def main() -> None:
     sp.set_defaults(handler=cmd_climate)
 
     # -- Media --
-
-    sp = sub.add_parser("play", help="Search and play media")
-    sp.add_argument("query", help="Search query (song, artist, album, etc.)")
-    sp.add_argument("--device", help="Speaker or player name")
-    sp.add_argument("--area", help="Target area")
-    sp.add_argument(
-        "--type",
-        choices=[
-            "track", "album", "artist", "playlist", "genre",
-            "movie", "tvshow", "channel", "episode",
-        ],
-        help="Media class",
-    )
-    sp.set_defaults(handler=cmd_play)
 
     sp = sub.add_parser("pause", help="Pause media playback")
     _add_name_area(sp)
@@ -646,10 +633,13 @@ def main() -> None:
     sp.add_argument("--domain", help="Filter by domain (e.g. light, sensor, climate)")
     sp.set_defaults(handler=cmd_status)
 
-    # -- Raw --
+    # -- Tools and raw --
+
+    sp = sub.add_parser("tools", help="List the tools this instance offers")
+    sp.set_defaults(handler=cmd_tools)
 
     sp = sub.add_parser("raw", help="Call any HA MCP tool with raw JSON args")
-    sp.add_argument("tool", help="Tool name (e.g. HassTurnOn, GetLiveContext)")
+    sp.add_argument("tool", help="Tool name, as `tools` prints it")
     sp.add_argument("--args", default="{}", help="JSON-encoded arguments object")
     sp.set_defaults(handler=cmd_raw)
 
