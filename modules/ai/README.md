@@ -26,9 +26,10 @@ On macOS, also import `dnix.darwinModules.ai` into the nix-darwin configuration.
 A client signed in with a subscription keeps its credential where the commands its agent runs can read it. `protectLogin.enable = true` makes Claude Code and Codex run those commands in their own sandbox:
 
 - The three clients' credential files, what `protectLogin.credentials` adds and `CLAUDE_CODE_OAUTH_TOKEN` are hidden from those commands. On Linux so is `/run/user`, through which a command could start another outside the sandbox.
-- The network stays open. Writes reach the folders in `protectLogin.writable`: list every folder sessions start in. A repository in them keeps its git hooks and configuration writable, and git runs those outside the sandbox too.
+- The network stays open. Writes reach the folders in `protectLogin.writable`: list every folder sessions start in. A repository in them can keep its git hooks and configuration writable, and git runs those outside the sandbox too.
 - Hooks and MCP servers come only from the policy files, since they run outside the sandbox.
 - Prompts stay off when `skipPermissions` is on.
+- It hides files and one variable, not what a command can fetch. With op-agent on, those commands read every item of its vault, so a login or a key kept there is not protected.
 
 Treat it as one layer: the vendors do not promise it stops a malicious command. agy has none, so any command it runs can read every login of that user.
 
@@ -38,7 +39,7 @@ On Linux, git ignores the empty files Claude's sandbox places in the session's f
 
 Add or override `dnix.ai.skills.<name>` and `dnix.ai.agents.<name>` with `source`, `settings` and `packages`; disable an entry with `enable = false`. A source is a skill directory or a Claude-format agent file. Settings render to `~/.config/ai/settings/<name>.json`. The harnesses own their generated files.
 
-Skills with a `secrets.nix` or `requires.nix` are disabled by default. Enable them after supplying their required settings. Secret-reading skills also need `dnix.ai.secrets.readCommand`, or [op-agent](op-agent/default.nix); the [credential helper](harnesses/shared/lib/credential.py) reads references at use time.
+Skills with a `secrets.nix` or `requires.nix` are disabled by default. Enable them after supplying their required settings. Secret-reading skills also need `dnix.ai.secrets.readCommand`, or [op-agent](op-agent/default.nix); the [credential helper](harnesses/shared/lib/credential.py) reads references at use time. With `opAgent.tokenFile` the SECRETS instruction names op-agent as the only way to a secret, and `opAgent.write` adds how to create and edit items.
 
 Global instructions are ordered sections in `dnix.ai.instructions`, or `NN-name.md` files supplied through `instructionDirs`. Disable a shipped section by its name without the numeric prefix. Client-specific settings and hooks live under `dnix.ai.claude`, `dnix.ai.codex` and `dnix.ai.antigravity`.
 

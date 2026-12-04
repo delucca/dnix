@@ -11,15 +11,22 @@ let
     then "${security} find-generic-password -s ${lib.escapeShellArg kc.service} -w 2>/dev/null || true"
     else "cat ${lib.escapeShellArg cfg.tokenFile} 2>/dev/null || true";
   source = if kc != null then "the ${kc.service} keychain item" else cfg.tokenFile;
+
+  # op makes its config folder at every start and stops when it cannot, and
+  # protectLogin's sandboxes keep ~/.config read-only.
+  configDir = lib.optionalString config.dnix.ai.protectLogin.enable ''
+    export OP_CONFIG_DIR="''${TMPDIR:-/tmp}/op-agent-$UID"
+    ${pkgs.coreutils}/bin/mkdir -p -m 0700 "$OP_CONFIG_DIR"
+  '';
 in
 {
   options.dnix.ai.opAgent = {
-    enable = lib.mkEnableOption "op-agent, a 1Password CLI wrapper that runs as a read-only service account";
+    enable = lib.mkEnableOption "op-agent, a 1Password CLI wrapper that runs as a service account";
     tokenFile = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = "/run/user/1000/secrets/op_agent_token";
-      description = "A file holding the service account token, read at each call. A string, so the token never enters the store.";
+      example = "/run/op-agent/token";
+      description = "A file holding the service account token, read at each call. A string, so the token never enters the store. The SECRETS instruction then names op-agent as the only way to a secret. With protectLogin, keep it outside /run/user and protectLogin.credentials, which the agent's commands cannot read.";
     };
     keychain = lib.mkOption {
       default = null;
@@ -41,6 +48,11 @@ in
       type = lib.types.str;
       default = "Agents";
       description = "The one vault the service account can read, named in the SECRETS instruction.";
+    };
+    write = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Whether the service account was made with write access to the vault, which this option does not grant. The SECRETS instruction then says how to create and edit an item without showing its value.";
     };
   };
 
@@ -65,13 +77,16 @@ in
             echo "op-agent: no service account token in ${source}" >&2
             exit 1
           fi
-          OP_SERVICE_ACCOUNT_TOKEN="$token" exec ${op} "$@"
+          ${configDir}OP_SERVICE_ACCOUNT_TOKEN="$token" exec ${op} "$@"
         '')
       ];
 
       dnix.ai.instructions.secrets = {
         order = 95;
-        text = builtins.replaceStrings [ "@vault@" ] [ cfg.vault ] (builtins.readFile ./secrets.md);
+        text = builtins.replaceStrings [ "@vault@" ] [ cfg.vault ] (
+          builtins.readFile (if kc != null then ./secrets.md else ./secrets-headless.md)
+          + lib.optionalString cfg.write (builtins.readFile ./secrets-write.md)
+        );
       };
     }
 

@@ -27,7 +27,10 @@ let
 
   open = guest { };
   protected = guest { protectLogin = { enable = true; writable = [ "~/Developer" ]; }; };
+  reads = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; }; };
+  writes = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; write = true; }; };
   home = c: c.home-manager.users.worker;
+  secrets = c: (home c).dnix.ai.instructions.secrets.text;
   evaluates = c: lib.isString (builtins.unsafeDiscardStringContext c.system.build.toplevel.drvPath);
 
   cases = {
@@ -54,6 +57,11 @@ let
     "a protected login keeps the prompts off" =
       (home protected).dnix.ai.claude.settings.permissions.defaultMode == "bypassPermissions"
       && (home protected).dnix.ai.codex.settings.approval_policy == "never";
+    "a machine with a token file is told of no other way to a secret" =
+      lib.hasInfix "the only way to a secret" (secrets reads) && !(lib.hasInfix "Touch ID" (secrets reads));
+    "only a machine that may write is told how to write an item" =
+      lib.hasInfix "item create" (secrets writes) && !(lib.hasInfix "item create" (secrets reads));
+    "the SECRETS instruction names the vault" = !(lib.hasInfix "@vault@" (secrets writes));
   };
   failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
 in
