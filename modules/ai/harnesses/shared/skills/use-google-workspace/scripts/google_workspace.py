@@ -190,7 +190,7 @@ def with_client(fn):
             msg = str(e)
             if is_auth_prompt(msg):
                 exit_needs_auth()
-            sys.exit(f"MCP error: {msg}\n\nNot authenticated yet? Run: google_workspace.py auth")
+            sys.exit(f"MCP error: {msg}")
         finally:
             client.close()
     return wrapper

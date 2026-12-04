@@ -52,6 +52,10 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/lib/tests/test_credential.py ${shared}/lib 2>&1 | tee $out
   '';
 
+  ai-mcp-stdio = pkgs.runCommand "ai-mcp-stdio" { } ''
+    ${pkgs.python3}/bin/python3 ${shared}/lib/tests/test_mcp_stdio.py ${shared}/lib 2>&1 | tee $out
+  '';
+
   ai-projeto-executivo = pkgs.runCommand "ai-projeto-executivo" { nativeBuildInputs = [ pkgs.ruby ]; } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/projeto-executivo/tests/test_sketchup.py ${shared} 2>&1 | tee $out
     ${pkgs.python3}/bin/python3 ${shared}/skills/projeto-executivo/tests/test_sheets.py ${shared} 2>&1 | tee -a $out

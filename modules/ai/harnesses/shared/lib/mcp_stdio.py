@@ -205,12 +205,20 @@ class MCPClient:
         return self._request("tools/list", timeout=timeout).get("tools", [])
 
     def call_tool(self, name: str, arguments: dict | None = None,
-                  timeout: float | None = None) -> dict:
-        """Call a tool and return the raw result."""
+                  timeout: float | None = None, *, raise_on_error: bool = True) -> dict:
+        """Call a tool and return the raw result.
+
+        A failed tool answers with ``isError`` set on a normal result. That raises
+        RuntimeError with the result's text, unless ``raise_on_error`` is False.
+        """
         # Always an object: servers that require one (chrome-devtools-mcp's
         # take_snapshot) reject a call whose arguments key is absent.
         params: dict = {"name": name, "arguments": arguments or {}}
-        return self._request("tools/call", params=params, timeout=timeout)
+        result = self._request("tools/call", params=params, timeout=timeout)
+        if raise_on_error and result.get("isError"):
+            text = "\n".join(item.get("text", "") for item in result.get("content", []) if item.get("type") == "text")
+            raise RuntimeError(text or json.dumps(result))
+        return result
 
     def close(self) -> None:
         """Terminate the subprocess cleanly."""

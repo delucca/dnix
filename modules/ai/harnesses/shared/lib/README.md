@@ -20,7 +20,7 @@ Keep a helper in its skill's `scripts/` directory when only that skill needs it.
 From the repository root on `aarch64-darwin`:
 
 ```sh
-nix build .#checks.aarch64-darwin.ai-credential
+nix build .#checks.aarch64-darwin.ai-credential .#checks.aarch64-darwin.ai-mcp-stdio
 ```
 
-[Credential tests](tests/test_credential.py) cover settings and secret-reader failures. The Craft adapter is exercised by the [FigCraft](../skills/use-figcraft/tests/test_figcraft.py) and [VectorCraft](../skills/use-vectorcraft/tests/test_vectorcraft.py) tests. These checks are registered explicitly in [the AI test definitions](../../../tests/default.nix).
+[Credential tests](tests/test_credential.py) cover settings and secret-reader failures. [MCP client tests](tests/test_mcp_stdio.py) cover a tool that fails. The Craft adapter is exercised by the [FigCraft](../skills/use-figcraft/tests/test_figcraft.py) and [VectorCraft](../skills/use-vectorcraft/tests/test_vectorcraft.py) tests. These checks are registered explicitly in [the AI test definitions](../../../tests/default.nix).

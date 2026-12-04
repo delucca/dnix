@@ -294,7 +294,7 @@ def raise_if_notion_error(payload) -> None:
     """
     if not isinstance(payload, dict):
         return
-    if payload.get("object") == "error" or (
+    if payload.get("object") == "error" or payload.get("status") == "error" or (
             payload.get("code") and payload.get("message") and "results" not in payload):
         sys.exit(f"Notion error [{payload.get('code', '?')}]: "
                  f"{payload.get('message', json.dumps(payload)[:200])}")
@@ -338,7 +338,7 @@ class Notion:
         if wait > 0:
             time.sleep(wait)
         try:
-            result = self._client.call_tool(tool, args or {})
+            result = self._client.call_tool(tool, args or {}, raise_on_error=False)
         finally:
             self._last = time.monotonic()
         return result
