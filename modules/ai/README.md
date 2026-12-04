@@ -26,7 +26,7 @@ On macOS, also import `dnix.darwinModules.ai` into the nix-darwin configuration.
 A client signed in with a subscription keeps its credential where the commands its agent runs can read it. `protectLogin.enable = true` makes Claude Code and Codex run those commands in their own sandbox:
 
 - The three clients' credential files, what `protectLogin.credentials` adds and `CLAUDE_CODE_OAUTH_TOKEN` are hidden from those commands. On Linux so is `/run/user`, through which a command could start another outside the sandbox.
-- The network stays open. Writes reach the folders in `protectLogin.writable`: list every folder sessions start in. A repository in them can keep its git hooks and configuration writable, and git runs those outside the sandbox too.
+- The network stays open. Writes reach `/tmp` and the folders in `protectLogin.writable`: list every folder sessions start in. A repository in them can keep its git hooks and configuration writable, and git runs those outside the sandbox too.
 - Hooks and MCP servers come only from the policy files, since they run outside the sandbox.
 - Prompts stay off when `skipPermissions` is on.
 - It hides files and one variable, not what a command can fetch. With op-agent on, those commands read every item of its vault, so a login or a key kept there is not protected.

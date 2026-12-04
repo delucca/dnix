@@ -10,6 +10,8 @@ let
   jsonFormat = pkgs.formats.json { };
   hook = command: { hooks = [{ type = "command"; inherit command; }]; };
   rulePath = p: if lib.hasPrefix "/" p then "/${p}" else p;
+  # The shipped skills leave files in /tmp for the next command, and Codex's profile allows it.
+  writable = ai.protectLogin.writable ++ [ "/tmp" ];
 
   sandboxPlaceholders = map (f: "/${f}") [
     ".bash_profile" ".bashrc" ".gitconfig" ".gitmodules" ".mcp.json" ".profile" ".ripgreprc" ".zprofile" ".zshrc"
@@ -68,14 +70,14 @@ in
         permissions = {
           deny = lib.concatMap (p: [ "Read(${rulePath p})" "Edit(${rulePath p})" ]) ([ "/proc" ] ++ ai.protectLogin.credentials);
           blockWritesOutsideWorkingDirectories = true;
-          additionalDirectories = ai.protectLogin.writable;
+          additionalDirectories = writable;
         };
         sandbox = {
           enabled = true;
           failIfUnavailable = true;
           allowUnsandboxedCommands = false;
           autoAllowBashIfSandboxed = true;
-          filesystem.allowWrite = ai.protectLogin.writable;
+          filesystem.allowWrite = writable;
           credentials = {
             envVars = [{ name = "CLAUDE_CODE_OAUTH_TOKEN"; mode = "deny"; }];
             files = map (path: { inherit path; mode = "deny"; }) ai.protectLogin.credentials;

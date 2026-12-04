@@ -52,6 +52,9 @@ let
         all = lib.all (p: lib.elem p hiddenByCodex && lib.elem { path = p; mode = "deny"; } settings.sandbox.credentials.files) hidden;
         hiddenByCodex = (home protected).dnix.ai.codex.requirements.permissions.filesystem.deny_read;
       in all && lib.elem "Read(//proc)" settings.permissions.deny && lib.elem "Read(//run/user)" settings.permissions.deny;
+    "a protected login leaves /tmp to both clients" =
+      lib.elem "/tmp" (home protected).dnix.ai.claude.settings.sandbox.filesystem.allowWrite
+      && (home protected).dnix.ai.codex.requirements.permissions.protect-login.filesystem.":slash_tmp" == "write";
     "a protected login admits no MCP server" =
       (home protected).dnix.ai.claude.settings.allowedMcpServers == [ ] && (home protected).dnix.ai.codex.requirements.mcp_servers == { };
     "a protected login keeps the prompts off" =
