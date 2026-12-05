@@ -79,4 +79,9 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-browser/tests/test_use_browser.py ${shared} 2>&1 | tee $out
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-browser/tests/test_safari.py ${shared} 2>&1 | tee -a $out
   '';
+
+  ai-use-linear = pkgs.runCommand "ai-use-linear" { } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-linear/tests/test_client.py ${shared} 2>&1 | tee $out
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-linear/tests/test_linear.py ${shared} 2>&1 | tee -a $out
+  '';
 }
