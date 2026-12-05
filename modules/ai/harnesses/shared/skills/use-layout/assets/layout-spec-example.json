@@ -1,0 +1,90 @@
+{
+  "output": "C:/Projects/house/sheets/house-R00.layout",
+  "template": "C:/Projects/office/a3-template.layout",
+  "model": "C:/Projects/house/house.skp",
+  "auto_text": {
+    "Project": "Apartment renovation",
+    "Client": "Client name",
+    "Address": "Street, number, unit",
+    "Revision": "R00",
+    "Date": "2026-11-13"
+  },
+  "defaults": { "font": "Arial", "text_pt": 6, "stroke_pt": 0.3, "units": "m", "precision": 0.01 },
+  "pages": [
+    {
+      "name": "05 Plumbing points",
+      "viewports": [
+        {
+          "id": "plan",
+          "scene": "Plumbing points",
+          "frame_mm": [25, 40, 300, 220],
+          "scale": 50,
+          "render": "raster",
+          "title": "PLUMBING POINTS PLAN"
+        }
+      ],
+      "dimensions": [
+        { "viewport": "plan", "from": [0, 0, 0], "to": [1150, 0, 0], "at": [0, 32] },
+        { "viewport": "plan", "from": [1150, 0, 0], "to": [4200, 0, 0], "at": [0, 32] }
+      ],
+      "shapes": [
+        { "kind": "circle", "viewport": "plan", "center": [1150, 600, 0], "radius_mm": 2.1, "fill": [255, 255, 255], "stroke_pt": 0.5 }
+      ],
+      "texts": [
+        { "viewport": "plan", "at": [1150, 600, 0], "text": "1", "size_pt": 5.5, "bold": true, "anchor": "center" },
+        { "text": "Reference heights from the finished floor: check each fixture's manual.", "at": [25, 275], "size_pt": 6 },
+        { "text": "Drains and valves are not in the model: to be decided.", "at": [25, 279], "size_pt": 6, "color": [200, 40, 40] }
+      ],
+      "labels": [
+        { "viewport": "plan", "target": [1150, 600, 0], "offset_mm": [18, -12], "text": "Undermount sink 56 x 34 cm\nwith deck-mounted tap" }
+      ],
+      "tables": [
+        {
+          "at_mm": [335, 40],
+          "columns_mm": [7, 45, 22],
+          "row_mm": 4,
+          "rows": [
+            ["No.", "Fixture", "Water, height (cm)"],
+            ["1", "Kitchen sink", "cold, 50 to 60"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Ceiling",
+      "viewports": [
+        {
+          "scene": "Ceiling",
+          "frame_mm": [25, 15, 300, 240],
+          "scale": 50,
+          "render": "vector",
+          "mirror": true,
+          "title": "CEILING PLAN"
+        }
+      ]
+    },
+    {
+      "name": "12 Kitchen elevation",
+      "viewports": [
+        {
+          "id": "elevation",
+          "scene": "Kitchen wall A",
+          "frame_mm": [60, 60, 180, 112],
+          "scale": 25,
+          "render": "raster",
+          "background": false
+        }
+      ],
+      "dimensions": [
+        { "viewport": "elevation", "from": [0, 300, 0], "to": [0, 900, 0], "at": [0, 178] },
+        { "viewport": "elevation", "from": [0, 300, 0], "to": [0, 300, 900], "at": [54, 0] }
+      ],
+      "labels": [
+        { "viewport": "elevation", "target": [0, 600, 450], "offset_mm": [-40, -20], "text": "MDF fronts, colour to be decided" }
+      ],
+      "texts": [
+        { "text": "Design dimensions: measure on site before fabrication.", "at": [25, 270], "size_pt": 6 }
+      ]
+    }
+  ]
+}

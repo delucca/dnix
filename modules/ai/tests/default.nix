@@ -56,9 +56,19 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/lib/tests/test_mcp_stdio.py ${shared}/lib 2>&1 | tee $out
   '';
 
-  ai-projeto-executivo = pkgs.runCommand "ai-projeto-executivo" { nativeBuildInputs = [ pkgs.ruby ]; } ''
-    ${pkgs.python3}/bin/python3 ${shared}/skills/projeto-executivo/tests/test_sketchup.py ${shared} 2>&1 | tee $out
-    ${pkgs.python3}/bin/python3 ${shared}/skills/projeto-executivo/tests/test_sheets.py ${shared} 2>&1 | tee -a $out
+  ai-use-sketchup = pkgs.runCommand "ai-use-sketchup" { nativeBuildInputs = [ pkgs.ruby ]; } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-sketchup/tests/test_sketchup.py ${shared} 2>&1 | tee $out
+  '';
+
+  ai-use-layout = pkgs.runCommand "ai-use-layout" { nativeBuildInputs = [ pkgs.ruby ]; } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-layout/tests/test_sheets.py ${shared} 2>&1 | tee $out
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-layout/tests/test_layout_file.py ${shared} 2>&1 | tee -a $out
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-layout/tests/test_routines.py ${shared} 2>&1 | tee -a $out
+    ${pkgs.python3.withPackages (ps: [ ps.pillow ])}/bin/python3 ${shared}/skills/use-layout/tests/test_page_images.py ${shared} 2>&1 | tee -a $out
+  '';
+
+  ai-use-enscape = pkgs.runCommand "ai-use-enscape" { nativeBuildInputs = [ pkgs.ruby ]; } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-enscape/tests/test_enscape.py ${shared} 2>&1 | tee $out
   '';
 
   ai-vectorcraft = craft "vectorcraft";
