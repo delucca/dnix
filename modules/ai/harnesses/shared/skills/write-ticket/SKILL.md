@@ -1,6 +1,6 @@
 ---
 name: write-ticket
-description: Creates or audits a tool-agnostic ticket (story, bug, spike, epic) with a clear why and testable criteria. Use for write a ticket. NOT for filing in a tracker (use-jira).
+description: Creates or audits a tool-agnostic ticket (story, bug, spike, epic) with a clear why and testable criteria, or a personal or household item (task, recurring chore, follow-up, renewal, list item) in its short shape. Use for write a ticket. NOT for filing in a tracker (use-jira, use-linear) or where an item goes (organize-work).
 argument-hint: "[brief to write, or ticket to improve]"
 allowed-tools: Read, Write, AskUserQuestion
 ---
@@ -9,7 +9,8 @@ Turn a rough brief into a well-formed, tracker-agnostic ticket — or take an ex
 
 ## When NOT to use this skill
 
-- Actually filing or posting a ticket in a tracker — use the tracker's own skill (e.g. `use-jira`).
+- Actually filing or posting a ticket in a tracker — use the tracker's own skill (e.g. `use-jira`, `use-linear`).
+- Deciding which team, project, state or labels an item gets in a household's tracker — use `organize-work`, which loads this skill for the item's shape.
 - Authoring an ERD or design doc.
 
 ## Two rules that decide everything
@@ -41,6 +42,7 @@ If a file path is given, `Read` it. Otherwise work from the pasted text or the c
    - **Bug** — a defect. Centered on *reproduction*, not value.
    - **Spike** — a timeboxed *question to answer*; output is a decision, not shippable code.
    - **Epic** — a large outcome refined into stories later. Keep it thin (goal + success metric + scope), not a dumping ground.
+   - **Personal or household item** — no user and no code. A *task* (its "done when" is often a standard kept, such as "no leaves in the downpipes"), a *recurring chore* (the description of a recurring issue; not the technical Task/chore above), a *follow-up* (waits on someone), a *renewal* (a hard limit ahead) or a *list item* (a wish, not a commitment: a title is enough). Fill its household template and skip steps 2 and 5 to 7: gather only the template's fields, its "done when" is the criterion, and the software checklist does not apply. A list item needs nothing but the thing itself. Rule 1 applies to the task, follow-up and renewal, not to a list item. Ask at most one question.
 2. **Gather the essentials.** Identify the *why*, the desired *outcome*, constraints, and non-goals. Note who/what will consume the ticket (rule 2).
 3. **Do not invent facts.** If a load-bearing detail is missing — for a bug: repro steps, environment, expected vs actual; for a story: the actual user benefit — ask at most one or two targeted questions, or leave a clearly marked `<needs input: …>` placeholder. Never fabricate a version number, error string, metric, or acceptance condition.
 4. **Load the matching template** from `{baseDir}/references/ticket-templates.md` and fill it.
@@ -52,7 +54,7 @@ If a file path is given, `Read` it. Otherwise work from the pasted text or the c
 ## Audit workflow
 
 1. **Read the ticket** and identify its type.
-2. **Score it** against `{baseDir}/references/quality-checklist.md`. Produce findings, most-severe first. Common ones: missing *why*; no or untestable acceptance criteria; solution baked into the ticket instead of the problem; oversized/unsplit; (bugs) missing repro/environment or expected-vs-actual; severity and priority conflated or missing; vague non-searchable title; multiple issues in one ticket.
+2. **Score it** against `{baseDir}/references/quality-checklist.md`, or, for a personal or household item, against its household template's fields. Produce findings, most-severe first. Common ones: missing *why*; no or untestable acceptance criteria; solution baked into the ticket instead of the problem; oversized/unsplit; (bugs) missing repro/environment or expected-vs-actual; severity and priority conflated or missing; vague non-searchable title; multiple issues in one ticket.
 3. **Rewrite it** to fix the findings, staying faithful to the original intent. Preserve the author's facts; fill genuine gaps with `<needs input: …>` placeholders rather than guesses.
 4. **Present** the findings list first (short, concrete), then the rewritten ticket in a copy-paste block.
 
@@ -66,7 +68,7 @@ If a file path is given, `Read` it. Otherwise work from the pasted text or the c
 ## Edge cases
 
 - **Brief too vague to type it correctly** — ask one clarifying question (what problem, or who's affected), then proceed. Don't stall on a full interview.
-- **User wants it actually filed** in Jira/Linear/GitHub/Phabricator — produce the ticket text, then point them at the tracker's own skill (e.g. use-jira) to file it. This skill does not post.
+- **User wants it actually filed** in Jira/Linear/GitHub/Phabricator — produce the ticket text, then point them at the tracker's own skill (e.g. use-jira, use-linear) to file it. This skill does not post.
 - **Input is a huge epic or a whole feature** — don't emit one giant ticket. Write the epic thin, then propose the child stories as a short list (split vertically).
 - **Existing ticket is already good** in audit mode — say so plainly and suggest only the highest-value tweaks, rather than manufacturing findings.
 
@@ -74,7 +76,7 @@ If a file path is given, `Read` it. Otherwise work from the pasted text or the c
 
 Load only what the current step needs — these stay out of context until then.
 
-- `{baseDir}/references/ticket-templates.md` — copy-paste templates for story, bug, spike, epic, and a Shape Up-style pitch.
+- `{baseDir}/references/ticket-templates.md` — copy-paste templates for story, bug, spike, epic, a Shape Up-style pitch, and the personal and household items.
 - `{baseDir}/references/quality-checklist.md` — the audit checklist, severity-vs-priority, and the anti-pattern catalog.
 - `{baseDir}/references/frameworks-and-evidence.md` — INVEST, the 3 Cs, acceptance-criteria styles, DoR/DoD, DEEP, SPIDR/splitting, EARS, evidence-vs-folklore, tool philosophies, and AI-era spec guidance. Load when the user asks *why*, or when a decision needs the deeper rationale.
 
@@ -84,4 +86,4 @@ Load only what the current step needs — these stay out of context until then.
 - Never dictate implementation — a ticket states the problem, outcome, and constraints, not the code, so the builder can find the best solution.
 - Never force non-user-facing work into `As a user…` format, because a fake story hides the real work and adds no value; use a Task or Spike instead.
 - Never conflate severity (technical impact) with priority (urgency) on a bug — they are independent fields, and collapsing them destroys triage signal.
-- Never actually create, post, or edit a ticket in a real tracker. This skill produces text; filing is the tracker skill's job (e.g. use-jira).
+- Never actually create, post, or edit a ticket in a real tracker. This skill produces text; filing is the tracker skill's job (e.g. use-jira, use-linear).

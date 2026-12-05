@@ -106,3 +106,61 @@ No-gos:       <explicitly out of scope>
 ```
 
 The power move is "appetite first, scope variable" — it is the strongest defense against scope creep.
+
+---
+
+## Personal and household items
+
+No user and no code. Write in the person's own language, keep the title a verb and an object (a list item is just the thing), and leave out every line that adds nothing: most of these are a title and two lines.
+
+### Household task
+
+```md
+Title: <verb + object>   e.g. "Clean the gutters before the rains"
+
+Why: <one line, only when it is not obvious>
+Done when: <the standard kept, or the state reached>   e.g. "no leaves in the downpipes"
+Cue: <when, or after what, if there is one>   e.g. "Saturday, after the market"
+- [ ] <the steps, only when there is more than one>
+```
+
+A task that takes more than one sitting, or that an agent will start from, gets the full ticket treatment: the why, the done-conditions, the context it cannot ask for, then the steps in order.
+
+### Follow-up (waits on someone)
+
+```md
+Title: Follow up with <who> on <what>
+
+Waiting on <who> for <what was asked>, asked <when>.
+Next check: <the date, which is also the due date>, and what to look for
+Ends when: <the answer or event that closes it>
+```
+
+### Renewal (a hard limit ahead)
+
+```md
+Title: Renew <what>
+
+Hard limit: <date>   (always the first line; the due date is the day to act, when the person names one, and none until then)
+Start: <when to begin, and why that early>
+Gather: <the documents, and where they are>
+- [ ] <the steps>
+```
+
+### Recurring chore (the description of a recurring issue)
+
+```md
+<the missed rule, first line>   e.g. "If missed: cancel the older ones" or "Every instance is owed"
+- [ ] <the how-to, as a checklist>
+```
+
+What changed this time goes in a comment on that instance, never in the description, which every instance repeats. A recurring chore never gets sub-issues: each instance would make them again.
+
+### List item (a wish, not a commitment)
+
+```md
+Title: <the thing itself>   e.g. "Hades II", "Dog food"
+Link: <if one exists>
+```
+
+No why and no done-when: nobody owes a list item. Never give it a date.

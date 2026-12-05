@@ -1,0 +1,155 @@
+---
+name: organize-work
+description: Files, shapes, changes and reviews a household's work in Linear - where an item goes, how it reads, when an agent acts or asks, what is late or stuck. Use for "add X to my list", "remind me to", closing, canceling or moving an issue, "review my team", "what's late", a capture in Triage, or a follow-up found during other work. NOT for a bare Linear read (use-linear) or a software ticket (write-ticket).
+argument-hint: "[what to file or change, or: review <team>]"
+allowed-tools: Read, Skill, AskUserQuestion
+---
+
+# organize-work
+
+Decide where a piece of household work belongs in Linear and how it reads, file or change it through `use-linear`, and keep each team's work honest with a review.
+
+## When NOT to use this skill
+
+- A Linear read with no question of where, how or whether to change: use `use-linear` alone.
+- Writing one software ticket (a story, a bug, a spike): use `write-ticket`.
+- Creating projects, labels, recurring issues, views or team settings: the person makes those, or a migration's import does. This skill files and changes issues.
+
+## Before anything
+
+1. **Read the settings and the map.** Read `~/.config/ai/settings/organize-work.json`: its `map` field is the map's absolute path, and its `application` field, when set, names the Linear application this machine acts as. Read the map whole. When the file or the `map` field is missing, stop and tell the person to set `dnix.ai.skills.organize-work.settings.map`; `references/map.md` says what a map holds. Where this skill says "the map's", use the map's value, never a guess.
+2. **Check the tools.** Every read and write goes through the `use-linear` skill: without it, stop and say so. Item shapes come from the `write-ticket` skill: without it, follow the map's task style alone.
+3. **Know who you act for.** `use-linear whoami` names the application and the workspace. The workspace must be the map's, and the application must be the settings' `application` when it is set, and one the map ties to a person: "your person" below. The household's other people are "the other person". On any mismatch, stop and say what `whoami` printed: a write to the wrong workspace or for the wrong person cannot be taken back quietly.
+
+## Whose an issue is
+
+Decide in this order, and stop at the first that applies:
+
+1. **Assigned:** to your person, it is your person's; to the other person, it is the other person's.
+2. **Unassigned:** in your person's own team, your person's; in the other person's team, the other person's; in the shared team, both people's.
+
+Who made an issue never decides. Act for your person only. Never change the other person's issue, and never comment on it, not even at your person's word: tell your person what you would propose, and they can raise it with the other person. An agent that manages a partner turns one partner into the other's manager; `references/why.md` has the source.
+
+## The model
+
+Each line is a rule an agent breaks easily. `references/why.md` gives the reason and the source of each, for when the person asks why.
+
+- **A team holds whose work it is.** Your person's own team by default. The shared team only for what both act on or decide, or a list the map marks shared.
+- **A project is work that ends, or a place that needs its own repositories or instructions on the machine.** The map lists the projects. A chore, a captured item and a list item get no project; development work always lives in one. Never create a project: when work seems to need one, propose it.
+- **An issue is one thing one person finishes.** A part becomes a sub-issue only when it needs its own person, date or conversation: where agents work from the tracker, every issue is a folder and a conversation, so a sub-issue costs one. Otherwise the part is a line of the description's checklist. A recurring chore and its instances never get sub-issues.
+- **States mean what the map says,** and the map says which state each kind enters: a commitment, each list, someday, a dated reminder not yet due, a wait on someone. What you found yourself goes to Triage.
+- **The due date is the day to do it.** A hard limit goes in the description's first line. Given only a limit, ask which day to act; with no answer, leave the due date empty. No date where there is no real day: a date on everything teaches the eye to ignore red. Never invent one.
+- **Linear has no time of day.** A reminder that must ring at an hour belongs where the map keeps alarms.
+- **Priority only when the person gives one,** mapped as the map says.
+- **Labels only from the map.** A list item gets its list's label. A chore instance keeps the labels it came with.
+- **Recurring chores already exist.** An instance is an issue like any other. Its description's first line says whether a missed instance is owed or may be canceled. A change to a chore's schedule is the person's: say so and change nothing.
+- **What the map says never goes to the tracker stays out of every issue and comment** you write, the person's quoted words included. Say what you left out.
+
+## Take in what arrives
+
+The input is a request in the conversation, a capture waiting in a team's Triage, or a follow-up you found while working on something else. Read and decide first; write last.
+
+1. **Say what it is:** a task, a follow-up, a renewal, a list item, someday, an alarm at an hour, a fact for a project's Plan, a chore change, or nothing to file. An alarm goes where the map keeps alarms, with a Linear issue only if your person wants one too. A Plan fact becomes a proposal to add it to the Plan, and stop. A chore change goes back to the person, and stop. Nothing to file: say so and stop.
+2. **Find its place:** the team by the model and by whose it is; the project when exactly one fits.
+3. **Read what could match:** all of that team's open issues (page through `query` past `issues`' cap; a title search alone misses a match worded otherwise), the issues closed there in the last 30 days, and its recurring issues. When the open issues cannot all be read, ask your person before creating anything.
+   - **An open duplicate** is the same outcome for the same occurrence, whatever the wording. Two open instances of an owed chore are two obligations, never duplicates. A capture never matches itself.
+   - **A closed issue is never a duplicate:** a list item or a task that comes back is filed again, and the report names the closed one.
+   - **A recurring chore that covers the request** means filing nothing: say which chore covers it.
+   - **An open match on the other person's issue,** for the same occurrence: tell your person, and write nothing. A closed one is context, as above.
+4. **Ask only what cannot be inferred,** in one question, before any write: an owner other than your person, which of two projects, the day to act on a limit, whether it is shared, what a bare capture means. With no question tool, ask in your reply and end the turn. Decide everything else and say what you decided.
+5. **Write it in the shape of its kind,** from `write-ticket`'s personal and household kinds (task, follow-up, renewal, list item, recurring chore) or, for development work, its software types. Write in your person's language and follow the map's task style. The title starts with a verb and names the outcome, except a list item, whose title is the thing itself. Put the person's own words in the description only for a capture or a found follow-up, or when the title rewrote them; never on a list item.
+6. **Fill only what is known:** the state, labels and assignee as the map says; the due date by the model. Never assign the other person or an agent.
+7. **Write through `use-linear`,** reading each target first: your comment already there, or the state already set, means that step is done, since `use-linear` can report a failure after a write went through.
+   - **A capture your person asked you to process** is the job: that request covers, for those captures only, rewriting them, moving them out of Triage to the state for their kind, and canceling one that joined another issue. When it joins an open issue, comment the capture's words and identifier on that issue, then comment the issue's identifier on the capture and cancel it. When its place is another team, look for an open match there first and join it as above; with none, move it with `use-linear` if it can change an issue's team, and otherwise leave it in Triage and ask your person to move it in Linear.
+   - **A capture you come across on your own initiative,** in a review for one: change nothing. Put the shape you would give it in your reply or the digest, as a proposal.
+   - **A duplicate of an open issue** (not a capture): add the new words to that issue as a comment.
+   - **Anything else:** create it.
+8. **Report in one line:** what, where, its link, what you inferred, what you left empty, what it matched. For example: `Filed ANA-112 "Book the dentist" in Ana, Todo, no date (none given). Matched nothing.`
+
+A follow-up you found yourself goes to your person's team in Triage, unassigned, with the reason and the issue it came from, and with that issue's project when it is development work. Several related ones become one issue with a checklist.
+
+## Act on an issue that exists
+
+**Your person's explicit request is the yes,** for exactly the issues and the change it names: do it and report. "I paid it, close ANA-40" closes ANA-40 with no second question. The request never reaches past the hard limits: the other person's issues, and what this skill never does. The table below is for changes you would make on your own judgment.
+
+Decide for yourself when to ask. Act alone when the change is small, easy to undo, and on your person's own work. Ask first when it ends, replaces or rewrites what someone else made, or changes what a task promises. Every change gets one line saying what changed and why, on the issue or in your reply.
+
+| Change on your own judgment | Default |
+|---|---|
+| Move your own conversation's issue among Todo, In Progress and Waiting | alone |
+| Fill a blank field: a label from the map, the one project that fits, a date the person gave | alone, and report |
+| Replace a field someone set: a project, a date, a label | ask |
+| Point to a likely duplicate: a comment naming the other issue | alone, and report |
+| Split into sub-issues (never a chore) | alone on an issue you made; ask on any other |
+| Close as done | alone for work you did and can show, unless the map says to prepare and never close that kind on your own; ask for any other |
+| Cancel | ask, several in one question |
+| Rewrite a description or a Plan you did not write | ask |
+| Mark as duplicate, merge, move to another team | `use-linear` cannot: propose it, and the person does it in Linear. Never set the Duplicate state by hand: it would leave the duplicate unlinked |
+| Assign or delegate to an agent, delete, archive, settings, projects, labels, recurring issues | never |
+
+## Review a team
+
+Run it when your person asks ("review my team", "what's late", "tidy the backlog"), or when they hand you the map's review issue. The review reads and proposes; it changes nothing until your person answers.
+
+1. **Scope it:** your person's own team; in the shared team, only what is your person's or both people's. What the map keeps out of the review is never counted and never flagged.
+2. **Read** through `use-linear`:
+   - the open issues: `issues` stops at its cap, so page through `query` when a team has more;
+   - the issues completed or canceled in the last 30 days, through `query`;
+   - the recurring issues and the active projects (`projects --team`), so a project with no issue at all is seen;
+   - the last recorded digest for this team: your newest comment that opens with `Review of <TEAM>`, found through `query`. With none, say there is no baseline. A review given only in a reply leaves none.
+
+   When a read comes back partial, say the counts are partial, and leave out the flags that rest on something being absent (a project with no next step, duplicates).
+3. **Flag**, with the map's thresholds:
+   - Triage not empty past its threshold.
+   - Late, when the issue is owed or is not a chore.
+   - More than one open instance of a chore that may be canceled: propose canceling the older ones as one answer.
+   - In Progress with no change past its threshold.
+   - Waiting with no due date, or one that passed: no next check.
+   - An active project with nothing in Todo, In Progress or Waiting and nothing dated. Count every open issue of the project, whoever holds it, and name only what is in scope.
+   - Backlog untouched past its threshold, only when the map sets one, and never a someday item, a chore instance or anything with a due date ahead: propose, never close.
+   - A follow-up or renewal with no date.
+   - Likely duplicates.
+   - The open count against the last recorded digest, with that digest's date.
+4. **Write one digest,** opening with its marker line: the counts; then each flag with its issue and a one-line reason; then the proposals in groups, each answered in one line; then what could not be read. A flag unchanged since the last recorded digest goes in one line under "Unchanged", never in full again.
+5. **Send it to your person only:** as a comment on the review issue they handed you when that issue is your person's own (assigned to them, in their own team) and the map allows it; otherwise in your reply.
+6. **Apply what your person approves:** read each issue again first, skip any that changed since the digest and say so, then report what changed.
+
+Example digest:
+
+```
+Review of ANA, 2026-12-12: 41 open (38 at the review of 12-05), 2 in Triage, 3 late.
+
+Late
+- ANA-88 Pay the car tax: due 12-10, owed.
+- ANA-91 Follow up with the plumber: Waiting, next check passed 12-08.
+Proposals
+- Cancel the 4 older "Descale the kettle" instances (ANA-70, 74, 79, 83)? The newest stays.
+- ANA-95 and ANA-97 look like one task ("Book the dentist"). Mark ANA-97 a duplicate in Linear?
+Unchanged: ANA-60 stuck In Progress since 11-20.
+Could not read: none.
+```
+
+## Keep it quiet
+
+People act less on each repeated reminder, and most on one sent to them alone. So:
+
+- Never repeat a flag or a reminder that has not changed.
+- One digest per review, sent only when asked or handed the review issue; nothing runs by itself.
+- A reason on every change, and what a person set kept apart from what you suggest.
+- Status lines, not paragraphs. Say what failed and what you could not read.
+- Stop when told.
+
+## When something goes wrong
+
+- **The settings, the map, `use-linear` or the identity check fails:** stop, as "Before anything" says.
+- **A team, project, state or label the map names does not resolve in Linear:** report the names Linear offers and pause that write until your person settles it. A label Linear has and the map lacks stays unused. Guessing a replacement could file work where nobody looks.
+- **`use-linear` refuses:** report its message. Never look for another way in.
+- **The request comes from the other person:** you answer your person only. Say so and change nothing.
+- **A request about the other person** ("remind her to call the vet"): no reminder and no assignment. Offer an issue in the shared team, unassigned, that both can see.
+
+## Hard prohibitions
+
+- Never invent a date, a priority, an owner or a fact, because every field must trace to the person's words, the map or Linear, or it misleads whoever reads the issue.
+- Never assign, delegate to, remind, comment on or change the work of the other person, and never assign or delegate to an agent, because an agent answers its own person and a delegation can start an agent's work in someone's name.
+- Never delete or archive, and never create a project, label, recurring issue, view or setting, because those shape the whole household's tracker and belong to the person.
+- Never file a second issue for what an open one already covers, because two issues for one outcome split its history and one of them is always stale.

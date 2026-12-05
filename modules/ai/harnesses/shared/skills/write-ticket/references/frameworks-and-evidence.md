@@ -64,6 +64,11 @@ The trackers disagree loudly; the agreements are the laws worth keeping:
 
 Genuine forks to choose deliberately: user-story format (Jira uses it; Linear says write plain issues) · big groomed backlog (Jira) vs no backlog (Shape Up) · estimate everything (INVEST) vs fixed appetite/variable scope (Shape Up) · PO-authored vs the-doer-writes-it (Linear).
 
+## Personal and household items — what the evidence says
+
+- **Word a task with its cue when there is one.** If-then plans ("after dinner, I will...") raise follow-through a little: d = .27 on behaviour over 642 tests (Sheeran and others, 2024), with substantial publication bias, against the d = .65 often quoted from 2006. Real, and small: never oversell it.
+- **Sub-tasks are not shown to help a task get done.** In one planner app, tasks with sub-tasks were abandoned less but left open more (Halder, 2026; one app, weak). Split for a step that needs its own person or date, not by habit.
+
 ## AI-era ticket writing (specs as agent input)
 
 When the consumer is an autonomous coding agent, the ticket becomes context for its window, and the "conversation" it can't have must be written down.
