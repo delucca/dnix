@@ -10,7 +10,7 @@ allowed-tools:
   - Write
   - Skill(bilbo:recall)
   - Skill(bilbo:note)
-  - Skill(bilbo:ingest)
+  - Skill(bilbo:remember)
 ---
 
 # Research
@@ -163,7 +163,7 @@ Show the synthesized report to the user. Then offer next steps:
 2. **Save as a note**: "File this as a `research` note?"
 3. **Ingest the sources**: "Ingest the key sources into bilbo's library for future use?"
 
-If the user wants to save it as a note, route to `bilbo:note` with `--kind research`. If they want to ingest sources, route to the `bilbo:ingest` skill (one call per source URL).
+If the user wants to save it as a note, route to `bilbo:note` as a research note. If they want to keep sources, route to the `bilbo:remember` skill (one call per source URL).
 
 ## Phase 5 — Follow-up (optional)
 

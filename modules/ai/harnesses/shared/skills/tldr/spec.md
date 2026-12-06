@@ -89,7 +89,7 @@ Source: [text to condense]
 
 ## Out of Scope (v1)
 - Auto-condensing every response via hooks — behavior change belongs to settings/hooks, not a skill.
-- Summarizing external documents at length - that is `research`/`bilbo:ingest` territory.
+- Summarizing external documents at length - that is `research`/`bilbo:remember` territory.
 - Voice/tone rewriting.
 
 ## Design Decisions

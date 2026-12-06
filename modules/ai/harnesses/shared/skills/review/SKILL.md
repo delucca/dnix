@@ -30,11 +30,10 @@ still fill `$HOME` caches and reach the network.
 
 ## Terms
 
-- corpus - one corpus of bilbo's library, listed by `bilbo library` and described by its guide,
-  `bilbo library <corpus>`: one `##` entry per source, a facts line (file, id, size, tokens,
-  headings, sometimes `catalog`) and two or three sentences on what it covers. Found by name, else
-  through `bilbo recall --library` (this skill has no Skill tool, so it runs the `bilbo` CLI
-  itself, the way the `bilbo:reference` skill does).
+- corpus - one corpus of bilbo's library: a tag `bilbo tag` lists beside `tag:library`, whose
+  entries hold a guide, `guide-<corpus>.md`, with one `##` paragraph per source on what it covers.
+  Found by name, else through `bilbo recall --in=tag:library` (this skill has no Skill tool, so it
+  runs the `bilbo` CLI itself, the way the `bilbo:reference` skill does).
 - `<scratchpad>` — this session's scratchpad directory.
 - tripwire - a deterministic detection (a deleted test, a skipped test, a loosened gate, a
   suppression) that goes straight to the refuter as a candidate.
@@ -53,8 +52,8 @@ before putting it in a delegation prompt.
 
 Every claim carries exactly one label, and the labels never blend:
 
-- `bilbo:<id>#<heading> "<quote>"` - a passage of a library source, cited by the source id, the
-  heading path it sits under and a verbatim quote of at least six words from that section.
+- `bilbo:<id>#r<a>-<b> "<quote>"` - a passage of a library source, cited by the source id, the
+  records of the block that holds it and a verbatim quote of at least six words from that block.
 - `code: <path>:<line>` - a line of code someone actually read.
 - `web: <URL>` — external evidence someone actually fetched.
 - `judgment` — engineering judgment with no external grounding.
@@ -202,42 +201,45 @@ Derive the **concerns** from the diff and select **at most 4**, relevance-ranked
 Then route each concern to a corpus. By name first:
 
 ```bash
-bilbo library
+bilbo tag
 ```
 
-A corpus whose name or title covers the concern is that concern's corpus. When no name fits, look
-the concern up by keyword, in the words its sources would use:
+It prints one row a tag, `tag:<name>` and its count of entries. With no `tag:library` row the
+store keeps no library: run ungrounded. A tag whose name covers the concern is that concern's
+corpus. When no name fits, look the concern up by keyword, in the words its sources would use:
 
 ```bash
-bilbo recall --library -- '<a term its sources would use>'
+bilbo recall --budget 1500 --in=tag:library -- '<a term its sources would use>'
 ```
 
-On exit 0 the corpora are the ones the hits' references name (`<corpus>` or `<corpus>/<name>`).
-Exit 1 with `bilbo: no sources match` means no corpus covers that concern: record it under "no
-coverage for" and drop it. Any other failure, or no `bilbo` on PATH, means only name routing is
-available: say so in the grounding statement.
+A hit's ref is the end of an entry's id, then `#r<a>-<b>`; on exit 0 the corpora are the tags
+whose `bilbo tag tag:<corpus>` rows hold a hit's entry. Exit 1 with `bilbo: nothing matched` means
+no corpus covers that concern: record it under "no coverage for" and drop it. Any other failure,
+or no `bilbo` on PATH, means only name routing is available: say so in the grounding statement.
 
-Read each chosen corpus's guide in full with `bilbo library <corpus>`; when the tool saves a long
-output to a file, Read that file whole. Pick the entries that bear on this concern in this diff,
-by their prose, and no others: picking is mandatory even when the whole corpus would fit, because
-the picks are what the grounding statement reports. A `catalog` entry is never picked whole: pick
-a section of it, `<corpus>/<name>#<heading path>`, from the hits of
-`bilbo recall --library --corpus <corpus> -- '<term>'`. Record per concern the picks and the
-passed-over count, then plan the reads, one plan per concern:
+List each chosen corpus with `bilbo tag tag:<corpus>`: one row an entry, its id, kind, capture
+label and `person` or `model`. The row whose label is `file:` and a path ending in
+`/guide-<corpus>.md` is the guide, and a tag with none is no corpus. Every other row is a source,
+named by its file's name without `.md` when its label is `file:`, else by the heading of the guide
+paragraph that holds `bilbo:<its id>`. Read the guide whole: `bilbo read '<guide id>'` prints
+`records: <n>`, then `bilbo read '<guide id>#r1-<n>'` prints it a page at a time; run the command
+after each `more:` line until a page ends with `end:`. Pick the sources that bear on this concern
+in this diff, by their paragraphs, and no others: picking is mandatory even when the whole corpus
+would fit, because the picks are what the grounding statement reports.
 
-```bash
-bilbo library plan --budget-tokens 60000 '<corpus>/<name>'...
-```
+Size each pick by the `records: <n>` its outline, `bilbo read '<id>'`, prints: a source's records
+are its lines, about 11 tokens each. A pick over 5000 records is never read whole: pick sections
+of it, `<id>#r<a>-<b>`, from its outline or from the hits of
+`bilbo recall --budget 1500 --in='<id>' -- '<term>'`. Record per concern the picks and the
+passed-over count, then split the picks into partitions of at most 5000 records, each pick in one
+partition. A conformance lens that whole-reads gets its partition's picks with their ids and the
+reading and citation rules (`references/lens-briefs.md`, variant A). Then:
 
-It prints the plan id, `tokens:`, `partitions:` and one `partition <k>: slices <a>-<b>` line each.
-A conformance lens that whole-reads gets the plan id, its slice range and the reading and citation
-rules (`references/lens-briefs.md`, variant A). Then:
-
-- **One partition**: one conformance lens whole-reads every slice.
+- **One partition**: one conformance lens whole-reads every pick.
 - **Several, and S >= 10**: one conformance lens **per partition**, each whole-reading exactly its
-  own partition's slices. That split buys grounding-side input diversity for free: the lenses judge
+  own partition's picks. That split buys grounding-side input diversity for free: the lenses judge
   the same hunks against *different* standards documents, which is the error independence Step 5
-  rests on. The architecture lens is the exception: over a multi-partition plan it takes variant B
+  rests on. The architecture lens is the exception: over several partitions it takes variant B
   (recall-grounded).
 - **S < 10**: no conformance lens. The grounding folds into the Correctness prompt as variant B
   (Step 5).
@@ -245,10 +247,10 @@ rules (`references/lens-briefs.md`, variant A). Then:
 **Never cover partitions partially**: reading 2 of 12 partitions and then reporting "standards
 consulted" misstates the grounding, which is the one thing this skill exists to get right.
 
-The 60000-token budget is the knob trading lens count against per-lens depth, pinned here rather
-than exposed in the argument grammar. A lens's context has to hold the diff, its evidence reads,
-and its grounding; ~60K for grounding leaves room for the rest, and forcing deeper reads raises
-candidate recall rather than delivered quality.
+The 5000-record partition, about 60K tokens, is the knob trading lens count against per-lens depth,
+pinned here rather than exposed in the argument grammar. A lens's context has to hold the diff, its
+evidence reads, and its grounding; ~60K for grounding leaves room for the rest, and forcing deeper
+reads raises candidate recall rather than delivered quality.
 
 ### Step 5 — Select lenses and assemble inputs
 
@@ -278,7 +280,7 @@ is written at Step 7, after aggregation.
 | Lens | Runs when | Question | What makes its input different |
 |---|---|---|---|
 | **Correctness** | always | bugs, logic, edge cases, error paths | diff plus a one-hop impact slice: for each changed exported symbol or signature, its call sites with ±20 lines of context |
-| **Conformance** | a corpus matches a concern and S >= 10: one lens per partition of each concern's plan, every partition covered | violations of the team's own standards | only that language's hunks, plus this lens's own grounding slice: its partition's slices of the plan |
+| **Conformance** | a corpus matches a concern and S >= 10: one lens per partition of each concern's picks, every partition covered | violations of the team's own standards | only that language's hunks, plus this lens's own grounding slice: its partition's picks |
 | **Tests & behavior** | the diff touches test code (`facts.tests_touched`); a caller handed in a claim; mutation reported survivors; uncovered changed lines were handed in; the PR body, revision summary or commit messages claim a behavior change and S >= 10 | does it do what it claims; what is untested | diff, the test files touching changed files, the claim, and the pointers |
 | **Security** | trust boundaries move | injectable or abusable paths | only the trust-boundary hunks plus taint context: where inputs come from and where they land |
 | **Architecture** | F >= 5 across >= 2 modules, new public interfaces or services, code moved between layers, or a new dependency pointer | boundaries, coupling, layering, dependency direction | `--stat` shape, the file tree of touched modules, hunks introducing interfaces, the architecture concern's picks |
@@ -359,10 +361,9 @@ assume every finding is a false positive, and discard it only against a concrete
 lose real bugs.
 
 The refuter works from **fresh evidence**: it re-reads the cited code from disk rather than
-trusting the lens's excerpt, and mechanically checks every `bilbo:` citation with
-`bilbo cite --plan <plan>` over every plan the lenses read, which confirms the quoted text sits
-under the cited heading of a slice someone read. A `quote_elsewhere` or `ambiguous` verdict is
-reported as a wrong heading, not a failure.
+trusting the lens's excerpt, and mechanically checks every `bilbo:` citation with `bilbo cite`,
+which confirms the quoted text sits in the cited records of the cited source. An `elsewhere`
+verdict is reported as a wrong locator, not a failure.
 
 A failed check downgrades that finding's grounding to `judgment` and is noted; it does not by
 itself refute the claim, which stands or falls on the code. The refuter may fetch the web to
@@ -401,26 +402,24 @@ blocks and none counts as clean.
 
 ### Step 8 — Report
 
-Write the draft to `<scratchpad>/review/report-draft.md`, then check its citations with every
-plan of the run (`--plan` once per plan, from Step 4 and the recall-grounded lenses'
-docs-consulted lines):
+Write the draft to `<scratchpad>/review/report-draft.md`, then check its citations:
 
 ```bash
-bilbo cite --plan <plan> <scratchpad>/review/report-draft.md
+bilbo cite <scratchpad>/review/report-draft.md
 ```
 
 For a local target, take `diff-metrics fingerprint` again before the Verdict line. A difference, or a
 `repo_changed` in `integrity.json`, means the findings describe a tree that no longer exists: print the report, but end it with
 `review: evidence invalidated - the repository changed during the review` instead of a Verdict line.
 
-Its `coverage:` and `picked:` lines are what the grounding statement reports as read, word for
-word: a source counts as consulted only when bilbo logged its slices as read.
+bilbo logs no reads, so the grounding statement reports as read only what the lenses' `read:` and
+docs-consulted lines name, with the last line of `bilbo cite` word for word.
 
 ```
 ## Review: <target> (<N> files, +<a>/-<d>)
 
 Grounding: <concern> from <corpus> (<mode>: picked k of n entries, passed over n-k; read across P partitions / N recall queries) - sources actually read:
-<the coverage: and picked: lines of bilbo cite> | dropped candidates: <...> | no coverage for: <...>
+<the lenses' read: lines> | cite: <the last line of bilbo cite> | dropped candidates: <...> | no coverage for: <...>
 Agents: <k> lenses + <m> verifier(s), models lens=<m> verify=<m> (~<k+m>x a single-pass review)
 Measured: <checks, with languages> | unmeasured: <check> for <exts or reason> | <mutation status line>
 Flagged, not reviewed: <pointer> (<why its lens did not run>) | none
@@ -429,7 +428,7 @@ Audit: <auditor> ran (disputed d, contested c, missed m, confirmed k) | <auditor
 
 ### Confirmed findings
 1. [MAJOR] path/file.go:42 — <claim>
-   evidence: `<code quote>` - grounding: bilbo:<id>#Errors "<quote>" - corroboration: 2 lenses
+   evidence: `<code quote>` - grounding: bilbo:<id>#r<a>-<b> "<quote>" - corroboration: 2 lenses
    refuter: confirmed — <one line why>
    audit: disputed by <auditor> - <evidence>            (only when an auditor disputes it)
 ...
@@ -461,7 +460,7 @@ Verdict: N confirmed (a critical / b major / c minor / d nit), M unverified, R r
 |---|---|
 | No spawning tool for this harness | Print `review: cannot run here - no tool to spawn lenses`; no Verdict line |
 | The repository changed during the review | Keep the report; end with the `evidence invalidated` line instead of a Verdict line |
-| No corpus found for any concern, by name or through `bilbo recall --library` | Proceed ungrounded; label it in the grounding statement |
+| No corpus found for any concern, by name or through `bilbo recall --in=tag:library` | Proceed ungrounded; label it in the grounding statement |
 | `gh` or `arc` missing or unauthenticated for a remote target | Report exactly what failed and stop; never substitute a local diff |
 | Empty diff | Say so and stop |
 | No concern matches | Ungrounded review, labeled as such; never fabricate coverage |
@@ -475,7 +474,7 @@ Verdict: N confirmed (a critical / b major / c minor / d nit), M unverified, R r
 Never:
 
 - Edit repository files, commit, push, or post anywhere. Writes go to the scratchpad only.
-- Fabricate a citation - no source nobody picked, no heading nobody read.
+- Fabricate a citation - no source nobody picked, no records nobody read.
 - Drop a finding without a stated, concrete refutation.
 - Require lens agreement, or treat unanimity as confirmation.
 - Rewrite a claim or invent a compromise severity during aggregation.

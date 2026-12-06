@@ -17,7 +17,9 @@ tools:
   - Bash(uv run:*)
   - Bash(command -v bilbo)
   - Bash(bilbo recall *)
-  - Bash(bilbo library *)
+  - Bash(bilbo read *)
+  - Bash(bilbo tag)
+  - Bash(bilbo tag tag*)
   - Bash(bilbo cite *)
   - Bash(ls *)
   - Bash(wc *)
@@ -39,13 +41,13 @@ The orchestrator provides:
 
 ## Tools
 
-Search bilbo's notes through the `bilbo:recall` skill (via the `Skill` tool). It queries every note in bilbo's store, reference notes included, and returns hits as `<path>:<line>` with a snippet; read a hit with `Read`. Answer from the library's sources only through the `bilbo:reference` skill, which reads them through `bilbo library` and checks its citations with `bilbo cite`; never read the store's `library/` yourself. When the skill list shows an installed skill that fronts an indexed-docs service, drive it too (also via `Skill`) and read any spill paths it names back with `Read`. Use **read** operations only, never create, delete or rename.
+Search bilbo's notes through the `bilbo:recall` skill (via the `Skill` tool). It queries every note in bilbo's store, reference notes included, and returns each hit as a ref with its text; read a hit further with `bilbo read`. Answer from the library's sources only through the `bilbo:reference` skill, which reads them through `bilbo read` and checks its citations with `bilbo cite`; never read the store yourself. When the skill list shows an installed skill that fronts an indexed-docs service, drive it too (also via `Skill`) and read any spill paths it names back with `Read`. Use **read** operations only, never create, delete or rename.
 
 | Need | Source | How |
 |---|---|---|
 | Consult curated specs/PRDs/standards | library sources | Skill(bilbo:reference) with the subtopic question |
 | Find decisions, plans, gotchas and research | notes | Skill(bilbo:recall) with the subtopic question |
-| Read a note a hit points at | local | `Read` |
+| Read a note a hit points at | notes | `bilbo read` |
 | Check what doc sources are indexed | indexed docs | the docs-indexing skill, if listed |
 | Semantic search across indexed docs | indexed docs | the docs-indexing skill, if listed |
 | Read a specific indexed doc file | indexed docs | the docs-indexing skill, if listed |
@@ -69,7 +71,7 @@ These are hard caps. If the tool-call limit is reached, stop and return findings
 ### 2. Search the notes
 
 1. Invoke `bilbo:recall` with the subtopic question, verbatim.
-2. For each relevant hit, use `Read` to load the note and extract the relevant context.
+2. For each relevant hit, read it further with `bilbo read` and extract the relevant context.
 3. Invoke `bilbo:reference` with the subtopic question for curated specs, PRDs and standards. If no library source covers the topic, note the gap under Open questions; there is no other fallback.
 4. For `deep`/`exhaustive` depth, run follow-up `bilbo:recall` queries to dig into partial answers.
 

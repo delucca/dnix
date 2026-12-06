@@ -16,6 +16,6 @@ Write only inside your own notebook folder; notes and sources go through the bil
 ## Notes and sources
 
 - Notes and library sources live in bilbo's store, never in a notebook.
-- Write a note with the `bilbo:note` skill, search the notes with `bilbo:recall`, answer from the sources with `bilbo:reference`, and add a page or PDF as a source with `bilbo:ingest`. Never write a note or a source by hand.
+- Write a note with the `bilbo:note` skill, search the notes with `bilbo:recall`, answer from the sources with `bilbo:reference`, and add a page or PDF as a source with `bilbo:remember`. Never write a note or a source by hand.
 - Keep a note short and the evidence complete: the note says what was found and points at the files under `work/` that show it, by absolute path.
-- Cite a source as `bilbo:<id>#<heading> "<quote>"`, the quote at least six words copied from what `bilbo library read` printed, never recalled. Check an answer with `bilbo cite` before handing it on.
+- Cite a source as `bilbo:<id>#r<a>-<b> "<quote>"`, the quote at least six words copied from what `bilbo read` printed, never recalled. Check an answer with `bilbo cite` before handing it on.
