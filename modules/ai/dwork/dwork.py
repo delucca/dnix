@@ -12,6 +12,7 @@ Exit codes: 2 usage, 1 anything else that stopped it.
 
 import argparse
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -30,6 +31,7 @@ from pathlib import Path
 
 HARNESSES = ("claude", "codex", "agy")
 RECORD = ".dwork.json"
+LOCK = ".dwork.lock"
 DIRS = "dirs"
 MOST = 20
 UNSAFE = re.compile(r"[^A-Za-z0-9_-]+")
@@ -213,6 +215,23 @@ def write_record(folder: Path, record: dict) -> None:
     os.replace(scratch, folder / RECORD)
 
 
+def lock(folder: Path):
+    # The descriptor is not inheritable, so the lock ends when dsession takes this process's place
+    # and no process a client leaves behind holds it.
+    held = open(os.open(folder / LOCK, os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW, 0o644))
+    fcntl.flock(held, fcntl.LOCK_EX)
+    return held
+
+
+def claude_started(session: str) -> bool:
+    store = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    # Claude names a transcript's folder after the folder it started in, by a rule that has changed before.
+    try:
+        return any((project / f"{session}.jsonl").is_file() for project in (store / "projects").iterdir())
+    except FileNotFoundError:
+        return False
+
+
 def same_folder(folder: Path):
     names = {str(folder), os.path.realpath(folder)}
     return lambda path: path in names
@@ -300,23 +319,26 @@ def main(argv=None) -> int:
         ident = issue["identifier"]
         folder = make(root, issue["team"]["key"], (issue.get("project") or {}).get("name"), ident)
         linked = [root, folder.parent, *listed_dirs(folder.parent)]
-        record = read_record(folder)
-        comment = True
-        if harness in record and not args.new:
-            if harness == "claude":
-                session = record[harness].get("session")
+        with lock(folder):
+            record = read_record(folder)
+            entry = None if args.new else record.get(harness)
+            session = str(uuid.uuid4()) if harness == "claude" else None
+            if entry is None:
+                if subprocess.run([*config["linear"], "comment", ident, note(harness, folder, session)]).returncode != 0:
+                    raise Stop(f"the comment on {ident} was not made, so no session started")
+            elif harness == "claude":
+                session = entry.get("session") or session
+                if claude_started(session):
+                    return launch(folder, ["resume", session], linked, [harness])
+                warn(f"the claude session {session} of {shown(folder / RECORD)} was never started; starting it now")
             else:
-                session = latest_codex(folder) if harness == "codex" else latest_agy(folder)
-            if session:
-                return launch(folder, ["resume", session], linked, [harness])
-            warn(f"{harness} holds no session for {shown(folder)}; starting a new one")
-            comment = False
-        session = str(uuid.uuid4()) if harness == "claude" else None
-        if comment and subprocess.run([*config["linear"], "comment", ident, note(harness, folder, session)]).returncode != 0:
-            raise Stop(f"the comment on {ident} was not made, so no session started")
-        record[harness] = {"began": now(), **({"session": session} if session else {})}
-        write_record(folder, record)
-        return launch(folder, ["new"], linked, client_words(harness, first_message(issue), session))
+                found = latest_codex(folder) if harness == "codex" else latest_agy(folder)
+                if found:
+                    return launch(folder, ["resume", found], linked, [harness])
+                warn(f"{harness} holds no session for {shown(folder)}; starting a new one")
+            record[harness] = {"began": now(), **({"session": session} if session else {})}
+            write_record(folder, record)
+            return launch(folder, ["new"], linked, client_words(harness, first_message(issue), session))
     except Stop as stop:
         warn(str(stop))
         return 1

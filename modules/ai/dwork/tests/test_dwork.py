@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -82,7 +83,7 @@ NARYA_PLACES = [
 ]
 
 LINEAR = """#!{python}
-import json, os, sys
+import json, os, sys, time
 sys.path.insert(0, os.environ["FAKE_LIB"])
 import emit
 args = sys.argv[1:]
@@ -94,6 +95,7 @@ if len(args) == 3 and args[0] == "issue" and args[2] == "--json":
     emit.make_emit(emit.secure_cache_dir("use-linear"))(args[1], issue)
     sys.exit(0)
 if len(args) == 3 and args[0] == "comment":
+    time.sleep(float(os.environ.get("FAKE_SLOW", "0")))
     if os.environ.get("FAKE_REFUSE"):
         print("use-linear refuses: " + os.environ["FAKE_REFUSE"], file=sys.stderr)
         sys.exit(4)
@@ -104,12 +106,14 @@ sys.exit(2)
 """
 
 FAKE = """#!{python}
-import json, os, sys
+import json, os, sys, time
 with open(os.environ["FAKE_LOG"], "a") as log:
     log.write(json.dumps({{"name": os.path.basename(sys.argv[0]), "argv": sys.argv[1:], "cwd": os.getcwd()}}) + "\\n")
+time.sleep(float(os.environ.get("FAKE_HOLD", "0")))
 """
 
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+RECORDED = "5f0c9a52-3d1e-4b7a-9c61-2e8d4f7a1b03"
 
 
 def digest(name):
@@ -146,6 +150,16 @@ def issue(**fields):
     return base
 
 
+def claude_name(folder):
+    return re.sub(r"[^A-Za-z0-9]", "-", str(folder))
+
+
+def transcript(store, project, session):
+    path = store / "projects" / project / f"{session}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"type": "user"}\n')
+
+
 def snapshot(folder):
     found = {}
     for path in sorted(Path(folder).rglob("*")):
@@ -162,6 +176,7 @@ class Case(unittest.TestCase):
         self.root = self.home / "Work"
         self.bin = self.tmp / "bin"
         self.log = self.tmp / "calls.log"
+        self.claude = self.tmp / "claude"
         self.issue_file = self.tmp / "issue.json"
         self.root.mkdir(parents=True)
         self.bin.mkdir()
@@ -180,17 +195,38 @@ class Case(unittest.TestCase):
     def give(self, value):
         self.issue_file.write_text(json.dumps(value))
 
-    def run_dwork(self, *args, **env):
+    def env(self, **env):
         base = {"HOME": str(self.home), "PATH": str(self.bin), "FAKE_LOG": str(self.log),
-                "FAKE_ISSUE": str(self.issue_file), "FAKE_LIB": LIB}
-        return subprocess.run([sys.executable, PROGRAM, *args], env={**base, **env},
-                              capture_output=True, text=True, cwd=self.tmp)
+                "FAKE_ISSUE": str(self.issue_file), "FAKE_LIB": LIB, "CLAUDE_CONFIG_DIR": str(self.claude)}
+        return {name: value for name, value in {**base, **env}.items() if value is not None}
 
-    def calls(self):
+    def run_dwork(self, *args, timeout=None, **env):
+        return subprocess.run([sys.executable, PROGRAM, *args], env=self.env(**env),
+                              capture_output=True, text=True, cwd=self.tmp, timeout=timeout)
+
+    def spawn(self, *args, **env):
+        process = subprocess.Popen([sys.executable, PROGRAM, *args], env=self.env(**env), stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.PIPE, text=True, cwd=self.tmp)
+        self.addCleanup(process.communicate)
+        self.addCleanup(process.kill)
+        return process
+
+    def logged(self):
         if not self.log.exists():
             return []
-        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
-        self.log.unlink()
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def wait_for(self, count, name, verb):
+        deadline = time.monotonic() + 15
+        while len([c for c in self.logged() if c["name"] == name and c["argv"][0] == verb]) < count:
+            if time.monotonic() > deadline:
+                self.fail(f"no {count} {name} {verb} calls: {self.logged()}")
+            time.sleep(0.05)
+
+    def calls(self):
+        calls = self.logged()
+        if self.log.exists():
+            self.log.unlink()
         return calls
 
     def folder(self, *parts):
@@ -314,7 +350,7 @@ class Folder(Case):
         added = set(snapshot(self.home)) - before
         cache = str(self.home / ".cache" / "use-linear-cm")
         self.assertEqual([p for p in added if not p.startswith(str(self.root) + os.sep) and not p.startswith(cache)], [])
-        self.assertEqual(sorted(added), [str(self.folder() / ".dwork.json")])
+        self.assertEqual(sorted(added), [str(self.folder() / ".dwork.json"), str(self.folder() / ".dwork.lock")])
 
 
 class NewSession(Case):
@@ -330,13 +366,16 @@ class NewSession(Case):
         self.assertNotIn("@", text)
         self.assertEqual(self.record()["claude"]["session"], session)
 
-    def test_a_second_run_resumes_claude_by_the_recorded_id_and_comments_nothing(self):
+    def test_a_recorded_claude_id_with_a_transcript_is_resumed_with_no_comment(self):
         _, _, first = self.started("ENG-12")
         session = first["argv"][first["argv"].index("--session-id") + 1]
+        transcript(self.claude, claude_name(self.folder()), session)
+        store = snapshot(self.claude)
         _, linear, call = self.started("ENG-12")
         self.assertEqual([c["argv"][0] for c in linear], ["issue"])
         self.assertEqual(call["argv"], ["resume", session, *self.linked(self.root, self.folder().parent), "--", "claude"])
         self.assertEqual(call["cwd"], str(self.folder()))
+        self.assertEqual(snapshot(self.claude), store)
 
     def test_new_starts_a_new_session_and_comments_again(self):
         _, _, first = self.started("ENG-12")
@@ -370,6 +409,78 @@ class NewSession(Case):
         self.assertEqual([c["argv"][:2] for c in linear], [["issue", link], ["comment", "ENG-12"]])
         self.assertEqual(linear[0]["argv"], ["issue", link, "--json"])
         self.assertEqual(len(linear[1]["argv"]), 3)
+
+
+class Store(Case):
+    OLD = "2026-01-01T00:00:00Z"
+
+    def setUp(self):
+        super().setUp()
+        self.folder().mkdir(parents=True)
+        (self.folder() / ".dwork.json").write_text(json.dumps({"claude": {"began": self.OLD, "session": RECORDED}}))
+
+    def test_a_recorded_claude_id_with_no_transcript_starts_a_new_session_under_that_id(self):
+        transcript(self.claude, claude_name(self.folder()), "another-session")
+        result, linear, call = self.started("ENG-12")
+        self.assertEqual([c["argv"][0] for c in linear], ["issue"])
+        self.assertEqual(call["argv"][0], "new")
+        self.assertEqual(call["argv"][-3:-1], ["--session-id", RECORDED])
+        self.assertTrue(call["argv"][-1].startswith("Work on ENG-12\n"))
+        lines = result.stderr.splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("never started", lines[0])
+        self.assertIn(RECORDED, lines[0])
+        self.assertEqual(self.record()["claude"]["session"], RECORDED)
+        self.assertNotEqual(self.record()["claude"]["began"], self.OLD)
+
+    def test_without_claude_config_dir_the_store_is_the_homes(self):
+        transcript(self.home / ".claude", claude_name(self.folder()), RECORDED)
+        _, _, call = self.started("ENG-12")
+        self.assertEqual(call["argv"][0], "new")
+        _, linear, call = self.started("ENG-12", CLAUDE_CONFIG_DIR=None)
+        self.assertEqual(call["argv"][:2], ["resume", RECORDED])
+        self.assertEqual([c["argv"][0] for c in linear], ["issue"])
+
+    def test_a_transcript_in_a_project_folder_of_any_name_counts(self):
+        transcript(self.claude, "named-by-another-rule", RECORDED)
+        _, linear, call = self.started("ENG-12")
+        self.assertEqual(call["argv"][:2], ["resume", RECORDED])
+        self.assertEqual([c["argv"][0] for c in linear], ["issue"])
+
+
+class Together(Case):
+    def test_two_runs_at_once_comment_once_and_both_reach_dsession(self):
+        runs = [self.spawn("ENG-12", FAKE_SLOW="1") for _ in range(2)]
+        errors = [run.communicate(timeout=30)[1] for run in runs]
+        self.assertEqual([run.returncode for run in runs], [0, 0], errors)
+        calls = self.calls()
+        self.assertEqual(len([c for c in calls if c["name"] == "linear" and c["argv"][0] == "comment"]), 1, calls)
+        started = [c["argv"] for c in calls if c["name"] == "dsession"]
+        self.assertEqual([argv[0] for argv in started], ["new", "new"])
+        self.assertEqual(len({argv[argv.index("--session-id") + 1] for argv in started}), 1, started)
+        self.assertEqual(len([e for e in errors if "never started" in e]), 1, errors)
+
+    def test_a_run_does_not_hand_the_lock_to_its_client(self):
+        first = self.spawn("ENG-12", FAKE_SLOW="1")
+        self.wait_for(1, "linear", "comment")
+        second = self.spawn("ENG-12", FAKE_HOLD="60")
+        self.wait_for(2, "dsession", "new")
+        self.assertEqual(first.wait(timeout=10), 0)
+        try:
+            third = self.run_dwork("ENG-12", timeout=5)
+        except subprocess.TimeoutExpired:
+            self.fail("a third run waited for the lock while the second run's client was running")
+        self.assertEqual(third.returncode, 0, third.stderr)
+        self.assertIsNone(second.poll())
+
+    def test_a_link_at_the_lock_is_refused_and_nothing_is_made_behind_it(self):
+        self.folder().mkdir(parents=True)
+        behind = self.tmp / "behind"
+        (self.folder() / ".dwork.lock").symlink_to(behind)
+        result = self.run_dwork("ENG-12")
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(behind.exists())
+        self.assertEqual([c["argv"][0] for c in self.calls()], ["issue"])
 
 
 class Message(Case):
