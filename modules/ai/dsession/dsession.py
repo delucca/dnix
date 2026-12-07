@@ -14,7 +14,10 @@ generates AGENTS.md, hooks.json and skills/ from it plus the linked
 directories, and agents/ when a linked directory has Claude agents, rendered
 by codex-agent-toml beside the global ones. Claude runs on its real home
 with --add-dir, a generated --settings and --append-system-prompt; a linked
-directory's Claude hooks are included only after `dsession trust` recorded them. agy runs on its real home
+directory's Claude hooks are included only after `dsession trust` recorded them,
+its shell command hooks with that directory as CLAUDE_PROJECT_DIR. An AGENTS.md
+that Claude Code 2.1.337 or later reads itself, from the launch folder up, is
+not appended. agy runs on its real home
 with one --add-dir per linked directory, which it reads natively, plus an
 overlay folder holding the directories' Claude agents rendered by agy-agent-md.
 A resume of an agy conversation with no .db under ~/.gemini exits 1, since agy would start a new one.
@@ -34,6 +37,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -61,6 +65,11 @@ AGY_CONTEXT_LIMIT = 24 * 1024
 AGY_CONTEXT_DIR = "agy-context"
 AGY_CONVERSATIONS = "~/.gemini/antigravity-cli/conversations"
 IMPORT_RE = re.compile(r"^@\S", re.MULTILINE)
+CLAUDE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+) \(Claude Code\)$", re.MULTILINE)
+# The lowest version seen reading AGENTS.md from the launch folder up; an older or
+# unknown client keeps the append, since a file read twice costs less than one not read.
+CLAUDE_READS_AGENTS_MD = (2, 1, 337)
+VERSION_TIMEOUT = 10
 HOOK_KEY_RE = re.compile(r"([a-z_]+):([0-9]+):([0-9]+)")
 EVENT_LABELS = {
     "pre_tool_use": "PreToolUse",
@@ -887,6 +896,26 @@ def trust(dirs):
     return 0
 
 
+def is_shell_hook(handler):
+    if not isinstance(handler, dict) or handler.get("type") != "command" or not isinstance(handler.get("command"), str):
+        return False
+    return "args" not in handler and handler.get("shell", "bash") == "bash"
+
+
+def with_project_dir(hooks, d):
+    # Its own statement: a prefix assignment, as in X=a "$X"/run, is not seen by the
+    # expansions on its own line.
+    export = "export CLAUDE_PROJECT_DIR=" + shlex.quote(d) + "; "
+    hooks = copy.deepcopy(hooks)
+    for groups in hooks.values():
+        for group in groups:
+            handlers = group.get("hooks") if isinstance(group, dict) else None
+            for handler in handlers if isinstance(handlers, list) else []:
+                if is_shell_hook(handler):
+                    handler["command"] = export + handler["command"]
+    return hooks
+
+
 def compose_claude_settings(dirs, extra, trusted):
     hooks = {}
     for d in dirs:
@@ -896,7 +925,7 @@ def compose_claude_settings(dirs, extra, trusted):
         if trusted.get(d) != hooks_digest(groups):
             warn("skipping untrusted Claude hooks in " + d + " (run: dsession trust --dir " + d + ")")
             continue
-        merge_hook_groups(hooks, groups)
+        merge_hook_groups(hooks, with_project_dir(groups, d))
     settings = {"hooks": hooks} if hooks else {}
     for value in extra:
         for key, item in value.items():
@@ -907,18 +936,47 @@ def compose_claude_settings(dirs, extra, trusted):
     return settings or None
 
 
+def appends_agents_md(d):
+    return os.path.isfile(os.path.join(d, "AGENTS.md")) and not os.path.isfile(os.path.join(d, "CLAUDE.md"))
+
+
 def append_prompt(dirs):
-    blocks = []
-    for d in dirs:
-        agents = os.path.join(d, "AGENTS.md")
-        if os.path.isfile(agents) and not os.path.isfile(os.path.join(d, "CLAUDE.md")):
-            blocks.append(linked_block(agents))
+    blocks = [linked_block(os.path.join(d, "AGENTS.md")) for d in dirs if appends_agents_md(d)]
     if not blocks:
         return None
     return "".join(blocks).lstrip("\n")
 
 
-def claude_argv(dirs, session_id, passthrough, claude_dir, context=None):
+def claude_version(prefix):
+    try:
+        result = subprocess.run(
+            list(prefix) + ["claude", "--version"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=VERSION_TIMEOUT,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = CLAUDE_VERSION_RE.search(result.stdout)
+    if result.returncode != 0 or match is None:
+        return None
+    return tuple(int(n) for n in match.groups())
+
+
+def read_by_claude(dirs, cwd, prefix):
+    cwd = os.path.realpath(cwd)
+    above = [d for d in dirs if appends_agents_md(d) and (cwd == d or cwd.startswith(d.rstrip(os.sep) + os.sep))]
+    if not above:
+        return []
+    version = claude_version(prefix)
+    if version is None or version < CLAUDE_READS_AGENTS_MD:
+        return []
+    return above
+
+
+def claude_argv(dirs, session_id, passthrough, claude_dir, context=None, native=()):
     argv = ["claude"]
     if session_id:
         argv += ["--resume", session_id]
@@ -934,7 +992,7 @@ def claude_argv(dirs, session_id, passthrough, claude_dir, context=None):
         write_replace(path, json.dumps(settings, indent=2) + "\n")
         argv += ["--settings", path]
     rest, prompts = split_prompts(rest)
-    blocks = [b for b in [append_prompt(dirs), context] + prompts if b is not None]
+    blocks = [b for b in [append_prompt([d for d in dirs if d not in native]), context] + prompts if b is not None]
     if blocks:
         argv += ["--append-system-prompt", "\n\n".join(b.rstrip("\n") for b in blocks) + "\n"]
     return argv + rest, {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1", "CLAUDE_CODE_NO_FLICKER": "1"}
@@ -1049,7 +1107,8 @@ def main(argv=None):
         raw = ns.dirs or dirs_from_env()
     except SystemExit as exc:
         return exc.code
-    dirs = resolve_dirs(raw, os.getcwd())
+    cwd = os.getcwd()
+    dirs = resolve_dirs(raw, cwd)
     if ns.verb == "trust":
         try:
             return trust(dirs)
@@ -1099,7 +1158,8 @@ def main(argv=None):
         built = overlay_argv(root, agy_argv, dirs, ns.session_id, ns.passthrough, os.path.join(root, "agy"), context, ns.context)
     else:
         claude_skill_warnings(dirs)
-        built = overlay_argv(root, claude_argv, dirs, ns.session_id, ns.passthrough, os.path.join(root, "claude"), context)
+        native = read_by_claude(dirs, cwd, prefix)
+        built = overlay_argv(root, claude_argv, dirs, ns.session_id, ns.passthrough, os.path.join(root, "claude"), context, native)
     if built is None:
         return 1
     return exec_client(built[0], built[1], prefix)

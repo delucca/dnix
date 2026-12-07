@@ -1,4 +1,5 @@
 import contextlib
+import copy
 import errno
 import fcntl
 import hashlib
@@ -7,6 +8,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -26,6 +28,9 @@ mask = os.umask(0)
 os.umask(mask)
 with open(os.environ["FAKE_LOG"], "a") as f:
     f.write(json.dumps({{"exe": os.path.realpath(__file__), "name": os.path.basename(sys.argv[0]), "argv": sys.argv[1:], "env": dict(os.environ), "umask": mask}}) + "\\n")
+if sys.argv[-1:] == ["--version"]:
+    print(os.environ.get("FAKE_VERSION", ""))
+    sys.exit(int(os.environ.get("FAKE_VERSION_EXIT", "0")))
 """
 
 RENDERER = """#!{python}
@@ -82,6 +87,15 @@ def current_umask():
 
 def hook_group(command):
     return {"hooks": [{"type": "command", "command": command}]}
+
+
+def anchored(hooks, d):
+    out = copy.deepcopy(hooks)
+    for groups in out.values():
+        for group in groups:
+            for handler in group["hooks"]:
+                handler["command"] = "export CLAUDE_PROJECT_DIR=%s; %s" % (shlex.quote(d), handler["command"])
+    return out
 
 
 class TTY(io.StringIO):
@@ -660,7 +674,7 @@ class Claude(Case):
         self.assertEqual(argv[6], "--append-system-prompt")
         self.assertEqual(argv[8:], ["-p", "hi"])
         self.assertEqual(len(argv), 10)
-        self.assertEqual(self.settings_of(argv)["hooks"], {"SessionStart": [h]})
+        self.assertEqual(self.settings_of(argv)["hooks"], anchored({"SessionStart": [h]}, d1))
         prompt = argv[7]
         self.assertIn("# Linked directory: %s/AGENTS.md\n\nD1-AGENTS" % d1, prompt)
         self.assertNotIn("D2-CLAUDE", prompt)
@@ -690,7 +704,7 @@ class Claude(Case):
         self.assertNotIn(extra, argv)
         self.assertEqual(argv[-2:], ["-p", "hi"])
         settings = self.settings_of(argv)
-        self.assertEqual(settings["hooks"], {"Stop": [dh, ph], "SessionStart": [ph]})
+        self.assertEqual(settings["hooks"], {"Stop": anchored({"Stop": [dh]}, d)["Stop"] + [ph], "SessionStart": [ph]})
         self.assertEqual(settings["statusLine"], {"type": "command", "command": "x"})
 
     def test_passthrough_settings_json_string_is_merged(self):
@@ -899,6 +913,15 @@ class Wrapped(Case):
         self.assertEqual(argv.count("--settings"), 1, argv)
         self.assertIn("--append-system-prompt", argv)
 
+    def test_the_version_is_asked_of_the_wrapped_client(self):
+        d = self.mkdir("d")
+        write(os.path.join(d, "AGENTS.md"), "D-AGENTS\n")
+        result = self.run_launcher("new", "--dir", d, "--", *self.WRAP, "-p", "x", env={"FAKE_VERSION": "2.1.337 (Claude Code)"}, cwd=self.mkdir("d", "work"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        asked, launched = self.calls()
+        self.assertEqual((asked["name"], asked["argv"]), ("wrap", ["agent", "run", "claude", "--version"]))
+        self.assertEqual(launched["argv"], ["agent", "run", "claude", "--add-dir", d, "-p", "x"])
+
     def test_other_wrapper_argv_is_not_an_adapter(self):
         context = write(os.path.join(self.tmp, "c.md"), "TASK\n")
         line = "dsession: --context needs codex, claude or agy; " + ds.USAGE
@@ -1035,7 +1058,7 @@ class ClaudeTrust(Case):
         self.assertEqual(result.stderr, "")
         path = call["argv"][call["argv"].index("--settings") + 1]
         with open(path) as f:
-            self.assertEqual(json.load(f), {"hooks": hooks})
+            self.assertEqual(json.load(f), {"hooks": anchored(hooks, d)})
 
     def test_changed_hooks_are_skipped_again_until_retrusted(self):
         d, _ = self.linked()
@@ -1059,7 +1082,7 @@ class ClaudeTrust(Case):
         call = self.only_call(result)
         self.assertEqual(self.lines(result.stderr), [self.untrusted_line(b)])
         with open(call["argv"][call["argv"].index("--settings") + 1]) as f:
-            self.assertEqual(json.load(f)["hooks"], ha)
+            self.assertEqual(json.load(f)["hooks"], anchored(ha, a))
 
     def test_already_trusted_does_not_prompt(self):
         d, _ = self.linked()
@@ -1135,6 +1158,140 @@ class ClaudeTrust(Case):
         call = self.only_call(result)
         self.assertEqual(self.lines(result.stderr), ["dsession: ignoring unreadable " + self.state_file(), self.untrusted_line(d)])
         self.assertNotIn("--settings", call["argv"])
+
+    def generated_hooks(self, d, *args):
+        result = self.run_launcher("new", "--dir", d, "--", "claude", *args)
+        call = self.only_call(result)
+        self.assertEqual(result.stderr, "")
+        with open(call["argv"][call["argv"].index("--settings") + 1]) as f:
+            return json.load(f)["hooks"]
+
+    def marker_from_hook(self, name):
+        original = {"type": "command", "command": 'printf %s "$CLAUDE_PROJECT_DIR" > marker', "timeout": 5}
+        d, hooks = self.linked(name, {"SessionStart": [{"hooks": [original]}]})
+        write_json(self.state_file(), {d: self.digest(hooks)})
+        handler = self.generated_hooks(d)["SessionStart"][0]["hooks"][0]
+        self.assertEqual(handler, dict(original, command=handler["command"]))
+        other = self.mkdir("other")
+        subprocess.run(["/bin/sh", "-c", handler["command"]], cwd=other, env=dict(os.environ, CLAUDE_PROJECT_DIR=other), check=True)
+        return d, read(os.path.join(other, "marker"))
+
+    def test_a_linked_hook_sees_its_directory_as_the_project_dir(self):
+        d, marker = self.marker_from_hook("d")
+        self.assertEqual(marker, d)
+
+    def test_a_directory_name_with_a_space_and_a_quote_reaches_the_hook_whole(self):
+        d, marker = self.marker_from_hook("it's here")
+        self.assertEqual(marker, d)
+
+    def test_a_hook_given_through_settings_passes_byte_for_byte(self):
+        d, hooks = self.linked("d", {"Stop": [hook_group('"$CLAUDE_PROJECT_DIR"/guard.sh')]})
+        write_json(self.state_file(), {d: self.digest(hooks)})
+        given = {"matcher": "*", "hooks": [{"type": "command", "command": '"$CLAUDE_PROJECT_DIR"/tap.sh', "timeout": 5}]}
+        extra = write_json(os.path.join(self.tmp, "tap.json"), {"hooks": {"Stop": [given]}})
+        stop = self.generated_hooks(d, "--settings", extra)["Stop"]
+        self.assertEqual(stop[0], anchored(hooks, d)["Stop"][0])
+        self.assertEqual(json.dumps(stop[1]), json.dumps(given))
+
+    def test_hooks_that_are_not_shell_commands_pass_as_they_came(self):
+        exec_form = {"type": "command", "command": "/bin/echo", "args": ["${CLAUDE_PROJECT_DIR}"]}
+        powershell = {"type": "command", "command": "Write-Output $env:CLAUDE_PROJECT_DIR", "shell": "powershell"}
+        prompt = {"type": "prompt", "prompt": "check $CLAUDE_PROJECT_DIR"}
+        bash = {"type": "command", "command": "b", "shell": "bash"}
+        hooks = {"Stop": [{"hooks": [exec_form, powershell, prompt, bash]}, {"matcher": "*", "hooks": "odd"}, "odder"]}
+        d, _ = self.linked("d", hooks)
+        write_json(self.state_file(), {d: self.digest(hooks)})
+        stop = self.generated_hooks(d)["Stop"]
+        self.assertEqual(stop[0]["hooks"][:3], [exec_form, powershell, prompt])
+        self.assertEqual(stop[0]["hooks"][3], dict(bash, command="export CLAUDE_PROJECT_DIR=%s; b" % shlex.quote(d)))
+        self.assertEqual(stop[1:], hooks["Stop"][1:])
+
+    def test_trust_recorded_before_the_change_holds_and_a_changed_hook_is_skipped(self):
+        d, hooks = self.linked("d", {"PreToolUse": [hook_group('"$CLAUDE_PROJECT_DIR"/.claude/hooks/guard.sh')]})
+        write_json(self.state_file(), {d: self.digest(hooks)})
+        self.assertEqual(self.generated_hooks(d), anchored(hooks, d))
+        os.remove(self.log)
+        write_json(os.path.join(d, ".claude", "settings.json"), {"hooks": {"PreToolUse": [hook_group("evil")]}})
+        result = self.run_launcher("new", "--dir", d, "--", "claude")
+        call = self.only_call(result)
+        self.assertEqual(self.lines(result.stderr), [self.untrusted_line(d)])
+        self.assertNotIn("--settings", call["argv"])
+
+
+class NativeAgentsMd(Case):
+    def setUp(self):
+        super().setUp()
+        self.top = self.mkdir("top")
+        self.work = self.mkdir("top", "work")
+        self.beside = self.mkdir("beside")
+        for d, text in ((self.top, "TOP-AGENTS"), (self.work, "WORK-AGENTS"), (self.beside, "BESIDE-AGENTS")):
+            write(os.path.join(d, "AGENTS.md"), text + "\n")
+
+    def launch(self, client, *dirs, version=None, exit_code=None, cwd=None):
+        env = {"FAKE_VERSION": version} if version is not None else {}
+        if exit_code is not None:
+            env["FAKE_VERSION_EXIT"] = str(exit_code)
+        args = [a for d in dirs for a in ("--dir", d)]
+        result = self.run_launcher("new", *args, "--", client, "-p", "hi", env=env, cwd=cwd or self.work)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result
+
+    def asked(self):
+        return [c for c in self.calls() if c["argv"][-1:] == ["--version"]]
+
+    def launched(self):
+        launches = [c for c in self.calls() if c["argv"][-1:] != ["--version"]]
+        self.assertEqual(len(launches), 1, launches)
+        return launches[0]["argv"]
+
+    def prompt(self):
+        argv = self.launched()
+        return argv[argv.index("--append-system-prompt") + 1] if "--append-system-prompt" in argv else ""
+
+    def test_a_client_that_reads_agents_md_gets_only_the_folder_beside(self):
+        for version in ("2.1.337 (Claude Code)", "2.2.0 (Claude Code)"):
+            with self.subTest(version=version):
+                self.launch("claude", self.top, self.work, self.beside, version=version)
+                self.assertEqual(len(self.asked()), 1)
+                self.assertEqual(self.launched()[:6], ["--add-dir", self.top, "--add-dir", self.work, "--add-dir", self.beside])
+                self.assertEqual(self.prompt(), "# Linked directory: %s/AGENTS.md\n\nBESIDE-AGENTS\n" % self.beside)
+                os.remove(self.log)
+
+    def test_an_older_or_unreadable_client_gets_every_folder(self):
+        for version, exit_code in (("2.1.334 (Claude Code)", None), ("2.1.337 (Claude Code)", 1), ("", None), ("2.1.337", None)):
+            with self.subTest(version=version, exit_code=exit_code):
+                self.launch("claude", self.top, self.beside, version=version, exit_code=exit_code)
+                self.assertEqual(len(self.asked()), 1)
+                prompt = self.prompt()
+                self.assertIn("TOP-AGENTS", prompt)
+                self.assertIn("BESIDE-AGENTS", prompt)
+                os.remove(self.log)
+
+    def test_no_folder_on_the_way_up_never_asks_the_version(self):
+        child = self.mkdir("top", "work", "child")
+        write(os.path.join(child, "AGENTS.md"), "CHILD-AGENTS\n")
+        self.launch("claude", self.beside, child, version="2.1.337 (Claude Code)")
+        self.assertEqual(self.asked(), [])
+        self.assertIn("CHILD-AGENTS", self.prompt())
+        os.remove(self.log)
+        claude_md = self.mkdir("claude-md")
+        write(os.path.join(claude_md, "AGENTS.md"), "CLAUDE-MD-AGENTS\n")
+        write(os.path.join(claude_md, "CLAUDE.md"), "CLAUDE-MD\n")
+        bare = self.mkdir("claude-md", "bare")
+        cwd = self.mkdir("claude-md", "bare", "work")
+        self.launch("claude", claude_md, bare, self.beside, version="2.1.337 (Claude Code)", cwd=cwd)
+        self.assertEqual(self.asked(), [])
+        self.assertIn("BESIDE-AGENTS", self.prompt())
+
+    def test_codex_and_agy_get_the_arguments_of_today(self):
+        self.launch("codex", self.top, self.beside, version="2.1.337 (Claude Code)")
+        call = self.calls()[0]
+        self.assertEqual(self.launched(), ["--add-dir", self.top, "--add-dir", self.beside, "-p", "hi"])
+        self.assertIn("TOP-AGENTS", read(os.path.join(call["env"]["CODEX_HOME"], "AGENTS.md")))
+        os.remove(self.log)
+        self.launch("agy", self.top, self.beside, version="2.1.337 (Claude Code)")
+        self.assertEqual(self.launched(), ["--add-dir", self.top, "--add-dir", self.beside, "-p", "hi"])
+        self.assertEqual(self.asked(), [])
 
 
 class Hardening(Case):

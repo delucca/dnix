@@ -24,7 +24,7 @@ For a command that wraps a client, configure `dnix.ai.dsession.wrappers`, for ex
 | Client | Linked-directory behavior |
 |---|---|
 | Codex | Composes global and linked `AGENTS.md`, skills from `.agents/skills` and `.claude/skills`, and `.codex/hooks.json` into a temporary `CODEX_HOME`. Converts `.claude/agents` through `codex-agent-toml` when it is on `PATH`, beside the global agents; with nothing to convert, `agents` links the real home's folder. Falls back to `CLAUDE.md` when `AGENTS.md` is absent, but does not expand its `@` imports. |
-| Claude | Uses `--add-dir` and enables reading the directories' `CLAUDE.md`. Appends `AGENTS.md` when no `CLAUDE.md` exists. Merges trusted `.claude/settings.json` hooks with explicit client settings. |
+| Claude | Uses `--add-dir` and enables reading the directories' `CLAUDE.md`. Appends `AGENTS.md` when no `CLAUDE.md` exists, except from the launch directory or a directory above it when the client is version 2.1.337 or later, because Claude Code reads that file itself. The launcher asks the version with one `claude --version` run, through the wrapper if one applies, and only when such a directory is linked; an older client, or one whose version cannot be read, gets the append. Merges trusted `.claude/settings.json` hooks with explicit client settings, and runs each linked directory's shell command hooks with that directory as `CLAUDE_PROJECT_DIR`. |
 | agy | Passes directories with `--add-dir`, leaving their native `AGENTS.md` and `.agents` files to agy. Converts `.claude/agents` through `agy-agent-md` when it is on `PATH`; it does not translate Claude hooks or `CLAUDE.md`. |
 
 Codex keeps the first skill of a given name and warns about later collisions. Claude gets collision warnings but resolves its own skills. For agy agent conversion, native agent names take precedence over converted Claude agents. For Codex, global agent names take precedence, then the first linked directory; a converted agent keeps only its name and instructions, so its Claude tool list does not restrict it.
@@ -34,6 +34,8 @@ Codex keeps the first skill of a given name and warns about later collisions. Cl
 Codex uses its own hook trust flow. The launcher carries recorded global hook trust into a new overlay, while linked-directory hooks still require Codex's approval. The overlay path depends on the base home and ordered directory list, so changing that list changes the trust location.
 
 Claude hooks supplied through generated settings are gated by `dsession trust --dir PATH`. It displays the hooks and requires `y` or `Y` on a terminal. Untrusted or changed hooks are skipped during launch. Decisions persist in `dsession/claude-hooks.json` under the absolute `XDG_STATE_HOME`, or `~/.local/state`.
+
+Trust is recorded for the hooks as the directory holds them. At launch, each trusted hook that runs through a shell gets a leading `export CLAUDE_PROJECT_DIR=<directory>;`, so a command such as `"$CLAUDE_PROJECT_DIR"/.claude/hooks/guard.sh` finds the linked directory's file rather than one under the launch directory. Exec-form hooks (`args`), PowerShell hooks, other hook types and hooks given through the client's own `--settings` pass unchanged; an exec-form or PowerShell hook therefore still sees the launch directory.
 
 `dsession trust` applies only to Claude hooks. The launcher passes agy's native directory hooks through to the client without its own trust check.
 
