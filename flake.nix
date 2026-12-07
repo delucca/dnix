@@ -38,6 +38,7 @@
       import ./modules/ai/tests { inherit pkgs nixpkgs home-manager; } // {
         aws = import ./modules/aws/test.nix { inherit pkgs; };
         node = import ./modules/node/test.nix { inherit pkgs; };
+        notebooks = import ./modules/notebooks/test.nix { inherit pkgs home-manager; };
         observability = import ./modules/observability/test.nix { inherit pkgs; };
       };
   };

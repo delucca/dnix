@@ -21,6 +21,13 @@ See [the option definitions](default.nix) for `root` and `scopes`. Scopes contai
 The module places [the notebook rules](AGENTS.md) at `<root>/AGENTS.md` and makes `<root>/CLAUDE.md` a symlink to it.
 The symlink lets Claude load those rules when the notebook tree is supplied as an added directory; a file containing only `@AGENTS.md` does not serve that workflow. Sessions use the Developer tree as their working directory.
 
+## Freezing the tree
+
+Set `dnix.notebooks.frozen = true` once new work has moved elsewhere. `<root>/AGENTS.md` then holds [the frozen text](FROZEN.md) instead of the rules: the tree is kept for reading, nothing may be written in it, new work lives under `~/Work` with one folder per issue, and notes and sources still go through the bilbo skills.
+`<root>/CLAUDE.md` stays the symlink, and the backup keeps running as before.
+The text assumes `~/Work`, the default `root` of [dwork](../ai/dwork/README.md); it is not derived from that option.
+Nothing enforces the freeze: the text asks sessions not to write.
+
 ## Backup coverage
 
 Backups are off by default and require Darwin because scheduling uses launchd. Enable `dnix.notebooks.backup.enable` and provide `repository` and `passwordCommand`; [backup options](backup.nix) also accept `credentialCommands`, `extraPaths` and `autoInit`.

@@ -17,11 +17,15 @@ in
       type = lib.types.listOf (lib.types.strMatching "[a-z]+");
       default = [ "personal" ];
     };
+    frozen = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+    };
   };
 
   config = lib.mkIf cfg.enable {
     home.file = {
-      "${relRoot}/AGENTS.md".source = ./AGENTS.md;
+      "${relRoot}/AGENTS.md".source = if cfg.frozen then ./FROZEN.md else ./AGENTS.md;
       "${relRoot}/CLAUDE.md".source = config.lib.file.mkOutOfStoreSymlink "${cfg.root}/AGENTS.md";
     };
   };
