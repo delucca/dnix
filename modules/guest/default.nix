@@ -33,6 +33,11 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
     };
+    idmap = lib.mkOption {
+      type = lib.types.listOf (lib.types.strMatching "[ug] [0-9]+ [0-9]+ [0-9]+");
+      default = [ ];
+      description = "Extra `lxc.idmap` values, such as `u 65536 400000 65536`, added to the map the node gives a container by default.";
+    };
     hwaddr = lib.mkOption { type = lib.types.str; };
     description = lib.mkOption {
       type = lib.types.str;

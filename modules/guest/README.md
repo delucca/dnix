@@ -26,6 +26,8 @@ Supply `dnix.guest.authorizedKeyFiles` with your public key files before deploym
 
 The module imports nixpkgs' `proxmox-lxc` base, manages the hostname, and requests DHCP on `eth0`. Network-online waits for IPv4. It sets the platform to `x86_64-linux` and the NixOS state version to `26.05`.
 
-`node`, `vmid`, `hwaddr`, resource sizing, devices and mounts are metadata for the consumer's deployment tooling. The module does not create the container or apply that metadata to Proxmox. The consumer owns provisioning and deployment.
+`node`, `vmid`, `hwaddr`, resource sizing, devices, mounts and `idmap` are metadata for the consumer's deployment tooling. The module does not create the container or apply that metadata to Proxmox. The consumer owns provisioning and deployment.
+
+`idmap` gives a container more ids than the node's default map, for example for rootless containers inside the guest. Each entry is one `lxc.idmap` value as the container's file holds it, without the key, such as `u 65536 400000 65536` and `g 65536 400000 65536`. The entries extend the default map and do not replace it, so the deployment writes the default map's own lines with them. The node must also allow each host range to its root user in its `/etc/subuid` and `/etc/subgid`; the module writes neither file. A backup taken under the old map needs care to restore once the map has changed.
 
 See [the option definitions](default.nix) for the metadata fields, default sizing, Nix settings and container configuration.
