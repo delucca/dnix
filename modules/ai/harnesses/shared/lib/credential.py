@@ -24,7 +24,9 @@ def read(skill: str, key: str, *, label: str | None = None, timeout: int = 30) -
     """Run the reader on ``settings.secrets.<key>``; any failure ``sys.exit``s with guidance."""
     label = label or key
     reader = AI_DIR / "secrets.json"
-    command = json.loads(reader.read_text()).get("readCommand") if reader.is_file() else None
+    command = settings(skill).get("readCommand") or (
+        json.loads(reader.read_text()).get("readCommand") if reader.is_file() else None
+    )
     if not command:
         sys.exit(f"{label} unavailable: no secret reader. Set dnix.ai.secrets.readCommand, or enable dnix.ai.opAgent.")
 

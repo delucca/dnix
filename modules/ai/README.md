@@ -39,7 +39,7 @@ On Linux, git ignores the empty files Claude's sandbox places in the session's f
 
 Add or override `dnix.ai.skills.<name>` and `dnix.ai.agents.<name>` with `source`, `settings` and `packages`; disable an entry with `enable = false`. A source is a skill directory or a Claude-format agent file. Settings render to `~/.config/ai/settings/<name>.json`. The harnesses own their generated files.
 
-Skills with a `secrets.nix` or `requires.nix` are disabled by default. Enable them after supplying their required settings. Secret-reading skills also need `dnix.ai.secrets.readCommand`, or [op-agent](op-agent/default.nix); the [credential helper](harnesses/shared/lib/credential.py) reads references at use time. With `opAgent.tokenFile` the SECRETS instruction names op-agent as the only way to a secret, and `opAgent.write` adds how to create and edit items.
+Skills with a `secrets.nix` or `requires.nix` are disabled by default. Enable them after supplying their required settings. Secret-reading skills also need `dnix.ai.secrets.readCommand`, or [op-agent](op-agent/default.nix); the [credential helper](harnesses/shared/lib/credential.py) reads references at use time. A skill whose `settings.readCommand` is set reads its own secrets with that command instead, for secrets kept where the shared reader cannot see them. With `opAgent.tokenFile` the SECRETS instruction names op-agent as the only way to a secret, and `opAgent.write` adds how to create and edit items.
 
 Global instructions are ordered sections in `dnix.ai.instructions`, or `NN-name.md` files supplied through `instructionDirs`. Disable a shipped section by its name without the numeric prefix. Client-specific settings and hooks live under `dnix.ai.claude`, `dnix.ai.codex` and `dnix.ai.antigravity`.
 

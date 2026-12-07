@@ -57,6 +57,15 @@ class ReadTest(unittest.TestCase):
         self.configure([str(self.reader)], {})
         self.assertIn("dnix.ai.skills.skill.settings.secrets.token", self.exit_message())
 
+    def test_a_skill_reader_wins_over_the_global_one(self):
+        own = Path(self.tmp.name) / "own"
+        own.write_text('#!/bin/sh\necho "own:$1"\n')
+        own.chmod(0o755)
+        self.configure([str(self.reader)], {"token": "missing"})
+        path = credential.AI_DIR / "settings" / "skill.json"
+        path.write_text(json.dumps({"secrets": {"token": "missing"}, "readCommand": [str(own)]}))
+        self.assertEqual(credential.read("skill", "token"), "own:missing")
+
     def test_reader_fails(self):
         self.configure([str(self.reader)], {"token": "gone"})
         message = self.exit_message()
