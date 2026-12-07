@@ -61,7 +61,7 @@ let
   required = name: let f = requiresFile name; in if builtins.pathExists f then import f else [ ];
 in
 {
-  imports = [ ./dsession ./op-agent ./harnesses/claude ./harnesses/codex ./harnesses/antigravity ];
+  imports = [ ./dsession ./dwork ./op-agent ./harnesses/claude ./harnesses/codex ./harnesses/antigravity ];
 
   options.dnix.ai = {
     enable = lib.mkEnableOption "the agent stack";

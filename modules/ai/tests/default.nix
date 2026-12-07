@@ -14,6 +14,45 @@ in
     ${pkgs.python3}/bin/python3 ${../dsession/tests/test_dsession.py} ${../dsession/dsession.py} 2>&1 | tee $out
   '';
 
+  ai-dwork =
+    let
+      lib = pkgs.lib;
+      evaluate = ai: (home-manager.lib.homeManagerConfiguration {
+        inherit pkgs;
+        modules = [
+          ../default.nix
+          {
+            home = { username = "person"; homeDirectory = "/Users/person"; stateVersion = "26.05"; };
+            dnix.ai = lib.recursiveUpdate { enable = true; secrets.readCommand = [ "reader" ]; } ai;
+          }
+        ];
+      }).config;
+      linear = { enable = true; settings.scopes = [ "read" "write" ]; };
+      off = evaluate { skills.use-linear = linear; };
+      on = evaluate { dwork.enable = true; skills.use-linear = linear; };
+      unlinked = evaluate { dwork.enable = true; };
+      dwork = c: lib.filter (p: (p.name or "") == "dwork") c.home.packages;
+      settings = builtins.fromJSON (builtins.unsafeDiscardStringContext on.xdg.configFile."dwork/config.json".text);
+      script = "${on.dnix.ai.resolved.skills.use-linear}/scripts/linear.py";
+      cases = {
+        "with dwork off nothing of it is installed" =
+          !(off.home.file ? "Work/AGENTS.md") && !(off.xdg.configFile ? "dwork/config.json") && dwork off == [ ];
+        "with dwork on the root's AGENTS.md is installed" =
+          builtins.readFile on.home.file."Work/AGENTS.md".source == builtins.readFile ../dwork/AGENTS.md;
+        "dwork runs the use-linear script the module installs" = lib.last settings.linear == builtins.unsafeDiscardStringContext script && builtins.pathExists script;
+        "the root and the harness have their defaults" = settings.root == "~/Work" && settings.harness == "claude";
+        "without use-linear evaluation fails" = !(builtins.tryEval unlinked.home.packages).success;
+      };
+      failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
+    in
+    pkgs.runCommand "ai-dwork" { } (
+      if failed != [ ] then "echo ${lib.escapeShellArg "failed: ${lib.concatStringsSep "; " failed}"} >&2; exit 1"
+      else ''
+        echo ${lib.escapeShellArg "${toString (lib.length (lib.attrNames cases))} module cases"} | tee $out
+        DWORK_AGENTS=${../dwork/AGENTS.md} ${pkgs.python3}/bin/python3 ${../dwork/tests/test_dwork.py} ${lib.head (dwork on)}/bin/dwork ${shared}/lib 2>&1 | tee -a $out
+      ''
+    );
+
   ai-codex-skill-budget = pkgs.runCommand "ai-codex-skill-budget" { } ''
     ${pkgs.python3}/bin/python3 ${../harnesses/codex/tests/codex-skill-budget.py} shared ${shared}/skills/* | tee $out
   '';

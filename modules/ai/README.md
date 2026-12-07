@@ -56,6 +56,7 @@ Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live 
 | macOS policy installation | [darwin.nix](darwin.nix) |
 | NixOS policy installation | [nixos.nix](nixos.nix) |
 | Linked-directory sessions | [dsession](dsession/README.md) |
+| Sessions from a Linear issue | [dwork](dwork/README.md) |
 | Helpers shared by skill scripts | [shared/lib](harnesses/shared/lib/README.md) |
 
 ## Check changes
