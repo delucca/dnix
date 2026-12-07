@@ -6,6 +6,8 @@ The Home Manager module also composes the instructions at the tree root.
 ## Use
 
 Git and any transport credentials must be available during activation. `dnix.developer.gitPath` controls the activation PATH.
+On macOS it defaults to `~/.local/bin`, Homebrew's folders, `/usr/bin` and `/bin`.
+On Linux it defaults to `~/.local/bin`, `~/.nix-profile/bin`, the NixOS per-user and system profiles, then the `git` and `openssh` of nixpkgs: the machine's own Git is used where it has one, and a clone still works where it has none.
 With [the dnix input available](../../README.md#use-a-module), add:
 
 ```nix

@@ -1,7 +1,7 @@
 # The Developer tree: one plain clone per roster repo under
 # <root>/<group>/<repo>, a .worktrees directory per group, and the
 # AGENTS.md that tells an agent how to work in it.
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   cfg = config.dnix.developer;
@@ -72,10 +72,21 @@ in
       default = [ ];
     };
 
-    # The activation PATH carries no git, so the clones run on this one.
+    # The activation PATH carries no git, so the clones run on this one. On
+    # Linux the machine's own git comes first, for the helpers it finds
+    # beside it; nixpkgs' git and ssh only catch a machine that has none.
     gitPath = lib.mkOption {
       type = lib.types.str;
-      default = "${config.home.homeDirectory}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
+      default =
+        if pkgs.stdenv.hostPlatform.isDarwin
+        then "${config.home.homeDirectory}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        else lib.concatStringsSep ":" [
+          "${config.home.homeDirectory}/.local/bin"
+          "${config.home.homeDirectory}/.nix-profile/bin"
+          "/etc/profiles/per-user/${config.home.username}/bin"
+          "/run/current-system/sw/bin"
+          (lib.makeBinPath [ pkgs.git pkgs.openssh ])
+        ];
     };
 
     instructionDirs = lib.mkOption {
