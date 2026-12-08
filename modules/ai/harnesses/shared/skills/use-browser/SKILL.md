@@ -21,6 +21,8 @@ python3 {baseDir}/scripts/use-browser.py close
 
 The page stays open between calls. Take a new snapshot after the page changes, because refs go stale. Check that an action worked by reading the page, since `Done` only means the input was sent. Run `close` when you finish.
 
+**Linux agent machines:** each Bash command runs in its own sandbox, which ends the browser daemon, so `@eN` refs last for one command ("Unknown ref"). Only the page in `--signed-in --chrome` stays, since that browser is a service; any other browser closes with the command, so open its page and act in one command. Act with a locator or a CSS selector instead: `find text "Continue" click`, `find label "Email" fill "x"`, `find placeholder "Search" fill "q"`, `find role button click --name Submit`, `fill 'input[type=email]' "x"`, `press Enter`. Or run `snapshot -i` and the ref action in the same command.
+
 ## Pick the browser
 
 | Flag | Browser | Use it for |
