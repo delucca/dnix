@@ -1,10 +1,15 @@
 # What a map holds
 
-A map is one Markdown file the household owns, outside the skill. The skill's settings point at it: `map` (required), the map's absolute path, and `application` (optional), the Linear application this machine acts as, which the skill checks against `use-linear whoami`. `organize-work` reads it whole before every step and never writes it; the household edits it. Each section below is one the skill relies on. A section the map leaves out makes the skill ask the person instead.
+A map is one Markdown file its people own, outside the skill. The skill's settings point at it: `map` (required), the map's absolute path. Three more are optional: `tracker`, the skill that reaches the tracker (`use-linear` when unset; `tracker.md` says what it must provide), `application`, the application this machine acts as, and `person`, the person this machine signs as. The skill checks those two against the tracker's identity, and a machine sets at most one of them. `organize-work` reads the map whole before every step and never writes it; its people edit it. Each section below is one the skill relies on. A section the map leaves out makes the skill ask the person instead.
 
 ## People and agents
 
-Each person, the Linear application that acts for them (as `use-linear whoami` names it), and where that application runs. One application acts for one person. Name the workspace too: the skill checks it.
+Name the workspace as the tracker's identity gives it: the skill checks it. Then each person the map serves and how an agent signs for them, in one of two modes:
+
+- **An application:** the application that acts for them, as the tracker's identity names it, and where it runs. One application acts for one person.
+- **The person themself:** the name the tracker's identity gives when the agent is signed in as that person, and on which machines.
+
+A person may have both, on different machines. The skill does not check the machine: where a person has both, pin `application` or `person` in each machine's settings. A line that names an application and no mode is the first. Everyone else in the workspace is another person and needs no line. Name the agents too where the tracker cannot tell an agent from a person.
 
 ## What never goes to the tracker
 
@@ -12,7 +17,7 @@ What an agent leaves out of every issue and comment, such as secrets or a client
 
 ## Teams
 
-Each team's name and key, and what it holds. Say which team is a person's own and which is shared, and what goes to the shared team: what both act on or decide, and which lists are shared.
+Each team's name and key, and what it holds. Say which teams are a person's own and which are shared. A person may have several own teams: say what goes to each. For each shared team, say what goes there: what its people act on or decide together, and which lists are shared. In a shared team of many, say whose an unassigned issue is: everyone's in the team, which is the default, or nobody's until it is assigned. The skill writes nothing in a team the map does not name.
 
 ## Assignment
 
@@ -40,7 +45,7 @@ What the due date means, where a hard limit goes, and anything that never gets a
 
 ## Task style
 
-How a task reads in this household: the shape of a task an agent may start from, the checklist's form, what a recurring chore's description holds (the missed-instance rule, the how-to), a follow-up's first line, and what an agent may do with a chore instance handed to it (prepare it, close it, or both).
+How a task reads here: the shape of a task an agent may start from, the checklist's form, what a recurring chore's description holds (the missed-instance rule, the how-to), a follow-up's first line, and what an agent may do with a chore instance handed to it (prepare it, close it, or both).
 
 ## Languages
 
@@ -54,7 +59,9 @@ Where a capture from the phone or the composer lands.
 
 How often each team is reviewed, the issue that starts a review, what of a shared team a review covers, which labels the review leaves out (wishlists, say), and the thresholds: Triage age, In Progress with no change, when a late chore counts, and whether untouched Backlog is flagged at all.
 
-## Example skeleton
+## Example skeleton: a household
+
+Ana acts through an application, with her own team and the team the household shares.
 
 ```markdown
 # Our work map
@@ -103,4 +110,59 @@ How often each team is reviewed, the issue that starts a review, what of a share
 
 ## Review
 - Weekly, from the recurring issue "Weekly review". Triage over 3 days, In Progress over 14 days. Backlog: not flagged.
+```
+
+## Example skeleton: an own team and a shared team of many
+
+One person, signed in as herself, with her own team and a team she shares with about ten colleagues.
+
+```markdown
+# Lia's work map
+
+## People and agents
+- Workspace: "our-team".
+- Lia Moreno: as herself, signed in as "Lia Moreno", on her work laptop.
+- Agents: "triage-bot".
+
+## What never goes to the tracker
+- Secrets. Nothing personal in Platform: the whole team reads it.
+
+## Teams
+- Lia (LIA): Lia's own tasks, follow-ups and notes. Her own.
+- Platform (PLT): shared by about ten people. The work the team took on. An unassigned issue is nobody's until it is assigned.
+
+## Assignment
+- In LIA: Lia. In PLT: Lia when she says she will do it; otherwise unassigned. Never a colleague.
+
+## Projects
+- Only work that ends. Development always in a project.
+- Projects: "Billing Migration" (PLT).
+
+## States
+- Triage: captures and what an agent found.
+- Backlog: someday, dated reminders not yet due.
+- Todo: committed. In Progress: started. Waiting: waits on someone.
+- Done. Canceled. Duplicate: set by a person, never by an agent.
+
+## Labels
+- bug, chore. Never: the group "squad".
+
+## Priority
+- None unless Lia gives one.
+
+## Dates
+- The due date is the day to do it. A hard limit goes in the first line.
+- Alarms at an hour stay in the calendar.
+
+## Task style
+- A task an agent starts from: why, done when, then a checklist.
+
+## Languages
+- English.
+
+## Capture
+- The composer, into LIA's Triage.
+
+## Review
+- On request. LIA whole; of PLT only what is assigned to Lia. The digest goes in the reply. Triage over 3 days, In Progress over 14 days. Backlog: not flagged.
 ```

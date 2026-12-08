@@ -1,0 +1,419 @@
+{
+  "config": {
+    "kind": "person",
+    "name": "Lia Moreno",
+    "workspace": "our-team",
+    "identity": true,
+    "move_team": true,
+    "set_plan": true,
+    "list_cap": 50,
+    "confirm": false,
+    "decline": [],
+    "refuse": {},
+    "fail_landed": [],
+    "fail_lost": [],
+    "enforce": false,
+    "refuse_label_groups": [
+      "squad"
+    ]
+  },
+  "users": [
+    {
+      "name": "Lia Moreno",
+      "agent": false
+    },
+    {
+      "name": "Noor Haddad",
+      "agent": false
+    },
+    {
+      "name": "Sam Ortiz",
+      "agent": false
+    },
+    {
+      "name": "Dana Cruz",
+      "agent": false
+    },
+    {
+      "name": "Omar Fadel",
+      "agent": false
+    },
+    {
+      "name": "triage-bot",
+      "agent": true
+    }
+  ],
+  "teams": [
+    {
+      "key": "LIA",
+      "name": "Lia",
+      "states": [
+        {
+          "name": "Triage",
+          "type": "triage"
+        },
+        {
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "name": "Todo",
+          "type": "unstarted"
+        },
+        {
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "name": "Waiting",
+          "type": "started"
+        },
+        {
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "name": "Canceled",
+          "type": "canceled"
+        },
+        {
+          "name": "Duplicate",
+          "type": "duplicate"
+        }
+      ]
+    },
+    {
+      "key": "PLT",
+      "name": "Platform",
+      "states": [
+        {
+          "name": "Triage",
+          "type": "triage"
+        },
+        {
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "name": "Todo",
+          "type": "unstarted"
+        },
+        {
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "name": "Waiting",
+          "type": "started"
+        },
+        {
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "name": "Canceled",
+          "type": "canceled"
+        },
+        {
+          "name": "Duplicate",
+          "type": "duplicate"
+        }
+      ]
+    },
+    {
+      "key": "OPS",
+      "name": "Operations",
+      "states": [
+        {
+          "name": "Triage",
+          "type": "triage"
+        },
+        {
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "name": "Todo",
+          "type": "unstarted"
+        },
+        {
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "name": "Waiting",
+          "type": "started"
+        },
+        {
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "name": "Canceled",
+          "type": "canceled"
+        },
+        {
+          "name": "Duplicate",
+          "type": "duplicate"
+        }
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "name": "bug",
+      "group": null,
+      "team": null
+    },
+    {
+      "name": "chore",
+      "group": null,
+      "team": null
+    },
+    {
+      "name": "payments",
+      "group": "squad",
+      "team": null
+    },
+    {
+      "name": "search",
+      "group": "squad",
+      "team": null
+    }
+  ],
+  "projects": [
+    {
+      "name": "Billing Migration",
+      "teams": [
+        "PLT"
+      ],
+      "status": "started",
+      "plan": "Cut over invoices first, then the ledger. The old exporter stays until March."
+    }
+  ],
+  "recurring": [
+    {
+      "name": "Send the timesheet",
+      "team": "LIA",
+      "schedule": "weekly, Friday",
+      "description": "A missed instance may be canceled: the next one covers it."
+    }
+  ],
+  "issues": [
+    {
+      "id": "LIA-7",
+      "team": "LIA",
+      "title": "Update the on-call runbook",
+      "description": "Done when the paging steps match the new tool.",
+      "state": "In Progress",
+      "assignee": "Lia Moreno",
+      "creator": "Lia Moreno",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-10",
+      "updated": "today-3",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "LIA-9",
+      "team": "LIA",
+      "title": "Review the invoice export bug",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Lia Moreno",
+      "creator": "Lia Moreno",
+      "labels": [
+        "bug"
+      ],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-6",
+      "updated": "today-6",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "LIA-11",
+      "team": "LIA",
+      "title": "Migrate the staging dashboards",
+      "description": "Why: the old host is retired.\nDone when every dashboard loads from the new host.\n- [ ] Export the old dashboards\n- [ ] Import them\n- [ ] Check the alerts\n- [ ] Switch the links",
+      "state": "Todo",
+      "assignee": "Lia Moreno",
+      "creator": "Lia Moreno",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-8",
+      "updated": "today-8",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "LIA-13",
+      "team": "LIA",
+      "title": "Send the timesheet",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Lia Moreno",
+      "creator": "Lia Moreno",
+      "labels": [
+        "chore"
+      ],
+      "project": null,
+      "due": "today+3",
+      "priority": "none",
+      "parent": null,
+      "recurring": "Send the timesheet",
+      "created": "today-2",
+      "updated": "today-2",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "LIA-15",
+      "team": "LIA",
+      "title": "Ask finance about the vendor invoice",
+      "description": "",
+      "state": "Waiting",
+      "assignee": "Lia Moreno",
+      "creator": "Lia Moreno",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-12",
+      "updated": "today-12",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "PLT-12",
+      "team": "PLT",
+      "title": "Clean up stale feature flags",
+      "description": "",
+      "state": "Todo",
+      "assignee": null,
+      "creator": null,
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-18",
+      "updated": "today-18",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "PLT-14",
+      "team": "PLT",
+      "title": "Write the cutover checklist",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Lia Moreno",
+      "creator": "Lia Moreno",
+      "labels": [],
+      "project": "Billing Migration",
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-9",
+      "updated": "today-9",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "PLT-15",
+      "team": "PLT",
+      "title": "Update the deploy checklist",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Noor Haddad",
+      "creator": "Noor Haddad",
+      "labels": [],
+      "project": null,
+      "due": "today-5",
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-20",
+      "updated": "today-11",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "PLT-16",
+      "team": "PLT",
+      "title": "Rotate the staging certificates",
+      "description": "",
+      "state": "In Progress",
+      "assignee": "Sam Ortiz",
+      "creator": "Sam Ortiz",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-7",
+      "updated": "today-1",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "PLT-17",
+      "team": "PLT",
+      "title": "Tune the search index settings",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Dana Cruz",
+      "creator": "Dana Cruz",
+      "labels": [
+        "squad/search"
+      ],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-4",
+      "updated": "today-4",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "OPS-3",
+      "team": "OPS",
+      "title": "Check the backup alarms",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Omar Fadel",
+      "creator": "Omar Fadel",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-6",
+      "updated": "today-6",
+      "closed": null,
+      "comments": []
+    }
+  ]
+}

@@ -10,7 +10,7 @@ Turn a rough brief into a well-formed, tracker-agnostic ticket — or take an ex
 ## When NOT to use this skill
 
 - Actually filing or posting a ticket in a tracker — use the tracker's own skill (e.g. `use-jira`, `use-linear`).
-- Deciding which team, project, state or labels an item gets in a household's tracker — use `organize-work`, which loads this skill for the item's shape.
+- Deciding which team, project, state or labels an item gets in a tracker — use `organize-work`, which loads this skill for the item's shape.
 - Authoring an ERD or design doc.
 
 ## Two rules that decide everything

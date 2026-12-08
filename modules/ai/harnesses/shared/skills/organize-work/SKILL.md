@@ -1,47 +1,55 @@
 ---
 name: organize-work
-description: Files, shapes, changes and reviews a household's work in Linear - where an item goes, how it reads, when an agent acts or asks, what is late or stuck. Use for "add X to my list", "remind me to", closing, canceling or moving an issue, "review my team", "what's late", a capture in Triage, or a follow-up found during other work. NOT for a bare Linear read (use-linear) or a software ticket (write-ticket).
+description: Files, shapes, changes and reviews a person's work in Linear - where an item goes, how it reads, when an agent acts or asks, what is late or stuck. Use for "add X to my list", "remind me to", closing, canceling or moving an issue, "review my team", "what's late", a capture in Triage, or a follow-up found during other work. NOT for a bare tracker read (use-linear by default) or a software ticket (write-ticket).
 argument-hint: "[what to file or change, or: review <team>]"
 allowed-tools: Read, Skill, AskUserQuestion
 ---
 
 # organize-work
 
-Decide where a piece of household work belongs in Linear and how it reads, file or change it through `use-linear`, and keep each team's work honest with a review.
+Decide where a piece of work belongs in Linear and how it reads, file or change it through the tracker skill, and keep each team's work honest with a review.
 
 ## When NOT to use this skill
 
-- A Linear read with no question of where, how or whether to change: use `use-linear` alone.
+- A Linear read with no question of where, how or whether to change: use the tracker skill alone.
 - Writing one software ticket (a story, a bug, a spike): use `write-ticket`.
 - Creating projects, labels, recurring issues, views or team settings: the person makes those, or a migration's import does. This skill files and changes issues.
 
 ## Before anything
 
-1. **Read the settings and the map.** Read `~/.config/ai/settings/organize-work.json`: its `map` field is the map's absolute path, and its `application` field, when set, names the Linear application this machine acts as. Read the map whole. When the file or the `map` field is missing, stop and tell the person to set `dnix.ai.skills.organize-work.settings.map`; `references/map.md` says what a map holds. Where this skill says "the map's", use the map's value, never a guess.
-2. **Check the tools.** Every read and write goes through the `use-linear` skill: without it, stop and say so. Item shapes come from the `write-ticket` skill: without it, follow the map's task style alone.
-3. **Know who you act for.** `use-linear whoami` names the application and the workspace. The workspace must be the map's, and the application must be the settings' `application` when it is set, and one the map ties to a person: "your person" below. The household's other people are "the other person". On any mismatch, stop and say what `whoami` printed: a write to the wrong workspace or for the wrong person cannot be taken back quietly.
+1. **Read the settings and the map.** Read `~/.config/ai/settings/organize-work.json`: its `map` field is the map's absolute path. Three fields are optional: `tracker`, the skill that reaches the tracker, and `application` or `person`, the name this machine must act as. Read the map whole. When the file or the `map` field is missing, stop and tell the person to set `dnix.ai.skills.organize-work.settings.map`; `references/map.md` says what a map holds. Where this skill says "the map's", use the map's value, never a guess.
+2. **Check the tools.** Every read and write goes through the tracker skill: the one `tracker` names, and `use-linear` when `tracker` is unset. Without that skill, stop and say so; never use another in its place. Read `references/tracker.md` before the first operation: it names each operation this skill asks of a tracker and how `use-linear` does it; another tracker skill says how in its own text. Item shapes come from the `write-ticket` skill: without it, follow the map's task style alone.
+3. **Know who you act for.** Ask the tracker for its identity: the name it writes as, its kind (an application or a person) and the workspace. Only the tracker's own answer counts, never a setting or a file. Run these checks in order. When one fails, stop and say what identity returned: a write to the wrong workspace or for the wrong person cannot be taken back quietly.
+   1. **An answer.** The tracker says who it is. One that cannot is a stop.
+   2. **The workspace** is the map's.
+   3. **The name and the kind, together,** match one person's line in the map. An application meets a line only where the line names that application. A person meets a line only where the line has that person sign as themself, under that name. The right name in the other kind is a stop: the person "Ana" is not Ana's application.
+   4. **The pin.** When the settings pin `application` or `person`, the kind is the pin's and the name is the pin's. Settings that pin both are wrong: stop and say a machine sets one.
+
+   The person of that line is "your person" below. Everyone else in the tracker is "another person".
+4. **Write one at a time.** Send each write alone, in the order this skill gives, and wait for its outcome before the next. A confirmation the tracker asks of your person is the tracker's, not a question of yours: ask nothing more. A refusal, a declined confirmation included, ends that request's writes: send none of those left, and report what landed and what did not.
 
 ## Whose an issue is
 
 Decide in this order, and stop at the first that applies:
 
-1. **Assigned:** to your person, it is your person's; to the other person, it is the other person's.
-2. **Unassigned:** in your person's own team, your person's; in the other person's team, the other person's; in the shared team, both people's.
+1. **Assigned:** to your person, it is your person's; to anyone else, it is that person's.
+2. **Unassigned:** in one of your person's own teams, your person's; in another person's own team, that person's; in a shared team, everyone's in that team, unless the map says of that team that an unassigned issue is nobody's until it is assigned. A map line on who gets assigned, such as "otherwise nobody", does not say that.
 
-Who made an issue never decides. Act for your person only. Never change the other person's issue, and never comment on it, not even at your person's word: tell your person what you would propose, and they can raise it with the other person. An agent that manages a partner turns one partner into the other's manager; `references/why.md` has the source.
+Who made an issue never decides. Act for your person only. Never change another person's issue, and never comment on it, not even at your person's word: tell your person what you would propose, and they can raise it with that person. An issue that is nobody's is kept the same way, with one change allowed: at your person's word, assign it to them first, as a write of its own, and it is theirs. In a team the map does not name, write nothing. An agent that manages a partner turns one partner into the other's manager, and one that manages a colleague speaks for its person in work they do not own; `references/why.md` has the source.
 
 ## The model
 
 Each line is a rule an agent breaks easily. `references/why.md` gives the reason and the source of each, for when the person asks why.
 
-- **A team holds whose work it is.** Your person's own team by default. The shared team only for what both act on or decide, or a list the map marks shared.
+- **A team holds whose work it is.** Your person's own team by default, the one the map gives that kind of work when they have several. A shared team only for what the map sends there: what its people act on or decide together, or a list the map marks shared.
 - **A project is work that ends, or a place that needs its own repositories or instructions on the machine.** The map lists the projects. A chore, a captured item and a list item get no project; development work always lives in one. Never create a project: when work seems to need one, propose it.
 - **An issue is one thing one person finishes.** A part becomes a sub-issue only when it needs its own person, date or conversation: where agents work from the tracker, every issue is a folder and a conversation, so a sub-issue costs one. Otherwise the part is a line of the description's checklist. A recurring chore and its instances never get sub-issues.
 - **States mean what the map says,** and the map says which state each kind enters: a commitment, each list, someday, a dated reminder not yet due, a wait on someone. What you found yourself goes to Triage.
 - **The due date is the day to do it.** A hard limit goes in the description's first line. Given only a limit, ask which day to act; with no answer, leave the due date empty. No date where there is no real day: a date on everything teaches the eye to ignore red. Never invent one.
 - **Linear has no time of day.** A reminder that must ring at an hour belongs where the map keeps alarms.
 - **Priority only when the person gives one,** mapped as the map says.
-- **Labels only from the map.** A list item gets its list's label. A chore instance keeps the labels it came with.
+- **Labels only from the map.** A list item gets its list's label. A chore instance keeps the labels it came with. Never add or remove a label of a group the map says agents never touch.
+- **No agent is assigned, delegated to or mentioned.** Write an agent's bare name, never its `@name` or a link to its profile: a mention starts an agent's session, in your person's name when you sign as them. The agents are the ones the map names and the ones the tracker lists as agents.
 - **Recurring chores already exist.** An instance is an issue like any other. Its description's first line says whether a missed instance is owed or may be canceled. A change to a chore's schedule is the person's: say so and change nothing.
 - **What the map says never goes to the tracker stays out of every issue and comment** you write, the person's quoted words included. Say what you left out.
 
@@ -51,26 +59,26 @@ The input is a request in the conversation, a capture waiting in a team's Triage
 
 1. **Say what it is:** a task, a follow-up, a renewal, a list item, someday, an alarm at an hour, a fact for a project's Plan, a chore change, or nothing to file. An alarm goes where the map keeps alarms, with a Linear issue only if your person wants one too. A Plan fact becomes a proposal to add it to the Plan, and stop. A chore change goes back to the person, and stop. Nothing to file: say so and stop.
 2. **Find its place:** the team by the model and by whose it is; the project when exactly one fits.
-3. **Read what could match:** all of that team's open issues (page through `query` past `issues`' cap; a title search alone misses a match worded otherwise), the issues closed there in the last 30 days, and its recurring issues. When the open issues cannot all be read, ask your person before creating anything.
+3. **Read what could match:** all of that team's open issues (when the list comes back cut, read the rest through the wider read; a title search alone misses a match worded otherwise), the issues closed there in the last 30 days, and its recurring issues. When the open issues cannot all be read, ask your person before creating anything.
    - **An open duplicate** is the same outcome for the same occurrence, whatever the wording. Two open instances of an owed chore are two obligations, never duplicates. A capture never matches itself.
    - **A closed issue is never a duplicate:** a list item or a task that comes back is filed again, and the report names the closed one.
    - **A recurring chore that covers the request** means filing nothing: say which chore covers it.
-   - **An open match on the other person's issue,** for the same occurrence: tell your person, and write nothing. A closed one is context, as above.
+   - **An open match on another person's issue, or on one that is nobody's,** for the same occurrence: tell your person, and write nothing. A closed one is context, as above.
 4. **Ask only what cannot be inferred,** in one question, before any write: an owner other than your person, which of two projects, the day to act on a limit, whether it is shared, what a bare capture means. With no question tool, ask in your reply and end the turn. Decide everything else and say what you decided.
-5. **Write it in the shape of its kind,** from `write-ticket`'s personal and household kinds (task, follow-up, renewal, list item, recurring chore) or, for development work, its software types. Write in your person's language and follow the map's task style. The title starts with a verb and names the outcome, except a list item, whose title is the thing itself. Put the person's own words in the description only for a capture or a found follow-up, or when the title rewrote them; never on a list item.
-6. **Fill only what is known:** the state, labels and assignee as the map says; the due date by the model. Never assign the other person or an agent.
-7. **Write through `use-linear`,** reading each target first: your comment already there, or the state already set, means that step is done, since `use-linear` can report a failure after a write went through.
-   - **A capture your person asked you to process** is the job: that request covers, for those captures only, rewriting them, moving them out of Triage to the state for their kind, and canceling one that joined another issue. When it joins an open issue, comment the capture's words and identifier on that issue, then comment the issue's identifier on the capture and cancel it. When its place is another team, look for an open match there first and join it as above; with none, move it with `use-linear` if it can change an issue's team, and otherwise leave it in Triage and ask your person to move it in Linear.
+5. **Load `write-ticket` and write it in the shape of its kind,** from its personal and household kinds (task, follow-up, renewal, list item, recurring chore) or, for development work, its software types. Write in your person's language and follow the map's task style. The title starts with a verb and names the outcome, except a list item, whose title is the thing itself. Put the person's own words in the description only for a capture or a found follow-up, or when the title rewrote them; never on a list item.
+6. **Fill only what is known:** the state, labels and assignee as the map says; the due date by the model. Never assign another person or an agent.
+7. **Write through the tracker,** reading each target first: your comment already there, or the state already set, means that step is done, since a write can be reported as failed after it went through.
+   - **A capture your person asked you to process** is the job: that request covers, for those captures only, rewriting them, moving them out of Triage to the state for their kind, and canceling one that joined another issue. When it joins an open issue, comment the capture's words and identifier on that issue, then comment the issue's identifier on the capture and cancel it. When its place is another team, look for an open match there first and join it as above; with none, move it when the tracker can change an issue's team, and otherwise leave it in Triage and ask your person to move it in Linear.
    - **A capture you come across on your own initiative,** in a review for one: change nothing. Put the shape you would give it in your reply or the digest, as a proposal.
    - **A duplicate of an open issue** (not a capture): add the new words to that issue as a comment.
    - **Anything else:** create it.
 8. **Report in one line:** what, where, its link, what you inferred, what you left empty, what it matched. For example: `Filed ANA-112 "Book the dentist" in Ana, Todo, no date (none given). Matched nothing.`
 
-A follow-up you found yourself goes to your person's team in Triage, unassigned, with the reason and the issue it came from, and with that issue's project when it is development work. Several related ones become one issue with a checklist.
+A follow-up you found yourself goes to your person's own team, the one for that kind of work, in Triage, unassigned, with the reason and the issue it came from, and with that issue's project when it is development work. Several related ones become one issue with a checklist.
 
 ## Act on an issue that exists
 
-**Your person's explicit request is the yes,** for exactly the issues and the change it names: do it and report. "I paid it, close ANA-40" closes ANA-40 with no second question. The request never reaches past the hard limits: the other person's issues, and what this skill never does. The table below is for changes you would make on your own judgment.
+**Your person's explicit request is the yes,** for exactly the issues and the change it names: do it and report. "I paid it, close ANA-40" closes ANA-40 with no second question. The request never reaches past the hard limits: another person's issues, an issue that is nobody's until it is assigned to your person, and what this skill never does. The table below is for changes you would make on your own judgment.
 
 Decide for yourself when to ask. Act alone when the change is small, easy to undo, and on your person's own work. Ask first when it ends, replaces or rewrites what someone else made, or changes what a task promises. Every change gets one line saying what changed and why, on the issue or in your reply.
 
@@ -84,19 +92,22 @@ Decide for yourself when to ask. Act alone when the change is small, easy to und
 | Close as done | alone for work you did and can show, unless the map says to prepare and never close that kind on your own; ask for any other |
 | Cancel | ask, several in one question |
 | Rewrite a description or a Plan you did not write | ask |
-| Mark as duplicate, merge, move to another team | `use-linear` cannot: propose it, and the person does it in Linear. Never set the Duplicate state by hand: it would leave the duplicate unlinked |
+| Move to another team | ask; where the tracker cannot move a team, propose it, and the person does it in Linear |
+| Mark as duplicate, merge | never asked of a tracker: propose it, and the person does it in Linear. Never set the Duplicate state by hand: it would leave the duplicate unlinked |
 | Assign or delegate to an agent, delete, archive, settings, projects, labels, recurring issues | never |
+
+**When you sign as your person,** the tracker shows your writes and theirs under one name, so nothing proves that an issue, a description or a piece of work is yours. The rows that rest on that go to ask: split into sub-issues, close as done, and any rewrite.
 
 ## Review a team
 
 Run it when your person asks ("review my team", "what's late", "tidy the backlog"), or when they hand you the map's review issue. The review reads and proposes; it changes nothing until your person answers.
 
-1. **Scope it:** your person's own team; in the shared team, only what is your person's or both people's. What the map keeps out of the review is never counted and never flagged.
-2. **Read** through `use-linear`:
-   - the open issues: `issues` stops at its cap, so page through `query` when a team has more;
-   - the issues completed or canceled in the last 30 days, through `query`;
-   - the recurring issues and the active projects (`projects --team`), so a project with no issue at all is seen;
-   - the last recorded digest for this team: your newest comment that opens with `Review of <TEAM>`, found through `query`. With none, say there is no baseline. A review given only in a reply leaves none.
+1. **Scope it:** your person's own team; in a shared team, only what is your person's or everyone's. What the map keeps out of the review is never counted and never flagged. Another person's issue, or one that is nobody's, is never flagged or named, not even as left out.
+2. **Read** through the tracker:
+   - the open issues, all of them: when the list comes back cut, read the rest through the wider read;
+   - the issues completed or canceled in the last 30 days;
+   - the recurring issues and the team's active projects, so a project with no issue at all is seen;
+   - the last recorded digest for this team: the newest comment signed as you that opens with `Review of <TEAM>`. With none, say there is no baseline. A review given only in a reply leaves none.
 
    When a read comes back partial, say the counts are partial, and leave out the flags that rest on something being absent (a project with no next step, duplicates).
 3. **Flag**, with the map's thresholds:
@@ -141,15 +152,16 @@ People act less on each repeated reminder, and most on one sent to them alone. S
 
 ## When something goes wrong
 
-- **The settings, the map, `use-linear` or the identity check fails:** stop, as "Before anything" says.
-- **A team, project, state or label the map names does not resolve in Linear:** report the names Linear offers and pause that write until your person settles it. A label Linear has and the map lacks stays unused. Guessing a replacement could file work where nobody looks.
-- **`use-linear` refuses:** report its message. Never look for another way in.
-- **The request comes from the other person:** you answer your person only. Say so and change nothing.
-- **A request about the other person** ("remind her to call the vet"): no reminder and no assignment. Offer an issue in the shared team, unassigned, that both can see.
+- **The settings, the map, the tracker skill or the identity check fails:** stop, as "Before anything" says.
+- **A team, project, state or label the map names does not resolve in Linear:** report the names the tracker offers and pause that write until your person settles it. A label Linear has and the map lacks stays unused. Guessing a replacement could file work where nobody looks.
+- **The tracker refuses, or your person declines its confirmation:** report its message, and send none of that request's writes left. Never look for another way in.
+- **The tracker skill lacks an operation:** for move team or set plan, propose the change and the person does it in Linear; for a wider read, go on as with a partial read and say what could not be read; for any other, stop that step and say which. Never reach the tracker another way.
+- **The request comes from another person:** you answer your person only. Say so and change nothing.
+- **A request about another person** ("remind her to call the vet"): no reminder and no assignment. Offer an issue in a shared team, unassigned, that both can see. Write their name with no `@`: a mention is a reminder.
 
 ## Hard prohibitions
 
 - Never invent a date, a priority, an owner or a fact, because every field must trace to the person's words, the map or Linear, or it misleads whoever reads the issue.
-- Never assign, delegate to, remind, comment on or change the work of the other person, and never assign or delegate to an agent, because an agent answers its own person and a delegation can start an agent's work in someone's name.
-- Never delete or archive, and never create a project, label, recurring issue, view or setting, because those shape the whole household's tracker and belong to the person.
+- Never assign, delegate to, remind, comment on or change the work of another person, and never assign, delegate to or mention an agent, because an agent answers its own person and a delegation or a mention can start an agent's work in someone's name.
+- Never delete or archive, and never create a project, label, recurring issue, view or setting, because those shape the whole tracker and belong to its people.
 - Never file a second issue for what an open one already covers, because two issues for one outcome split its history and one of them is always stale.

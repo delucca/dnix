@@ -26,7 +26,11 @@ Load this when the person asks why a rule holds, or when a case sits between two
 ## Acting and asking
 
 - **The load at home is noticing and following up,** not doing: in most of the couples Daminger interviewed (82% in her chapter 3, 86% in her summary) the woman did most of it, with gaps "largest in the anticipation and monitoring components"; a review of 31 studies agrees (Reich-Stiebert 2023; *moderate*, mostly US and European couples). An agent can carry that for its own person.
-- **Never manage the other person.** "The app turned my wife into my manager" (Petriglieri 2019, a magazine article; *one author*). "One person owns a chore end to end" is Fair Play's claim, not a research finding; sharing a task goes with both partners' satisfaction (Carlson 2022; *moderate*, correlational).
+- **Never manage another person.** In a household: "The app turned my wife into my manager" (Petriglieri 2019, a magazine article; *one author*). "One person owns a chore end to end" is Fair Play's claim, not a research finding; sharing a task goes with both partners' satisfaction (Carlson 2022; *moderate*, correlational). Among colleagues no source is cited: a change or a comment by one person's agent speaks for that person in work they do not own. *Reasoning only.*
+- **Ask more when the agent signs as its person.** The tracker then shows one name for both, so nothing later tells what the agent closed, split or rewrote from what the person did. *Reasoning only.*
+- **No agent assigned, delegated to or mentioned.** Each starts an agent's session, in the person's name when the agent signs as them. *Reasoning only.*
+- **No label of a group the map keeps from agents.** Such a group steers other tools or other people's views, so its people set it. *Reasoning only.*
+- **One write at a time.** A tracker that confirms each write then shows the person one decision at a time, and a refusal stops before the next write, not after it. *Reasoning only.*
 - **Do less, and do it right, when unsure.** Horvitz 1999; Amershi and others 2019 ("scope services when in doubt"). *Theory and practice guidelines.*
 
 ## Quiet

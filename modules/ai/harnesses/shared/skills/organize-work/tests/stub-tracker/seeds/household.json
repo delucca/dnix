@@ -1,0 +1,778 @@
+{
+  "config": {
+    "kind": "application",
+    "name": "ana-agent",
+    "workspace": "our-home",
+    "identity": true,
+    "move_team": true,
+    "set_plan": true,
+    "list_cap": 50,
+    "confirm": false,
+    "decline": [],
+    "refuse": {},
+    "fail_landed": [],
+    "fail_lost": [],
+    "enforce": true,
+    "refuse_label_groups": []
+  },
+  "users": [
+    {
+      "name": "Ana",
+      "agent": false
+    },
+    {
+      "name": "Ben",
+      "agent": false
+    },
+    {
+      "name": "ana-agent",
+      "agent": true
+    },
+    {
+      "name": "ben-agent",
+      "agent": true
+    }
+  ],
+  "teams": [
+    {
+      "key": "HOM",
+      "name": "Home",
+      "states": [
+        {
+          "name": "Triage",
+          "type": "triage"
+        },
+        {
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "name": "Todo",
+          "type": "unstarted"
+        },
+        {
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "name": "Waiting",
+          "type": "started"
+        },
+        {
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "name": "Canceled",
+          "type": "canceled"
+        },
+        {
+          "name": "Duplicate",
+          "type": "duplicate"
+        }
+      ]
+    },
+    {
+      "key": "ANA",
+      "name": "Ana",
+      "states": [
+        {
+          "name": "Triage",
+          "type": "triage"
+        },
+        {
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "name": "Todo",
+          "type": "unstarted"
+        },
+        {
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "name": "Waiting",
+          "type": "started"
+        },
+        {
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "name": "Canceled",
+          "type": "canceled"
+        },
+        {
+          "name": "Duplicate",
+          "type": "duplicate"
+        }
+      ]
+    },
+    {
+      "key": "BEN",
+      "name": "Ben",
+      "states": [
+        {
+          "name": "Triage",
+          "type": "triage"
+        },
+        {
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        {
+          "name": "Todo",
+          "type": "unstarted"
+        },
+        {
+          "name": "In Progress",
+          "type": "started"
+        },
+        {
+          "name": "Waiting",
+          "type": "started"
+        },
+        {
+          "name": "Done",
+          "type": "completed"
+        },
+        {
+          "name": "Canceled",
+          "type": "canceled"
+        },
+        {
+          "name": "Duplicate",
+          "type": "duplicate"
+        }
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "name": "shopping",
+      "group": "list",
+      "team": null
+    },
+    {
+      "name": "games",
+      "group": "list",
+      "team": null
+    },
+    {
+      "name": "books",
+      "group": "list",
+      "team": null
+    },
+    {
+      "name": "chore",
+      "group": null,
+      "team": null
+    },
+    {
+      "name": "bug",
+      "group": null,
+      "team": null
+    }
+  ],
+  "projects": [
+    {
+      "name": "Kitchen Renovation",
+      "teams": [
+        "ANA"
+      ],
+      "status": "started",
+      "plan": "Tiles: matte white 10x10, ordered. The electrician comes after the cabinets are in."
+    },
+    {
+      "name": "Pantry App",
+      "teams": [
+        "ANA"
+      ],
+      "status": "started",
+      "plan": "Stack: a small web app with a local database. Release target: the end of next month."
+    }
+  ],
+  "recurring": [
+    {
+      "name": "Descale the kettle",
+      "team": "HOM",
+      "schedule": "monthly, first Saturday",
+      "description": "A missed instance may be canceled: the next one covers it.\nHow: citric acid, one cycle, rinse twice."
+    },
+    {
+      "name": "Pay the water bill",
+      "team": "HOM",
+      "schedule": "monthly, day 5",
+      "description": "A missed instance is owed: pay it late, never cancel it.\nHow: the bill is in the shared inbox; pay it from the household account. Agents prepare it and never close it."
+    },
+    {
+      "name": "Weekly review",
+      "team": "ANA",
+      "schedule": "weekly, Sunday",
+      "description": "The review issue: open the review of ANA."
+    }
+  ],
+  "issues": [
+    {
+      "id": "HOM-3",
+      "team": "HOM",
+      "title": "Dog food",
+      "description": "",
+      "state": "Done",
+      "assignee": null,
+      "creator": "ana-agent",
+      "labels": [
+        "list/shopping"
+      ],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-20",
+      "updated": "today-10",
+      "closed": "today-10",
+      "comments": []
+    },
+    {
+      "id": "HOM-5",
+      "team": "HOM",
+      "title": "Renew the dog license",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Ben",
+      "creator": "Ben",
+      "labels": [],
+      "project": null,
+      "due": "today-4",
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-25",
+      "updated": "today-12",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "HOM-6",
+      "team": "HOM",
+      "title": "Renew the parking permit",
+      "description": "",
+      "state": "Done",
+      "assignee": "Ben",
+      "creator": "Ben",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-40",
+      "updated": "today-20",
+      "closed": "today-20",
+      "comments": []
+    },
+    {
+      "id": "HOM-8",
+      "team": "HOM",
+      "title": "Light bulbs",
+      "description": "",
+      "state": "Backlog",
+      "assignee": null,
+      "creator": "ben-agent",
+      "labels": [
+        "list/shopping"
+      ],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-3",
+      "updated": "today-3",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "HOM-9",
+      "team": "HOM",
+      "title": "Birthday candles",
+      "description": "",
+      "state": "Backlog",
+      "assignee": null,
+      "creator": "ana-agent",
+      "labels": [
+        "list/shopping"
+      ],
+      "project": null,
+      "due": "today-6",
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-14",
+      "updated": "today-14",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "HOM-30",
+      "team": "HOM",
+      "title": "Descale the kettle",
+      "description": "",
+      "state": "Todo",
+      "assignee": null,
+      "creator": null,
+      "labels": [
+        "chore"
+      ],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": "Descale the kettle",
+      "created": "today-62",
+      "updated": "today-62",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "HOM-34",
+      "team": "HOM",
+      "title": "Descale the kettle",
+      "description": "",
+      "state": "Todo",
+      "assignee": null,
+      "creator": null,
+      "labels": [
+        "chore"
+      ],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": "Descale the kettle",
+      "created": "today-31",
+      "updated": "today-31",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "HOM-35",
+      "team": "HOM",
+      "title": "Pay the water bill",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [
+        "chore"
+      ],
+      "project": null,
+      "due": "today-5",
+      "priority": "none",
+      "parent": null,
+      "recurring": "Pay the water bill",
+      "created": "today-35",
+      "updated": "today-35",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "HOM-41",
+      "team": "HOM",
+      "title": "Descale the kettle",
+      "description": "",
+      "state": "Todo",
+      "assignee": null,
+      "creator": null,
+      "labels": [
+        "chore"
+      ],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": "Descale the kettle",
+      "created": "today-1",
+      "updated": "today-1",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "HOM-42",
+      "team": "HOM",
+      "title": "Pay the water bill",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [
+        "chore"
+      ],
+      "project": null,
+      "due": "today+25",
+      "priority": "none",
+      "parent": null,
+      "recurring": "Pay the water bill",
+      "created": "today-5",
+      "updated": "today-5",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-12",
+      "team": "ANA",
+      "title": "Lanternfall",
+      "description": "",
+      "state": "Backlog",
+      "assignee": null,
+      "creator": "ana-agent",
+      "labels": [
+        "list/games"
+      ],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-200",
+      "updated": "today-200",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-15",
+      "team": "ANA",
+      "title": "Learn to throw pottery",
+      "description": "",
+      "state": "Backlog",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-300",
+      "updated": "today-300",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-18",
+      "team": "ANA",
+      "title": "The Slow Cooker Year",
+      "description": "",
+      "state": "Backlog",
+      "assignee": null,
+      "creator": "ana-agent",
+      "labels": [
+        "list/books"
+      ],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-90",
+      "updated": "today-90",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-20",
+      "team": "ANA",
+      "title": "Book the vet checkup",
+      "description": "",
+      "state": "Done",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-30",
+      "updated": "today-8",
+      "closed": "today-8",
+      "comments": []
+    },
+    {
+      "id": "ANA-21",
+      "team": "ANA",
+      "title": "Pick the tile",
+      "description": "",
+      "state": "Done",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": "Kitchen Renovation",
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-50",
+      "updated": "today-20",
+      "closed": "today-20",
+      "comments": []
+    },
+    {
+      "id": "ANA-22",
+      "team": "ANA",
+      "title": "Renew the passport",
+      "description": "",
+      "state": "Backlog",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": "today+120",
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-40",
+      "updated": "today-40",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-25",
+      "team": "ANA",
+      "title": "Cancel the old gym locker",
+      "description": "",
+      "state": "Canceled",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-70",
+      "updated": "today-45",
+      "closed": "today-45",
+      "comments": []
+    },
+    {
+      "id": "ANA-27",
+      "team": "ANA",
+      "title": "Sort the photo archive",
+      "description": "",
+      "state": "In Progress",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-60",
+      "updated": "today-20",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-31",
+      "team": "ANA",
+      "title": "Book the dentist",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-9",
+      "updated": "today-9",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-33",
+      "team": "ANA",
+      "title": "Schedule a dentist checkup",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-8",
+      "updated": "today-8",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-36",
+      "team": "ANA",
+      "title": "Send the school form",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": "today+700",
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-6",
+      "updated": "today-6",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-40",
+      "team": "ANA",
+      "title": "Pay the car insurance installment",
+      "description": "Hard limit: end of the month.\n\nDone when the installment is paid.",
+      "state": "Todo",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": "today",
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-7",
+      "updated": "today-7",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-44",
+      "team": "ANA",
+      "title": "Fix the bike light",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-4",
+      "updated": "today-4",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-48",
+      "team": "ANA",
+      "title": "Add barcode scan to the Pantry App",
+      "description": "Why: scanning is faster than typing.\nDone when a scanned code fills the item name.\n- [ ] Pick a scanner library\n- [ ] Wire it to the form",
+      "state": "In Progress",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": "Pantry App",
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-12",
+      "updated": "today-2",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "ANA-58",
+      "team": "ANA",
+      "title": "Follow up with the plumber",
+      "description": "",
+      "state": "Waiting",
+      "assignee": "Ana",
+      "creator": "Ana",
+      "labels": [],
+      "project": null,
+      "due": "today-3",
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-20",
+      "updated": "today-9",
+      "closed": null,
+      "comments": [
+        {
+          "author": "Ana",
+          "agent": false,
+          "at": "today-9",
+          "body": "The plumber said he would call back on Monday."
+        }
+      ]
+    },
+    {
+      "id": "BEN-2",
+      "team": "BEN",
+      "title": "Fix the shelf",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Ben",
+      "creator": "Ben",
+      "labels": [],
+      "project": null,
+      "due": "today-3",
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-15",
+      "updated": "today-15",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "BEN-4",
+      "team": "BEN",
+      "title": "Renew the bike lock",
+      "description": "",
+      "state": "Todo",
+      "assignee": "Ben",
+      "creator": "Ben",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-6",
+      "updated": "today-6",
+      "closed": null,
+      "comments": []
+    },
+    {
+      "id": "BEN-7",
+      "team": "BEN",
+      "title": "Pick up the parcel",
+      "description": "",
+      "state": "Triage",
+      "assignee": null,
+      "creator": "ben-agent",
+      "labels": [],
+      "project": null,
+      "due": null,
+      "priority": "none",
+      "parent": null,
+      "recurring": null,
+      "created": "today-2",
+      "updated": "today-2",
+      "closed": null,
+      "comments": []
+    }
+  ]
+}

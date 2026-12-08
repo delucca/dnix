@@ -9,7 +9,7 @@ argument-hint: "[whoami|teams|issue|issues|create|update|comment|project|set-pla
 
 **Who it writes as.** The skill holds a Linear application's client id and secret, never a person's key. Every issue, comment and Plan it writes is signed by that application, which Linear shows as an agent. It never signs with another name, though Linear lets an application do so. Before every write it checks that Linear sees the token as an application, and refuses otherwise. `whoami` says who that is.
 
-**Where an item goes** (team, project, state, labels), how it reads, and whether to change an issue at all are `organize-work`'s to decide, where it is installed; it calls this skill for every action.
+**Where an item goes** (team, project, state, labels), how it reads, and whether to change an issue at all are `organize-work`'s to decide, where it is installed; it calls this skill for every action unless its `tracker` setting names another.
 
 ## Setup
 
