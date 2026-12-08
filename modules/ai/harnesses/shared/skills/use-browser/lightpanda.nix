@@ -1,4 +1,4 @@
-{ lib, stdenv, fetchurl, autoPatchelfHook, makeWrapper }:
+{ lib, stdenv, fetchurl, autoPatchelfHook, makeWrapper, runtimeShell }:
 
 let
   assets = {
@@ -23,13 +23,18 @@ stdenv.mkDerivation (finalAttrs: {
   dontStrip = true;
 
   # agent-browser refuses --args with Lightpanda, so the flags it lacks go in a second command.
+  # Lightpanda ignores the proxy variables, and a sandbox lets only its proxy out.
   installPhase = ''
     runHook preInstall
     install -Dm755 $src $out/libexec/lightpanda
     makeWrapper $out/libexec/lightpanda $out/bin/lightpanda \
       --set LIGHTPANDA_DISABLE_TELEMETRY true
-    makeWrapper $out/bin/lightpanda $out/bin/use-browser-lightpanda \
-      --append-flags "--load-resources iframe --load-resources stylesheet"
+    cat > $out/bin/use-browser-lightpanda <<EOF
+    #!${runtimeShell}
+    proxy=\''${HTTPS_PROXY:-\''${https_proxy:-\''${HTTP_PROXY:-\''${http_proxy:-}}}}
+    exec $out/bin/lightpanda "\$@" --load-resources iframe --load-resources stylesheet \''${proxy:+--http-proxy "\$proxy"}
+    EOF
+    chmod +x $out/bin/use-browser-lightpanda
     runHook postInstall
   '';
 
