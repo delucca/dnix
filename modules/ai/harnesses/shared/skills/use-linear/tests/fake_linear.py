@@ -10,6 +10,7 @@ CLIENT_ID = "fake-client-id-5d1e"
 CLIENT_SECRET = "fake-client-secret-9b7c"
 BASIC = "Basic " + base64.b64encode(f"{CLIENT_ID}:{CLIENT_SECRET}".encode()).decode()
 VIEWER = {"viewer": {"name": "helper", "app": True}}
+FILE = b"\xff\xd8\xff\xe0fake-jpeg"
 NOT_AUTHENTICATED = {"errors": [{
     "message": "Authentication required, not authenticated",
     "extensions": {"code": "AUTHENTICATION_ERROR", "type": "authentication error", "userError": True},
@@ -79,6 +80,9 @@ def _handler(fake: FakeLinear):
         def do_POST(self):
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             fake.requests.append((self.path, self.headers, body))
+            if self.path.startswith("/files/"):
+                self.upload()
+                return
             if self.path == "/oauth/token":
                 status, headers, answer = fake.token(self.headers)
             elif self.path == "/graphql":
@@ -95,6 +99,19 @@ def _handler(fake: FakeLinear):
             self.wfile.write(data)
 
         do_GET = do_POST
+
+        def upload(self):
+            if self.path != "/files/door":
+                status, kind, data = 404, "application/json", b"{}"
+            elif not fake.refuse_all and fake.bearer_of(self.headers) in fake.valid:
+                status, kind, data = 200, "image/jpeg", FILE
+            else:
+                status, kind, data = 401, "application/json", b"{}"
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
 
         def log_message(self, *_):
             pass

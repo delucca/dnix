@@ -925,6 +925,24 @@ def cmd_query(args) -> None:
     emit.make_emit(emit.secure_cache_dir(client.SKILL))("query", data)
 
 
+EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp",
+              "application/pdf": ".pdf"}
+
+
+def cmd_download(args) -> None:
+    out = Path(args.out).expanduser() if args.out else None
+    if out and out.exists():
+        raise Stop(2, f"{args.out} exists; name a new file")
+    body, kind = client.download(args.url)
+    if not out:
+        name = slug(urllib.parse.urlparse(args.url).path.rsplit("/", 1)[-1]) or "file"
+        suffix = EXTENSIONS.get(kind.split(";")[0].strip(), "")
+        out = emit.secure_cache_dir(client.SKILL) / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}{suffix}"
+    out.write_bytes(body)
+    show(args, "download", f"{home_short(out)}  {kind or 'unknown type'}, {len(body)} bytes",
+         {"path": str(out), "contentType": kind, "bytes": len(body)})
+
+
 def refuse_delegate(args) -> None:
     if args.delegate is not None:
         raise Stop(4, REFUSE_DELEGATE)
@@ -1092,6 +1110,10 @@ def parser() -> Parser:
 
     command("project", cmd_project, "a project and its Plan").add_argument("name", help="its name or link")
     command("recurring", cmd_recurring, "a team's recurring issues").add_argument("--team", type=given)
+
+    made = command("download", cmd_download, "a file uploaded to Linear, such as an image in a description")
+    made.add_argument("url", help="its https://uploads.linear.app/... link")
+    made.add_argument("--out", metavar="FILE", help="a new file; a private cache file by default")
 
     made = command("query", cmd_query, "a read-only GraphQL query, printed as JSON")
     made.add_argument("document")

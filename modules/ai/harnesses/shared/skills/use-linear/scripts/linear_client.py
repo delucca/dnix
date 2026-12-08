@@ -21,6 +21,7 @@ import credential  # noqa: E402
 
 SKILL = "use-linear"
 API = "https://api.linear.app"
+UPLOADS = "https://uploads.linear.app"
 STATE_DIR = Path.home() / ".local" / "state" / SKILL
 RENEW_BEFORE = 5 * 86400
 TIMEOUT = 30
@@ -78,6 +79,28 @@ def graphql(document: str, variables: dict | None = None) -> dict:
         if _token_refused(status, answer):
             raise LinearError("auth", "Linear refuses the token it just gave")
     return _data(status, headers, answer)
+
+
+def download(url: str) -> tuple[bytes, str]:
+    """A file uploaded to Linear, by its link, with its content type."""
+    if not url.startswith(UPLOADS + "/"):
+        raise LinearError("refused", f"only a file on {UPLOADS} is read with the token")
+    raw = credential.settings(SKILL)
+    scopes = _settings(raw).scopes
+    asked = _fingerprint(raw, scopes)
+    token = _token(scopes, asked)
+    status, headers, body = _get(url, token)
+    if status == 401:
+        token = _after_refusal(token, scopes, asked)
+        status, headers, body = _get(url, token)
+        if status == 401:
+            raise LinearError("auth", "Linear refuses the token it just gave")
+    _raise_for_limits(status, headers, {})
+    if status in (403, 404):
+        raise LinearError("not_found", f"no file at {url}, or not one this application may read")
+    if status != 200:
+        raise LinearError("failed", f"Linear answered {status} for the file")
+    return body, headers.get("Content-Type") or ""
 
 
 def _fingerprint(raw: dict, scopes: tuple[str, ...]) -> str:
@@ -186,6 +209,19 @@ def _query(token: dict, document: str, variables: dict | None):
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_):
         return None
+
+
+def _get(url: str, token: dict):
+    request = urllib.request.Request(url, headers={"User-Agent": SKILL,
+                                                   "Authorization": f"Bearer {token['access_token']}"})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=TIMEOUT) as reply:
+            return reply.status, reply.headers, reply.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers, b""
+    except (OSError, http.client.HTTPException) as error:
+        reason = getattr(error, "reason", None) or error
+        raise LinearError("unreachable", f"Linear cannot be reached: {reason}") from None
 
 
 def _post(url: str, body: bytes, headers: dict[str, str]):

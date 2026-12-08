@@ -810,6 +810,30 @@ Backlog · due 2026-12-12 · labels bills · parent ENG-12
         self.assertEqual(got[2], "use-linear: Linear refused: The project must include the issue's team\n")
 
 
+class Download(Base):
+    URL = "https://uploads.linear.app/org/issue/3ba39b9b-3fe4"
+
+    def setUp(self):
+        super().setUp()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        patch = mock.patch.object(linear_client, "download", lambda url: (b"jpeg", "image/jpeg"))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_it_writes_the_file_named(self):
+        out = Path(self.tmp.name) / "door.jpg"
+        code, text, _ = self.run_main("download", self.URL, "--out", str(out))
+        self.assertEqual((code, out.read_bytes()), (0, b"jpeg"))
+        self.assertIn("image/jpeg, 4 bytes", text)
+
+    def test_it_never_replaces_a_file(self):
+        out = Path(self.tmp.name) / "door.jpg"
+        out.write_bytes(b"mine")
+        self.assertFails(["download", self.URL, "--out", str(out)], 2, f"use-linear: {out} exists; name a new file")
+        self.assertEqual(out.read_bytes(), b"mine")
+
+
 class Door(Base):
     def test_mutate_refuses_a_field_outside_its_list(self):
         for name, key in (("IssueCreate", "subscriberIds"), ("IssueUpdate", "labelIds"), ("CommentCreate", "createAsUser")):

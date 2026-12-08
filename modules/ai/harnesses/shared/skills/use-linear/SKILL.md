@@ -44,9 +44,12 @@ uv run $SCRIPT issues --team ENG --assignee person --due-by 2026-12-10
 uv run $SCRIPT project "Website"                       # the Plan and the one-line summary
 uv run $SCRIPT recurring --team ENG                    # recurring issues and their template data
 uv run $SCRIPT query '{ cycles(first: 5) { nodes { number startsAt } } }'
+uv run $SCRIPT download https://uploads.linear.app/...   # an image or file in a description or comment
 ```
 
 `issues` lists open issues unless `--all`, sorted by due date. Its filters mix freely: `--team`, `--project`, `--state` and `--label` may repeat; `--assignee` and `--delegate` take a name, `me` or `none`; `--due-by DATE` (that day or before), `--due-from DATE`, `--no-due`, `--limit N` (50, at most 250).
+
+`download` saves a file linked from `uploads.linear.app` to `--out FILE`, or to a private cache file, and prints its path: read an image there. Never read the kept token to fetch a file yourself: a token Linear dropped is renewed only through the script.
 
 `query` sends a GraphQL query and prints the JSON, for a read no command covers. It reads only, with `--variables JSON` if needed.
 

@@ -30,7 +30,7 @@ sys.path.insert(0, str(COMMON / "skills/use-linear/scripts"))
 sys.path.insert(0, str(COMMON / "skills/use-linear/tests"))
 import credential  # noqa: E402
 import linear_client  # noqa: E402
-from fake_linear import BASIC, CLIENT_ID, CLIENT_SECRET, VIEWER, FakeLinear  # noqa: E402
+from fake_linear import BASIC, CLIENT_ID, CLIENT_SECRET, FILE, VIEWER, FakeLinear  # noqa: E402
 
 ID_REF = "op://test/Linear/client_id"
 SECRET_REF = "op://test/Linear/client_secret"
@@ -83,6 +83,7 @@ class ClientTest(unittest.TestCase):
         """A new process: nothing held in memory, only what is on disk."""
         importlib.reload(linear_client)
         linear_client.API = self.fake.url
+        linear_client.UPLOADS = self.fake.url
         linear_client.STATE_DIR = self.state
 
     def call(self, document="query Viewer { viewer { name app } }", variables=None):
@@ -279,6 +280,41 @@ class RefusedTokenTest(ClientTest):
         self.assertEqual(self.call(), VIEWER)
         self.assertEqual(self.asks(), 1)
         self.assertEqual(self.fake.bearer(), newer)
+
+
+class DownloadTest(ClientTest):
+    def fetch(self, path="/files/door"):
+        with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.out):
+            return linear_client.download(self.fake.url + path)
+
+    def test_a_file_comes_with_its_type(self):
+        self.assertEqual(self.fetch(), (FILE, "image/jpeg"))
+        self.assertEqual(self.fake.paths(), ["/oauth/token", "/files/door"])
+
+    def test_a_dead_kept_token_is_renewed_once(self):
+        self.call()
+        self.fake.valid.discard(self.fake.issued[0])
+        self.new_run()
+        self.assertEqual(self.fetch(), (FILE, "image/jpeg"))
+        self.assertEqual(self.asks(), 2)
+        self.assertEqual(self.kept()["access_token"], self.fake.issued[1])
+
+    def test_refused_twice_is_an_auth_error(self):
+        self.fake.refuse_all = True
+        with self.assertRaises(linear_client.LinearError) as caught:
+            self.fetch()
+        self.assertEqual(caught.exception.kind, "auth")
+
+    def test_a_missing_file_is_not_found(self):
+        with self.assertRaises(linear_client.LinearError) as caught:
+            self.fetch("/files/other")
+        self.assertEqual(caught.exception.kind, "not_found")
+
+    def test_another_host_gets_no_token(self):
+        with self.assertRaises(linear_client.LinearError) as caught:
+            linear_client.download("https://example.com/files/door")
+        self.assertEqual(caught.exception.kind, "refused")
+        self.assertEqual(self.fake.paths(), [])
 
 
 class FailureTest(ClientTest):
