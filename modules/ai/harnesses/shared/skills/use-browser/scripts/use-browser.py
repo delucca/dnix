@@ -22,6 +22,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -77,24 +78,48 @@ def find_chrome():
     return found or fail("Chrome is not installed here; only Lightpanda is available.")
 
 
-def debug_chrome(path):
-    with urllib.request.urlopen(f"http://127.0.0.1:{DEBUG_PORT}/json/{path}", timeout=5) as reply:
+def debug_chrome(path, port=DEBUG_PORT):
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/{path}", timeout=5) as reply:
         return reply.read()
 
 
-def debug_chrome_up():
+def debug_chrome_up(port=DEBUG_PORT):
     try:
-        return bool(debug_chrome("version"))
+        return bool(debug_chrome("version", port))
     except OSError:
         return False
 
 
-def chrome_call(method, **params):
+def cdp_socket():
+    return Path(os.environ.get("USE_BROWSER_CDP_SOCKET") or Path.home() / ".agent-browser/chrome/cdp.sock")
+
+
+def relay_port(owner):
+    """Below the kernel's ephemeral range, and never 9222."""
+    return str(20000 + int(owner, 16) % 12000)
+
+
+def start_relay(port, sock):
+    """A sandboxed command may get a fresh network namespace, so the relay is started only when nothing answers."""
+    if debug_chrome_up(port):
+        return
+    if not shutil.which("socat"):
+        fail("socat is not on PATH, and it carries the browser's socket into this sandbox.", 1)
+    subprocess.Popen(["socat",f"TCP-LISTEN:{port},bind=127.0.0.1,fork,reuseaddr", f"UNIX-CONNECT:{sock}"],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(30):
+        if debug_chrome_up(port):
+            return
+        time.sleep(0.1)
+    fail(f"the relay to {sock} did not answer on port {port}. The narya-browser service may be stuck: the person must restart it.", 1)
+
+
+def chrome_call(method, port=DEBUG_PORT, **params):
     """One command to the debug Chrome. Only its WebSocket can open a tab behind the others or say which tab opened another."""
-    path = json.loads(debug_chrome("version"))["webSocketDebuggerUrl"].split("/", 3)[3]
+    path = json.loads(debug_chrome("version", port))["webSocketDebuggerUrl"].split("/", 3)[3]
     message = json.dumps({"id": 1, "method": method, "params": params}).encode()
-    with socket.create_connection(("127.0.0.1", int(DEBUG_PORT)), 5) as sock, sock.makefile("rb") as reply:
-        sock.sendall((f"GET /{path} HTTP/1.1\r\nHost: 127.0.0.1:{DEBUG_PORT}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+    with socket.create_connection(("127.0.0.1", int(port)), 5) as sock, sock.makefile("rb") as reply:
+        sock.sendall((f"GET /{path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                       f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\n\r\n").encode())
         while reply.readline().strip():
             pass
@@ -129,6 +154,7 @@ class Browser:
         self.owner = hashlib.sha256(f"{owner}/{agent}".encode()).hexdigest()[:10]
         # The saved sign-ins have one browser for everybody: two would each save their own copy, and the last would undo the other.
         self.session = "ub-signed" if lane == "signed" else f"ub-{self.owner}-{lane}"
+        self.port = DEBUG_PORT
         self.flags = {"light": self.light, "chrome": self.chrome, "signed": self.signed, "debug": self.debug}[lane]()
 
     def light(self):
@@ -144,9 +170,16 @@ class Browser:
         return [*self.light(), "--restore", "signed-in", "--idle-timeout", "10m"]
 
     def debug(self):
-        if not debug_chrome_up():
+        if sys.platform != "darwin":
+            sock = cdp_socket()
+            if not sock.is_socket():
+                fail(f"the signed-in Chrome service is not running: {sock} is missing. It is the narya-browser service "
+                     f"(narya-browser-cdp.socket). The person must deploy or restart it.", 1)
+            self.port = relay_port(self.owner)
+            start_relay(self.port, sock)
+        elif not debug_chrome_up():
             fail(f"the debug Chrome is not answering on port {DEBUG_PORT}. `chrome_up` starts it, and takes the user's screen.", 1)
-        return ["--cdp", DEBUG_PORT, "--pin-tab"]
+        return ["--cdp", self.port, "--pin-tab"]
 
     def run(self, *args, capture=False, stdin=None):
         # Any agent-browser deletes the sign-ins nobody used for 30 days, unless told otherwise.
@@ -270,7 +303,7 @@ class SignedTab:
         if bound and command[0] not in OPEN:
             fail("your tab was closed. Open the page again with `open`.", 1)
         self.browser.run("close", capture=True)
-        tab = chrome_call("Target.createTarget", url="about:blank", background=True)["targetId"]
+        tab = chrome_call("Target.createTarget", self.browser.port, url="about:blank", background=True)["targetId"]
         SOCKETS.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.first.write_text(tab)
         self.binding.write_text(json.dumps({"targetId": tab, "url": "about:blank", "pinned": True}))
@@ -278,7 +311,7 @@ class SignedTab:
         self.browser.must("tab", "keep", "live")
 
     def tabs(self):
-        return [target for target in chrome_call("Target.getTargets")["targetInfos"] if target["type"] == "page"]
+        return [target for target in chrome_call("Target.getTargets", self.browser.port)["targetInfos"] if target["type"] == "page"]
 
     def close(self):
         ours = {self.first.read_text()} if self.first.exists() else set()
@@ -287,7 +320,7 @@ class SignedTab:
             ours |= {tab["targetId"] for tab in tabs if tab.get("openerId") in ours}
         code = self.browser.run("close").returncode
         for tab in ours & {tab["targetId"] for tab in self.tabs()}:
-            debug_chrome(f"close/{tab}")
+            debug_chrome(f"close/{tab}", self.browser.port)
         self.binding.unlink(missing_ok=True)
         self.first.unlink(missing_ok=True)
         return code
@@ -386,6 +419,11 @@ def main():
         sys.exit(show(lambda: fail("with --signed-in, give `show` the address.") if lane == "signed" else Browser(lane, agent), args[1:]))
     if lane == "signed" and args[0] in SIGN_IN_VERBS:
         fail(f"`{args[0]}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in.")
+    if lane == "debug" and sys.platform != "darwin":
+        if args[0] == "chrome_up":
+            fail("the signed-in Chrome is a service that is always on. There is nothing to start.")
+        if args[0] in SIGN_IN_VERBS:
+            fail(f"`{args[0]}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in --chrome.")
     browser = Browser(lane, agent)
     with holding(browser, args) if lane == "signed" else contextlib.nullcontext():
         if args[0] == "close":

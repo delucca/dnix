@@ -3,7 +3,7 @@ name: use-browser
 description: Drives a browser to open pages, read, click, fill forms and take screenshots, in the agent's own browser or with the user's sign-ins. Use for open a URL, check a local app, screenshot a page, use a signed-in site. NOT for bot-protected pages (use-bright-data).
 argument-hint: "[--chrome|--signed-in|--safari] [open|snapshot|click|fill|read|screenshot|switch|show|close] [args]"
 allowed-tools: Bash(python3 */use-browser/scripts/use-browser.py *), Read
-compatibility: Requires python3, agent-browser and Lightpanda, which dnix installs. Chrome modes need Google Chrome or Chromium; --signed-in --chrome, --safari and show need macOS.
+compatibility: Requires python3, agent-browser and Lightpanda, which dnix installs. Chrome modes need Google Chrome or Chromium; --safari and show need macOS. On Linux, --signed-in --chrome needs the narya-browser service.
 ---
 
 # use-browser
@@ -28,7 +28,7 @@ The page stays open between calls. Take a new snapshot after the page changes, b
 | none | Lightpanda, no sign-ins | Everything first: reading, links, forms, uploads, local apps |
 | `--chrome` | Headless Chrome, no sign-ins | Only the cases below |
 | `--signed-in` | Lightpanda with the user's saved sign-ins | Pages behind one of the user's sign-ins |
-| `--signed-in --chrome` | The debug Chrome the user signed in to | Only the cases below, on a signed-in page |
+| `--signed-in --chrome` | macOS: the debug Chrome the user signed in to. Linux: your own persistent Chrome | Only the cases below, on a signed-in page |
 | `--safari` | The Safari the user has open | Only when the user names Safari, or a site accepts only its sign-in |
 
 Put the flags before the command, on every command. Leave Lightpanda only when:
@@ -62,14 +62,19 @@ Open the saved picture with `Read`.
 
 ## Signed-in pages
 
-`--signed-in` keeps its sign-ins from one run to the next, apart from the user's own browsers, in a file that is encrypted on macOS. Every site starts signed out there, and the user cannot type in it: a sign-in gets in through "Continue with Google", as below, or through another skill that signs in by itself. A site that keeps its sign-in in local storage comes back signed out. `--signed-in --chrome` works in a background tab of the Chrome started by `chrome_up`, which takes the user's screen when it starts. `--safari` works in the user's own windows and has its own commands: read [references/safari.md](references/safari.md) before the first one.
+`--signed-in` keeps its sign-ins from one run to the next, apart from the user's own browsers, in a file that is encrypted on macOS. Every site starts signed out there, and the user cannot type in it: a sign-in gets in through "Continue with Google", as below, or through another skill that signs in by itself. A site that keeps its sign-in in local storage comes back signed out. `--safari` works in the user's own windows and has its own commands: read [references/safari.md](references/safari.md) before the first one.
+
+`--signed-in --chrome` differs by system:
+
+- **macOS:** a background tab of the Chrome started by `chrome_up`, which takes the user's screen when it starts. The sign-ins are the user's.
+- **Linux:** your own persistent headless Chrome, the `narya-browser` service, outside the sandbox. The script reaches it through the socket `~/.agent-browser/chrome/cdp.sock` (`USE_BROWSER_CDP_SOCKET` overrides it). Sign-ins persist across turns and restarts, and its tabs take no one's screen. `cookies`, `storage`, `auth`, `batch`, `network`, `chrome_up` and `tab new` are refused. With no socket the script names the service: you cannot start it, so tell the person to deploy or restart it.
 
 ```bash
 python3 {baseDir}/scripts/use-browser.py --signed-in open https://example.com/orders
 python3 {baseDir}/scripts/use-browser.py --safari open https://example.com/orders    # prints the tab's id for --tab
 ```
 
-Everything you do in any of them is done as the user:
+Everything you do in the user's browsers is done as the user:
 
 - Get the user's go-ahead for that specific action before you send, submit, buy, publish, delete or change an account setting.
 - Check which account the page is signed in to before you act.
@@ -77,6 +82,13 @@ Everything you do in any of them is done as the user:
 - Keep passwords, tokens and cookies out of your output. In Safari, `copy` moves one between tabs without printing it.
 - When a site is signed out in `--signed-in` and offers "Continue with Google", you can use that if the user agrees. Stop if Google asks for a new permission.
 - Any other sign-in is the user's: in Safari, or in the debug Chrome after `chrome_up <url>`. Never type their password.
+
+The Linux Chrome is yours: you decide which accounts it is signed in to, and you may sign in when a task needs it. The rules above on go-ahead, account checks and secrets still apply. To sign in:
+
+1. Prefer a code sent by email: start the login, choose "email me a code", then run `narya ask "<what you need>"` for the code. The turn ends and the answer comes next turn. Type the code then.
+2. Never type the person's password.
+3. Use "Continue with Google" only if the browser is already signed in to Google and the person agreed. Stop if Google asks for a new permission.
+4. If the login needs more (a captcha, SSO), ask the person to finish it by hand. They run `ssh -L 9222:<home>/.agent-browser/chrome/cdp.sock <guest>` and open `chrome://inspect` on their laptop.
 
 ## Show the user something
 

@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -52,10 +53,10 @@ class Fake:
         return [" ".join(rest) for where, rest in self.calls if where == lane]
 
 
-def run(fake, *argv, env=CLIENT, debug_up=True):
+def run(fake, *argv, env=CLIENT, debug_up=True, platform="darwin"):
     out, err = io.StringIO(), io.StringIO()
     with patch.object(ub.subprocess, "run", fake), patch.object(ub.shutil, "which", lambda n: f"/bin/{n}"), \
-         patch.object(ub, "find_chrome", lambda: "/chrome"), patch.object(ub, "debug_chrome_up", lambda: debug_up), \
+         patch.object(ub, "find_chrome", lambda: "/chrome"), patch.object(ub, "debug_chrome_up", debug_up if callable(debug_up) else lambda port=None: debug_up), patch.object(ub.sys, "platform", platform), \
          patch.object(ub, "saved_key", lambda: {"AGENT_BROWSER_ENCRYPTION_KEY": "k"}), \
          patch.dict(ub.os.environ, env, clear=True), patch.object(sys, "argv", ["use-browser.py", *argv]), \
          redirect_stdout(out), redirect_stderr(err):
@@ -71,7 +72,7 @@ class DebugChrome:
     def __init__(self, **tabs):
         self.tabs, self.made = tabs, 0
 
-    def call(self, method, **params):
+    def call(self, method, port=None, **params):
         if method == "Target.getTargets":
             return {"targetInfos": [{"type": "page", "targetId": t, "openerId": o} if o else {"type": "page", "targetId": t} for t, o in self.tabs.items()]}
         assert (method, params["background"]) == ("Target.createTarget", True)
@@ -79,7 +80,7 @@ class DebugChrome:
         self.tabs[f"made{self.made}"] = None
         return {"targetId": f"made{self.made}"}
 
-    def http(self, path):
+    def http(self, path, port=None):
         self.tabs.pop(path.removeprefix("close/"))
 
 
@@ -221,6 +222,52 @@ class UseBrowserTest(unittest.TestCase):
     def test_debug_chrome_refuses_a_tab_in_front_of_the_user(self):
         fake = Fake()
         self.assertEqual((run(fake, "--signed-in", "--chrome", "tab", "new", "http://a/")[0], fake.calls), (2, []))
+
+    def linux(self, *argv, env=None, up=(), fake=None):
+        """Runs on Linux with a real unix socket standing in for the service, and the relay's answers taken from `up`."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "cdp.sock"
+        listener = socket.socket(socket.AF_UNIX)
+        self.addCleanup(listener.close)
+        listener.bind(str(path))
+        answers, started = list(up), []
+        fake = fake or Fake()
+        with patch.object(ub.subprocess, "Popen", lambda cmd, **kw: started.append((cmd, kw))), patch.object(ub.time, "sleep", lambda s: None):
+            result = run(fake, *argv, debug_up=lambda port=None: answers.pop(0) if answers else True, env={**CLIENT, "USE_BROWSER_CDP_SOCKET": str(path), **(env or {})}, platform="linux")
+        return result, fake, started, path
+
+    def test_linux_starts_one_relay_and_reuses_it(self):
+        (code, _, _), fake, started, path = self.linux("--signed-in", "--chrome", "open", "http://a/", up=[False, False, True])
+        self.assertEqual(code, 0)
+        (cmd, kw), = started
+        port = cmd[1].split(",")[0].removeprefix("TCP-LISTEN:")
+        self.assertEqual(cmd, ["socat", f"TCP-LISTEN:{port},bind=127.0.0.1,fork,reuseaddr", f"UNIX-CONNECT:{path}"])
+        self.assertTrue(kw["start_new_session"])
+        self.assertTrue(20000 <= int(port) < 32000)
+        self.assertTrue(all(c[3:6] == ["--cdp", port, "--pin-tab"] for c in fake.commands))
+        (_, _, _), fake, started, _ = self.linux("--signed-in", "--chrome", "open", "http://a/")
+        self.assertEqual(started, [])
+
+    def test_linux_relay_port_is_stable_per_agent(self):
+        ports = [self.linux("--signed-in", "--chrome", *a, "get", "url")[1].commands[0][4] for a in ([], [], ["--agent", "b"])]
+        self.assertEqual(ports[0], ports[1])
+        self.assertNotEqual(ports[0], ports[2])
+
+    def test_linux_without_the_service_says_who_must_fix_it(self):
+        fake = Fake()
+        code, _, err = run(fake, "--signed-in", "--chrome", "open", "http://a/", platform="linux",
+                           env={**CLIENT, "USE_BROWSER_CDP_SOCKET": "/nonexistent/cdp.sock"})
+        self.assertEqual((code, fake.calls), (1, []))
+        self.assertIn("/nonexistent/cdp.sock", err)
+        self.assertIn("narya-browser-cdp.socket", err)
+        self.assertIn("deploy or restart", err)
+
+    def test_linux_keeps_the_sign_ins_in_and_no_tab_in_front(self):
+        for argv in (["cookies", "get"], ["storage", "local"], ["batch", "cookies get"], ["network", "har", "stop", "/tmp/a"],
+                     ["state", "save", "/tmp/a"], ["chrome_up"], ["tab", "new", "http://a/"]):
+            (code, _, _), fake, started, _ = self.linux("--signed-in", "--chrome", *argv)
+            self.assertEqual((code, fake.calls, started), (2, [], []), argv)
 
     def test_headless_chrome_starts_once(self):
         fake = Fake()
