@@ -1,0 +1,91 @@
+# Powers the node off once nothing has used it for AFTER seconds. Every source it cannot read counts as
+# a reason to stay up: a failed check never powers off.
+umask 022
+mkdir -p "$RUN"
+
+reasons=()
+shopt -s nullglob
+
+# True when any of the cgroup.procs files given lists a process. Not `-s`: the kernel reports them empty.
+populated() {
+  local f
+  for f in "$@"; do grep -q . "$f" 2>/dev/null && return 0; done
+  return 1
+}
+
+[ ! -e "$RUN/hold" ] || reasons+=("hold")
+
+if vms=$(qm list 2>/dev/null); then
+  while read -r id status; do
+    reasons+=("vm $id $status")
+  done < <(awk 'NR > 1 && $3 != "stopped" { print $1, $3 }' <<<"$vms")
+else
+  reasons+=("qm unreadable")
+fi
+
+listed=" ${CONTAINERS[*]} "
+if cts=$(pct list 2>/dev/null); then
+  while read -r id status; do
+    if [[ $listed != *" $id "* ]]; then
+      reasons+=("ct $id $status")
+      continue
+    fi
+    ns="$CGROUP/lxc/$id/ns"
+    if [ ! -d "$ns/system.slice" ]; then
+      reasons+=("ct $id unreadable")
+      continue
+    fi
+    ! populated "$ns"/user.slice/user-*.slice/session-*.scope/cgroup.procs || reasons+=("ct $id session")
+    # The daemon's own process is the first line: a second one is a client.
+    clients=$(grep -c . "$ns/system.slice/nix-daemon.service/cgroup.procs" 2>/dev/null || true)
+    if [ "${clients:-0}" -gt 1 ]; then
+      reasons+=("ct $id nix-daemon")
+    fi
+  done < <(awk 'NR > 1 && $2 != "stopped" { print $1, $2 }' <<<"$cts")
+else
+  reasons+=("pct unreadable")
+fi
+
+if [ ! -d "$CGROUP/system.slice" ]; then
+  reasons+=("sessions unreadable")
+elif populated "$CGROUP"/user.slice/user-*.slice/session-*.scope/cgroup.procs; then
+  reasons+=("session")
+fi
+
+now=
+if read -r up _ 2>/dev/null <"$UPTIME" && [[ $up =~ ^[0-9]+ ]]; then
+  now=${BASH_REMATCH[0]}
+else
+  reasons+=("uptime unreadable")
+fi
+
+last=$now
+if [ -n "$now" ]; then
+  stored=$(cat "$RUN/last-busy" 2>/dev/null || true)
+  if [ ${#reasons[@]} -eq 0 ] && [[ $stored =~ ^[0-9]+$ ]]; then
+    last=$stored
+  fi
+  echo "$last" >"$RUN/last-busy"
+fi
+
+if [ ${#reasons[@]} -gt 0 ]; then
+  printf -v joined '%s; ' "${reasons[@]}"
+  verdict="busy: ${joined%; }"
+  line=$verdict
+else
+  verdict=idle
+  line="idle $((now - last)) of $AFTER"
+fi
+
+echo "$line" >"$RUN/state.new"
+mv "$RUN/state.new" "$RUN/state"
+
+if [ "$verdict" != "$(cat "$RUN/verdict" 2>/dev/null || true)" ]; then
+  echo "$line"
+  echo "$verdict" >"$RUN/verdict"
+fi
+
+if [ "$verdict" = idle ] && [ $((now - last)) -ge "$AFTER" ]; then
+  echo "$line: powering off"
+  systemctl poweroff
+fi

@@ -6,7 +6,14 @@ let
     vms = [ 100 101 ];
     hostpci = "0000:01:00,pcie=1,x-vga=1";
   };
+  idleCheck = pkgs.writeShellApplication {
+    name = "pve-idle-check";
+    runtimeInputs = [ pkgs.coreutils pkgs.findutils pkgs.gawk pkgs.gnugrep pkgs.gnused ];
+    bashOptions = [ "nounset" "pipefail" "errexit" ];
+    text = builtins.readFile ./idle/check;
+  };
 in
 pkgs.runCommand "node" { nativeBuildInputs = [ pkgs.perl pkgs.gnused pkgs.gnugrep pkgs.coreutils ]; } ''
   ${pkgs.bash}/bin/bash ${./gpu/test.sh} ${hook} | tee $out
+  ${pkgs.bash}/bin/bash ${./idle/test.sh} ${idleCheck}/bin/pve-idle-check | tee -a $out
 ''

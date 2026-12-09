@@ -77,6 +77,19 @@ let
     prelude = vars { HA_MQTT = haMqtt; EXPIRE_AFTER = toString cfg.health.expireAfter; AREA = cfg.area; };
   };
 
+  idleCheck = script {
+    name = "pve-idle-check";
+    file = ./idle/check;
+    strict = true;
+    prelude = vars {
+      AFTER = toString (cfg.idle.minutes * 60);
+      CONTAINERS = toString cfg.idle.containers;
+      CGROUP = "/sys/fs/cgroup";
+      RUN = "/run/pve-idle";
+      UPTIME = "/proc/uptime";
+    };
+  };
+
   powerPin = script {
     name = "pve-power-pin";
     file = ./power/pin;
@@ -206,6 +219,18 @@ in
       };
     };
 
+    idle = {
+      enable = mkEnableOption "powering the node off once nothing has used it for a while";
+      minutes = mkOption {
+        type = types.ints.positive;
+        default = 15;
+      };
+      containers = mkOption {
+        type = types.listOf types.ints.positive;
+        default = [ ];
+      };
+    };
+
     gpu = {
       vms = mkOption {
         type = types.listOf types.ints.positive;
@@ -284,6 +309,24 @@ in
             "${pkgs.bash}/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo powersave > \"$g\"; done'"
             (lib.getExe powerPin)
           ];
+        };
+      };
+    })
+
+    (mkIf cfg.idle.enable {
+      systemd.services.pve-idle = {
+        path = [ "/usr" ];
+        serviceConfig = {
+          Type = "oneshot";
+          TimeoutStartSec = 50;
+          ExecStart = lib.getExe idleCheck;
+        };
+      };
+      systemd.timers.pve-idle = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = "minutely";
+          AccuracySec = "5s";
         };
       };
     })

@@ -1,6 +1,6 @@
 # node
 
-Add backup hooks, health reporting, power tuning and GPU handoff to a Proxmox node managed through system-manager.
+Add backup hooks, health reporting, power tuning, idle shutdown and GPU handoff to a Proxmox node managed through system-manager.
 Although exported as `nixosModules.node`, this module targets Debian-based Proxmox: it disables userborn and sets `x86_64-linux`. It is not a NixOS host base.
 
 ## Use
@@ -38,6 +38,24 @@ nix run github:delucca/dnix#setup-s3 -- \
 ```
 
 It is a dry run unless `--apply` is supplied, but still reads AWS and 1Password. The consumer provisions the node's rclone configuration from the resulting credentials.
+
+## Idle shutdown
+
+`idle.enable` runs a check every minute and powers the node off through `systemctl poweroff` once nothing has used it for `idle.minutes` (default 15). Guests stop gracefully and wake-on-LAN stays armed. The clock is `/proc/uptime`, so a fresh boot always gets the full wait.
+
+The node counts as busy while any of these holds:
+
+- `/run/pve-idle/hold` exists.
+- `qm list` shows a VM that is not `stopped`.
+- `pct list` shows a running container that is not in `idle.containers`.
+- A container in `idle.containers` has a login session, or its `nix-daemon` has a client. Both are read from the container's cgroup on the host, so nothing runs inside the guest.
+- Someone is logged in on the node.
+
+An unreadable source is a reason to stay up: a failing `qm` or `pct`, a running listed container without its cgroup, a missing `system.slice` or an unreadable uptime. A failed check never powers off.
+
+Every run writes `/run/pve-idle/state`, readable by anyone, with all current reasons or `idle <seconds> of <limit>`. The journal gets a line when the verdict changes and one before the poweroff. To hold the node awake, run `sudo touch /run/pve-idle/hold`; the file lives in `/run`, so the next boot clears it. Any open ssh session also holds it. Watching a node shut down over ssh opens a session each time: probe port 22 instead.
+
+Only one thing should own the shutdown, so disable any other automation that powers the node off. A Proxmox task started from the web UI with no session, such as a restore, is not a reason yet.
 
 ## GPU and host changes
 
