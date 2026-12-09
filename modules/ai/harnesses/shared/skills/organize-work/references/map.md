@@ -29,7 +29,7 @@ The rule for what becomes a project, and the list of projects with their team. S
 
 ## States
 
-Each state, what it means, and when an issue enters it: a new commitment, someday, each list, a dated reminder not yet due, waiting on someone, a new chore instance, a capture. Say who sets a duplicate state, if anyone.
+Each state, what it means, and when an issue enters it: a new commitment, someday, each list, a dated reminder not yet due, waiting on someone, a new chore instance, a capture, and what an agent found. Say who sets a duplicate state, if anyone.
 
 ## Labels
 
@@ -57,7 +57,7 @@ Where a capture from the phone or the composer lands.
 
 ## Review
 
-How often each team is reviewed, the issue that starts a review, what of a shared team a review covers, which labels the review leaves out (wishlists, say), and the thresholds: Triage age, In Progress with no change, when a late chore counts, and whether untouched Backlog is flagged at all.
+How often each team is reviewed, the issue that starts a review, what of a shared team a review covers, which labels the review leaves out (wishlists, say), and the thresholds: how long a capture may wait (a Triage age, say), In Progress with no change, when a late chore counts, and whether untouched Backlog is flagged at all.
 
 ## Example skeleton: a household
 

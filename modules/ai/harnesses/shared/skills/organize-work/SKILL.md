@@ -1,6 +1,6 @@
 ---
 name: organize-work
-description: Files, shapes, changes and reviews a person's work in Linear - where an item goes, how it reads, when an agent acts or asks, what is late or stuck. Use for "add X to my list", "remind me to", closing, canceling or moving an issue, "review my team", "what's late", a capture in Triage, or a follow-up found during other work. NOT for a bare tracker read (use-linear by default) or a software ticket (write-ticket).
+description: Files, shapes, changes and reviews a person's work in Linear - where an item goes, how it reads, when an agent acts or asks, what is late or stuck. Use for "add X to my list", "remind me to", closing, canceling or moving an issue, "review my team", "what's late", a capture to sort, or a follow-up found during other work. NOT for a bare tracker read (use-linear by default) or a software ticket (write-ticket).
 argument-hint: "[what to file or change, or: review <team>]"
 allowed-tools: Read, Skill, AskUserQuestion
 ---
@@ -44,7 +44,7 @@ Each line is a rule an agent breaks easily. `references/why.md` gives the reason
 - **A team holds whose work it is.** Your person's own team by default, the one the map gives that kind of work when they have several. A shared team only for what the map sends there: what its people act on or decide together, or a list the map marks shared.
 - **A project is work that ends, or a place that needs its own repositories or instructions on the machine.** The map lists the projects. A chore, a captured item and a list item get no project; development work always lives in one. Never create a project: when work seems to need one, propose it.
 - **An issue is one thing one person finishes.** A part becomes a sub-issue only when it needs its own person, date or conversation: where agents work from the tracker, every issue is a folder and a conversation, so a sub-issue costs one. Otherwise the part is a line of the description's checklist. A recurring chore and its instances never get sub-issues.
-- **States mean what the map says,** and the map says which state each kind enters: a commitment, each list, someday, a dated reminder not yet due, a wait on someone. What you found yourself goes to Triage.
+- **States mean what the map says,** and the map says which state each kind enters: a commitment, each list, someday, a dated reminder not yet due, a wait on someone, a capture, and what you found yourself.
 - **The due date is the day to do it.** A hard limit goes in the description's first line. Given only a limit, ask which day to act; with no answer, leave the due date empty. No date where there is no real day: a date on everything teaches the eye to ignore red. Never invent one.
 - **Linear has no time of day.** A reminder that must ring at an hour belongs where the map keeps alarms.
 - **Priority only when the person gives one,** mapped as the map says.
@@ -55,7 +55,7 @@ Each line is a rule an agent breaks easily. `references/why.md` gives the reason
 
 ## Take in what arrives
 
-The input is a request in the conversation, a capture waiting in a team's Triage, or a follow-up you found while working on something else. Read and decide first; write last.
+The input is a request in the conversation, a capture waiting where the map's captures land, or a follow-up you found while working on something else. Read and decide first; write last.
 
 1. **Say what it is:** a task, a follow-up, a renewal, a list item, someday, an alarm at an hour, a fact for a project's Plan, a chore change, or nothing to file. An alarm goes where the map keeps alarms, with a Linear issue only if your person wants one too. A Plan fact becomes a proposal to add it to the Plan, and stop. A chore change goes back to the person, and stop. Nothing to file: say so and stop.
 2. **Find its place:** the team by the model and by whose it is; the project when exactly one fits.
@@ -68,13 +68,13 @@ The input is a request in the conversation, a capture waiting in a team's Triage
 5. **Load `write-ticket` and write it in the shape of its kind,** from its personal and household kinds (task, follow-up, renewal, list item, recurring chore) or, for development work, its software types. Write in your person's language and follow the map's task style. The title starts with a verb and names the outcome, except a list item, whose title is the thing itself. Put the person's own words in the description only for a capture or a found follow-up, or when the title rewrote them; never on a list item.
 6. **Fill only what is known:** the state, labels and assignee as the map says; the due date by the model. Never assign another person or an agent.
 7. **Write through the tracker,** reading each target first: your comment already there, or the state already set, means that step is done, since a write can be reported as failed after it went through.
-   - **A capture your person asked you to process** is the job: that request covers, for those captures only, rewriting them, moving them out of Triage to the state for their kind, and canceling one that joined another issue. When it joins an open issue, comment the capture's words and identifier on that issue, then comment the issue's identifier on the capture and cancel it. When its place is another team, look for an open match there first and join it as above; with none, move it when the tracker can change an issue's team, and otherwise leave it in Triage and ask your person to move it in Linear.
+   - **A capture your person asked you to process** is the job: that request covers, for those captures only, rewriting them, moving them to the state for their kind, and canceling one that joined another issue. When it joins an open issue, comment the capture's words and identifier on that issue, then comment the issue's identifier on the capture and cancel it. When its place is another team, look for an open match there first and join it as above; with none, move it when the tracker can change an issue's team, and otherwise leave it where it is and ask your person to move it in Linear.
    - **A capture you come across on your own initiative,** in a review for one: change nothing. Put the shape you would give it in your reply or the digest, as a proposal.
    - **A duplicate of an open issue** (not a capture): add the new words to that issue as a comment.
    - **Anything else:** create it.
 8. **Report in one line:** what, where, its link, what you inferred, what you left empty, what it matched. For example: `Filed ANA-112 "Book the dentist" in Ana, Todo, no date (none given). Matched nothing.`
 
-A follow-up you found yourself goes to your person's own team, the one for that kind of work, in Triage, unassigned, with the reason and the issue it came from, and with that issue's project when it is development work. Several related ones become one issue with a checklist.
+A follow-up you found yourself goes to your person's own team, the one for that kind of work, in the state and with the assignee the map gives what an agent found, with the reason and the issue it came from, and with that issue's project when it is development work. Several related ones become one issue with a checklist.
 
 ## Act on an issue that exists
 
@@ -111,12 +111,12 @@ Run it when your person asks ("review my team", "what's late", "tidy the backlog
 
    When a read comes back partial, say the counts are partial, and leave out the flags that rest on something being absent (a project with no next step, duplicates).
 3. **Flag**, with the map's thresholds:
-   - Triage not empty past its threshold.
+   - Captures waiting past the map's threshold, when it sets one.
    - Late, when the issue is owed or is not a chore.
    - More than one open instance of a chore that may be canceled: propose canceling the older ones as one answer.
    - In Progress with no change past its threshold.
    - Waiting with no due date, or one that passed: no next check.
-   - An active project with nothing in Todo, In Progress or Waiting and nothing dated. Count every open issue of the project, whoever holds it, and name only what is in scope.
+   - An active project with no open issue but someday ones, and nothing dated. Count every open issue of the project, whoever holds it, and name only what is in scope.
    - Backlog untouched past its threshold, only when the map sets one, and never a someday item, a chore instance or anything with a due date ahead: propose, never close.
    - A follow-up or renewal with no date.
    - Likely duplicates.
