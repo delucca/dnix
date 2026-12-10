@@ -124,6 +124,10 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-linear/tests/test_linear.py ${shared} 2>&1 | tee -a $out
   '';
 
+  ai-use-email = pkgs.runCommand "ai-use-email" { } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-email/tests/test_mail.py ${shared} 2>&1 | tee $out
+  '';
+
   ai-organize-work = pkgs.runCommand "ai-organize-work" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/organize-work/tests/test_stub_tracker.py ${shared} 2>&1 | tee $out
     ${pkgs.python3}/bin/python3 ${shared}/skills/organize-work/tests/test_contract.py ${shared} 2>&1 | tee -a $out
