@@ -22,6 +22,7 @@
     darwinModules = {
       ai = ./modules/ai/darwin.nix;
       nix = ./modules/nix;
+      remoteLogin = ./modules/remote-login;
     };
     nixosModules = {
       ai = ./modules/ai/nixos.nix;

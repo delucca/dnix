@@ -40,6 +40,7 @@ The [flake outputs](flake.nix) export these modules individually; there is no co
 | `homeManagerModules.ssh` | [SSH aliases with LAN and Tailscale routing](modules/ssh/README.md) |
 | `darwinModules.ai` | [System policy files for the primary user's agent harnesses](modules/ai/README.md) |
 | `darwinModules.nix` | [Flakes, garbage collection, store optimisation and free-space limits](modules/nix/default.nix) |
+| `darwinModules.remoteLogin` | [Remote Login by key for listed accounts only](modules/remote-login/README.md) |
 | `nixosModules.ai` | [System policy files for one user's agent harnesses](modules/ai/README.md) |
 | `nixosModules.guest` | [NixOS LXC guest base for Proxmox](modules/guest/README.md) |
 | `nixosModules.node` | [Proxmox node services through system-manager](modules/node/README.md) |
