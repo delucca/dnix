@@ -1,13 +1,13 @@
 ---
 name: use-linear
-description: Reads and changes Linear issues, comments and project plans as the agent's own application. Use for a Linear issue or link, or a team's tasks. NOT for GitHub issues, or where an item goes (organize-work).
+description: Reads and changes Linear issues, comments, project plans, statuses and updates as the agent's own application. Use for a Linear issue or link, or a team's tasks. NOT for GitHub issues, or where an item goes (organize-work).
 allowed-tools: Bash(uv run *), Read
-argument-hint: "[whoami|teams|issue|issues|create|update|comment|project|set-plan|recurring|query] [args]"
+argument-hint: "[whoami|teams|issue|issues|create|update|comment|project|set-plan|project-status|project-update|recurring|query] [args]"
 ---
 
 # use-linear -- Linear as this machine's own application
 
-**Who it writes as.** The skill holds a Linear application's client id and secret, never a person's key. Every issue, comment and Plan it writes is signed by that application, which Linear shows as an agent. It never signs with another name, though Linear lets an application do so. Before every write it checks that Linear sees the token as an application, and refuses otherwise. `whoami` says who that is.
+**Who it writes as.** The skill holds a Linear application's client id and secret, never a person's key. Every issue, comment, Plan, status and project update it writes is signed by that application, which Linear shows as an agent. It never signs with another name, though Linear lets an application do so. Before every write it checks that Linear sees the token as an application, and refuses otherwise. `whoami` says who that is.
 
 **Where an item goes** (team, project, state, labels), how it reads, and whether to change an issue at all are `organize-work`'s to decide, where it is installed; it calls this skill for every action unless its `tracker` setting names another.
 
@@ -38,16 +38,18 @@ uv run $SCRIPT whoami                                  # the application, the wo
 uv run $SCRIPT teams                                   # each team's key, name and states
 uv run $SCRIPT labels --team ENG                       # as group/name; marks the refused groups
 uv run $SCRIPT users                                   # people and agents
-uv run $SCRIPT projects --team ENG
+uv run $SCRIPT projects --team ENG                     # each with its status and latest update
 uv run $SCRIPT issue ENG-12 --comments 20              # oldest comment first, replies under their thread
 uv run $SCRIPT issues --team ENG --assignee person --due-by 2026-12-10
-uv run $SCRIPT project "Website"                       # the Plan and the one-line summary
+uv run $SCRIPT project "Website"                       # the status, Plan, summary and latest update
 uv run $SCRIPT recurring --team ENG                    # recurring issues and their template data
 uv run $SCRIPT query '{ cycles(first: 5) { nodes { number startsAt } } }'
 uv run $SCRIPT download https://uploads.linear.app/...   # an image or file in a description or comment
 ```
 
 `issues` lists open issues unless `--all`, sorted by due date. Its filters mix freely: `--team`, `--project`, `--state` and `--label` may repeat; `--assignee` and `--delegate` take a name, `me` or `none`; `--due-by DATE` (that day or before), `--due-from DATE`, `--no-due`, `--limit N` (50, at most 250).
+
+A project's latest update shows its date, health (On track, At risk or Off track), author and body: under each project in `projects`, at the end of `project`. `--json` gives them as `lastUpdate`.
 
 `download` saves a file linked from `uploads.linear.app` to `--out FILE`, or to a private cache file, and prints its path: read an image there. Never read the kept token to fetch a file yourself: a token Linear dropped is renewed only through the script.
 
@@ -63,9 +65,13 @@ uv run $SCRIPT update ENG-12 --due none --add-label urgent --remove-label billin
 uv run $SCRIPT comment ENG-12 "Paid, the receipt is in the folder."
 uv run $SCRIPT comment ENG-12 --file notes.md
 uv run $SCRIPT set-plan "Website" --file plan.md
+uv run $SCRIPT project-status "Website" "In Progress"
+uv run $SCRIPT project-update "Website" --health on-track --file update.md
 ```
 
 - `create` and `update` take `--description TEXT` or `--description-file FILE`, `--state`, `--priority` (`urgent`, `high`, `medium`, `low`, `none`), `--project`, `--assignee` and `--due YYYY-MM-DD`. `create` takes `--label` and `--parent`; `update` takes `--title`, `--add-label` and `--remove-label`. A file of `-` is stdin.
+- `project-status` takes one of the workspace's project statuses, read from Linear each time. A name that matches none lists them and exits 3.
+- `project-update` posts a new update; it never edits or removes one. `--health` is `on-track`, `at-risk` or `off-track`, and both it and `--file` are required.
 - `update` changes what is named and leaves the rest. `none` clears a due date, a project or an assignee.
 - A new description or Plan replaces the old one whole. The old text is saved first, and its path printed: `the old description is in ~/.cache/use-linear-cm/<stamp>-ENG-12-description.md`. Those files go after 7 days.
 - When Linear itself says no, the script prints Linear's sentence and exits 1: `use-linear: Linear refused: <sentence>`.
@@ -80,7 +86,7 @@ Each refusal exits 4, starts with `use-linear refuses:` and writes nothing to Li
 - **Deleting or archiving.** `delete` and `archive` exist only to refuse. To drop an issue, move it to a canceled state with `update --state`.
 - **A mutation through `query`.**
 - **Writing when Linear sees the token as a person.**
-- **A title, description, comment or Plan that mentions an agent,** by a link to its profile or `@name`. A mention starts an agent session. Write the name without its link or @.
+- **A title, description, comment, Plan or project update that mentions an agent,** by a link to its profile or `@name`. A mention starts an agent session. Write the name without its link or @.
 - **Everything else has no command:** the workspace's settings, teams, labels, templates, webhooks, and editing a comment.
 
 **When it refuses, stop.** Tell the person what was refused and why, and leave that step to them in Linear. Do not reach Linear another way, by HTTP, the vault, another tool or `query`. The refusals are not a lock, and that is why they must not be walked around.
@@ -96,7 +102,7 @@ A team's own rules still run: a template or a triage rule can delegate an issue 
 
 ## Common mistakes
 
-1. **The Plan is not the summary.** `set-plan` writes what Linear's project page shows as the description, `content` in the API. The one-line summary under the title is the API's `description`, and no command writes it.
+1. **The Plan is not the summary, nor an update.** `set-plan` writes what Linear's project page shows as the description, `content` in the API. The one-line summary under the title is the API's `description`, and no command writes it. A project update is a dated post with a health, kept in the project's history.
 2. **A state belongs to a team.** `Done` in ENG is another state than `Done` in OPS. A state name is resolved in the issue's own team.
 3. **An agent is a delegate, not an assignee.** `--assignee` takes people only. To see what an agent works on, use `issues --delegate NAME`.
 4. **A description is replaced whole.** Read the exact text with `issue ENG-12 --json`, or `project NAME --json` for a Plan, since the text view indents it. Change it, and send the whole text back.

@@ -40,7 +40,7 @@ linear_client.API = "http://127.0.0.1:9"
 import linear  # noqa: E402
 
 NAMES = {document: name for name, document in linear.DOCUMENTS.items()}
-MUTATIONS = {"IssueCreate", "IssueUpdate", "CommentCreate", "ProjectUpdate"}
+MUTATIONS = {"IssueCreate", "IssueUpdate", "CommentCreate", "ProjectUpdate", "ProjectUpdateCreate"}
 FORBIDDEN = ("delegateId", "createAsUser", "displayIconUrl", "templateId", "subscriberIds")
 SCOPES = ("read", "write", "app:assignable", "app:mentionable")
 
@@ -97,6 +97,17 @@ def project(id, name, slug_id, teams):
 PROJECTS = [project("p-home", "Home", "1a2b3c4d5e6f", [ENG]), project("p-launch", "Launch", "aaaaaaaaaaaa", [ENG]),
             project("p-launch-ops", "Launch", "bbbbbbbbbbbb", [OPS])]
 VIEWER = {"id": "u-atlas", "name": "atlas", "app": True}
+
+
+PROJECT_STATUSES = {"projectStatuses": {"nodes": [
+    {"id": "ps-planned", "name": "Planned", "type": "planned", "position": 1},
+    {"id": "ps-backlog", "name": "Backlog", "type": "backlog", "position": 0},
+    {"id": "ps-progress", "name": "In Progress", "type": "started", "position": 2},
+    {"id": "ps-done", "name": "Completed", "type": "completed", "position": 3},
+]}}
+LAST_UPDATE = {"id": "pu-1", "createdAt": "2026-12-07T09:00:00.000Z", "health": "atRisk",
+               "body": "The boiler part is late.\nA week, maybe two.", "url": f"{URL}/project/home-1a2b3c4d5e6f/updates#pu-1",
+               "user": {"name": "atlas", "app": True}}
 
 
 def page(nodes, more=False, cursor="end"):
@@ -193,6 +204,8 @@ class Base(unittest.TestCase):
         answer = self.answers[name]
         if isinstance(answer, BaseException):
             raise answer
+        if callable(answer):
+            answer = answer(variables)
         return copy.deepcopy(answer)
 
     def run_main(self, *argv, stdin=""):
@@ -264,8 +277,24 @@ class Reading(Base):
         ])
 
     def test_projects_of_a_team(self):
+        self.answers["Projects"] = {"projects": page([{**p, "lastUpdate": None} for p in PROJECTS])}
         out = self.run_main("projects", "--team", "OPS")[1]
-        self.assertEqual(out, f"Launch  Started  OPS  {URL}/project/launch-bbbbbbbbbbbb\n")
+        self.assertEqual(out, f"Launch  Started  OPS  no update  {URL}/project/launch-bbbbbbbbbbbb\n")
+        self.assertEqual(self.sent(), ["Catalog", "Projects"])
+
+    def test_projects_with_their_latest_update(self):
+        first = [{**PROJECTS[0], "lastUpdate": LAST_UPDATE}]
+        rest = [{**p, "lastUpdate": None} for p in PROJECTS[1:]]
+        self.answers["Projects"] = lambda variables: {"projects": page(rest) if variables else
+                                                      page(first, more=True, cursor="c1")}
+        out = self.run_main("projects", "--team", "ENG")[1]
+        self.assertEqual(out, f"""\
+Home    Started  ENG  update 2026-12-07 · At risk · by atlas (agent)  {URL}/project/home-1a2b3c4d5e6f
+  The boiler part is late.
+  A week, maybe two.
+Launch  Started  ENG  no update                                       {URL}/project/launch-aaaaaaaaaaaa
+""")
+        self.assertEqual(self.calls, [("Catalog", None), ("Projects", None), ("Projects", {"after": "c1"})])
 
     def test_issue(self):
         self.answers["Issue"] = issue_answer()
@@ -419,7 +448,8 @@ Comments (2):
             "id": "p-home", "name": "Home", "slugId": "1a2b3c4d5e6f", "url": f"{URL}/project/home-1a2b3c4d5e6f",
             "description": "the house, room by room", "content": "...", "status": {"name": "Started", "type": "started"},
             "priority": 0, "startDate": None, "targetDate": "2027-01-31", "updatedAt": "2026-12-04T20:11:00Z",
-            "lead": {"name": "person"}, "teams": {"nodes": [{"key": "ENG", "name": "Engineering"}]}}}
+            "lead": {"name": "person"}, "teams": {"nodes": [{"key": "ENG", "name": "Engineering"}]},
+            "lastUpdate": None}}
         self.assertEqual(self.run_main("project", f"{URL}/project/home-1a2b3c4d5e6f/overview"), (0, f"""\
 Home · Started · teams ENG · lead person · target 2027-01-31
 {URL}/project/home-1a2b3c4d5e6f
@@ -427,8 +457,29 @@ Summary: the house, room by room
 
 Plan:
   ...
+
+Latest update: none
 """, ""))
         self.assertEqual(self.calls, [("Catalog", None), ("Project", {"id": "p-home"})])
+
+    def test_project_with_its_latest_update(self):
+        self.answers["Project"] = {"project": {
+            "id": "p-home", "name": "Home", "slugId": "1a2b3c4d5e6f", "url": f"{URL}/project/home-1a2b3c4d5e6f",
+            "description": None, "content": "", "status": {"name": "In Progress", "type": "started"},
+            "priority": 0, "startDate": None, "targetDate": None, "updatedAt": "2026-12-07T09:00:00Z", "lead": None,
+            "teams": {"nodes": [{"key": "ENG", "name": "Engineering"}]}, "lastUpdate": LAST_UPDATE}}
+        self.assertEqual(self.run_main("project", "Home")[1], f"""\
+Home · In Progress · teams ENG
+{URL}/project/home-1a2b3c4d5e6f
+Summary: none
+
+Plan: none
+
+Latest update 2026-12-07 · At risk · by atlas (agent)
+{URL}/project/home-1a2b3c4d5e6f/updates#pu-1
+  The boiler part is late.
+  A week, maybe two.
+""")
 
     def test_recurring_drops_rich_text(self):
         self.answers["Recurring"] = {"templateSearch": [{
@@ -570,7 +621,9 @@ class Refusals(Base):
         self.answers["Catalog"] = catalog_answer(viewer={"id": "u-person", "name": "person", "app": False})
         message = "use-linear refuses: Linear sees this token as a person, and the skill writes only as an application."
         for argv in (["create", "--team", "ENG", "--title", "x"], ["update", "ENG-12", "--title", "x"],
-                     ["comment", "ENG-12", "x"], ["set-plan", "Home", "--file", "-"]):
+                     ["comment", "ENG-12", "x"], ["set-plan", "Home", "--file", "-"],
+                     ["project-status", "Home", "Completed"],
+                     ["project-update", "Home", "--health", "on-track", "--file", "-"]):
             self.calls.clear()
             self.assertFails(argv, 4, message, stdin="plan")
             self.assertEqual(self.sent(), ["Catalog"])
@@ -586,6 +639,8 @@ class Refusals(Base):
         self.assertFails(["create", "--team", "ENG", "--title", f"{URL}/profiles/scout"], 4, self.MENTION)
         self.assertFails(["update", "ENG-12", "--description", f"{URL}/profiles/scout"], 4, self.MENTION)
         self.assertFails(["set-plan", "Home", "--file", "-"], 4, self.MENTION, stdin=f"{URL}/profiles/scout")
+        self.assertFails(["project-update", "Home", "--health", "at-risk", "--file", "-"], 4, self.MENTION,
+                         stdin="ask @scout about it")
 
     def test_other_spellings_of_a_profile_link(self):
         self.answers["CommentCreate"] = commented({"id": "c", "url": f"{URL}/c", "createdAt": "x"})
@@ -795,6 +850,43 @@ Backlog · due 2026-12-12 · labels bills · parent ENG-12
         self.assertEqual(self.sent_input("ProjectUpdate"), {"id": "p-home", "input": {"content": "n" * 1377}})
         saved = Path(SANDBOX.name) / out.splitlines()[1].split("~/", 1)[1]
         self.assertEqual(saved.read_text(), "o" * 1204)
+
+    def test_project_status(self):
+        self.answers["ProjectStatuses"] = PROJECT_STATUSES
+        self.answers["ProjectUpdate"] = planned({"id": "p-home", "name": "Home", "url": "u", "updatedAt": "x",
+                                                 "status": {"name": "In Progress"}})
+        self.assertEqual(self.run_main("project-status", "home", "in progress"),
+                         (0, "Home: status Started to In Progress\n", ""))
+        self.assertEqual(self.sent(), ["Catalog", "ProjectStatuses", "ProjectUpdate"])
+        self.assertEqual(self.sent_input("ProjectUpdate"), {"id": "p-home", "input": {"statusId": "ps-progress"}})
+
+    def test_a_project_status_that_does_not_resolve(self):
+        self.answers["ProjectStatuses"] = PROJECT_STATUSES
+        self.assertFails(["project-status", "Home", "Started"], 3,
+                         'use-linear: no project status "Started". The statuses: Backlog, Planned, In Progress, '
+                         "Completed")
+        self.assertFails(["project-status", "Garden", "Planned"], 3,
+                         'use-linear: no project "Garden". The projects: Home, Launch, Launch')
+
+    def test_project_update(self):
+        self.answers["ProjectUpdateCreate"] = {"projectUpdateCreate": {"success": True, "projectUpdate": {
+            "id": "pu-2", "url": f"{URL}/project/home-1a2b3c4d5e6f/updates#pu-2", "createdAt": "x", "health": "offTrack"}}}
+        code, out, err = self.run_main("project-update", f"{URL}/project/home-1a2b3c4d5e6f", "--health", "Off Track",
+                                       "--file", "-", stdin="The boiler is gone.\n")
+        self.assertEqual((code, out, err), (0, "posted an update on Home, Off track, as atlas\n"
+                                               f"{URL}/project/home-1a2b3c4d5e6f/updates#pu-2\n", ""))
+        self.assertEqual(self.sent(), ["Catalog", "ProjectUpdateCreate"])
+        self.assertEqual(self.sent_input("ProjectUpdateCreate"), {"input": {
+            "projectId": "p-home", "body": "The boiler is gone.\n", "health": "offTrack"}})
+
+    def test_project_update_arguments(self):
+        self.assertFails(["project-update", "Home", "--health", "fine", "--file", "-"], 2,
+                         'use-linear: "fine" is not a health: use on-track, at-risk or off-track', stdin="x")
+        self.assertFails(["project-update", "Home", "--health", "on-track", "--file", "-"], 2,
+                         "use-linear: the update is empty", stdin=" \n")
+        code, _, err = self.run_main("project-update", "Home", "--file", "-", stdin="x")
+        self.assertEqual(code, 2, err)
+        self.assertEqual(self.sent(), [])
 
     def test_an_empty_plan_is_refused(self):
         self.assertFails(["set-plan", "Home", "--file", "-"], 2,

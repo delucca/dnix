@@ -20,7 +20,8 @@ WORK = SKILLS / "organize-work"
 LINEAR = (SKILLS / "use-linear" / "scripts" / "linear.py").read_text()
 STUB = WORK / "tests" / "stub-tracker"
 OPERATIONS = ["identity", "names", "read an issue", "list open issues", "list recurring issues", "read a project",
-              "wider reads", "create", "comment", "update", "move team", "set plan"]
+              "wider reads", "create", "comment", "update", "move team", "set plan", "set project status",
+              "post project update"]
 
 
 def linear_commands():
@@ -64,7 +65,7 @@ class Contract(unittest.TestCase):
 
     def test_tracker_operations_table(self):
         rows = operations_table()
-        self.assertEqual(len(rows), 12)
+        self.assertEqual(len(rows), len(OPERATIONS))
         for row, name in zip(rows, OPERATIONS):
             self.assertEqual(re.sub(r"[*]|\s*\(optional\)", "", row[0]).strip(), name)
         commands = linear_commands()

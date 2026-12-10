@@ -37,6 +37,8 @@ ISSUE_WRITTEN = """
       parent { identifier }
       labels(first: 50) { nodes { name parent { name } } }"""
 
+LAST_UPDATE = " id createdAt health body url user { name app }"
+
 DOCUMENTS = {
     "Whoami": """query Whoami {
   viewer { id name displayName app url }
@@ -152,7 +154,21 @@ DOCUMENTS = {
     priority startDate targetDate updatedAt
     lead { name }
     teams(first: 20) { nodes { key name } }
+    lastUpdate {%s }
   }
+}""" % LAST_UPDATE,
+    "Projects": """query Projects($after: String) {
+  projects(first: 100, after: $after) {
+    nodes {
+      id name url status { name type }
+      teams(first: 20) { nodes { id key } }
+      lastUpdate {%s }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}""" % LAST_UPDATE,
+    "ProjectStatuses": """query ProjectStatuses {
+  projectStatuses(first: 100) { nodes { id name type position } }
 }""",
     "Recurring": """query Recurring($filter: TemplateFilter) {
   templateSearch(filter: $filter, first: 100) {
@@ -185,7 +201,13 @@ DOCUMENTS = {
     "ProjectUpdate": """mutation ProjectUpdate($id: String!, $input: ProjectUpdateInput!) {
   projectUpdate(id: $id, input: $input) {
     success
-    project { id name url updatedAt }
+    project { id name url updatedAt status { name } }
+  }
+}""",
+    "ProjectUpdateCreate": """mutation ProjectUpdateCreate($input: ProjectUpdateCreateInput!) {
+  projectUpdateCreate(input: $input) {
+    success
+    projectUpdate { id url createdAt health }
   }
 }""",
 }
@@ -200,11 +222,14 @@ ALLOWED = {
     "IssueUpdate": {"title", "description", "stateId", "priority", "dueDate", "addedLabelIds",
                     "removedLabelIds", "projectId", "assigneeId"},
     "CommentCreate": {"issueId", "body"},
-    "ProjectUpdate": {"content"},
+    "ProjectUpdate": {"content", "statusId"},
+    "ProjectUpdateCreate": {"projectId", "body", "health"},
 }
 ANSWER = {"IssueCreate": "issueCreate", "IssueUpdate": "issueUpdate", "CommentCreate": "commentCreate",
-          "ProjectUpdate": "projectUpdate"}
+          "ProjectUpdate": "projectUpdate", "ProjectUpdateCreate": "projectUpdateCreate"}
 
+HEALTH = {"on-track": "onTrack", "at-risk": "atRisk", "off-track": "offTrack"}
+HEALTH_NAMES = {"onTrack": "On track", "atRisk": "At risk", "offTrack": "Off track"}
 PRIORITIES = {"none": 0, "urgent": 1, "high": 2, "medium": 3, "low": 4}
 CLOSED = ["completed", "canceled", "duplicate"]
 SORT = [{"dueDate": {"order": "Ascending", "nulls": "last"}}]
@@ -481,6 +506,13 @@ def parse_priority(text: str) -> int:
     raise Stop(2, f'"{text}" is not a priority: use urgent, high, medium, low or none')
 
 
+def parse_health(text: str) -> str:
+    key = "-".join(norm(text).replace("_", " ").replace("-", " ").split())
+    if key in HEALTH:
+        return HEALTH[key]
+    raise Stop(2, f'"{text}" is not a health: use on-track, at-risk or off-track')
+
+
 def given(text: str) -> str:
     if not text.strip():
         raise argparse.ArgumentTypeError("is empty")
@@ -720,13 +752,35 @@ def cmd_users(args) -> None:
     show(args, "users", "\n".join(columns(rows)) if rows else "no users", cat.users)
 
 
+def update_head(update: dict | None) -> str:
+    if not update:
+        return "no update"
+    parts = [f'update {day(update["createdAt"])}', HEALTH_NAMES.get(update.get("health"), "no health")]
+    if update.get("user"):
+        parts.append(f'by {who(update["user"])}')
+    return " · ".join(parts)
+
+
+def all_projects() -> list[dict]:
+    page = client.graphql(DOCUMENTS["Projects"])["projects"]
+    nodes = list(page["nodes"])
+    while page["pageInfo"]["hasNextPage"]:
+        page = client.graphql(DOCUMENTS["Projects"], {"after": page["pageInfo"]["endCursor"]})["projects"]
+        nodes += page["nodes"]
+    return nodes
+
+
 def cmd_projects(args) -> None:
-    cat = catalog()
-    team = find_team(cat, args.team) if args.team else None
-    projects = [p for p in cat.projects if not team or any(t["id"] == team["id"] for t in p["teams"]["nodes"])]
+    team = find_team(catalog(), args.team) if args.team else None
+    projects = [p for p in all_projects() if not team or any(t["id"] == team["id"] for t in p["teams"]["nodes"])]
     rows = [(p["name"], (p.get("status") or {}).get("name", ""), ",".join(t["key"] for t in p["teams"]["nodes"]),
-             p["url"]) for p in projects]
-    show(args, "projects", "\n".join(columns(rows)) if rows else "no projects", projects)
+             update_head(p.get("lastUpdate")), p["url"]) for p in projects]
+    lines = []
+    for project, line in zip(projects, columns(rows) if rows else []):
+        lines.append(line)
+        body = (project.get("lastUpdate") or {}).get("body") or ""
+        lines += indented(body, 2)
+    show(args, "projects", "\n".join(lines) or "no projects", projects)
 
 
 def cmd_issue(args) -> None:
@@ -860,6 +914,10 @@ def cmd_project(args) -> None:
     plan = project.get("content") or ""
     lines = [" · ".join(head), project["url"], f'Summary: {project.get("description") or "none"}', ""]
     lines += ["Plan:", *indented(plan, 2)] if plan.strip() else ["Plan: none"]
+    update = project.get("lastUpdate")
+    lines += ["", f"Latest {update_head(update)}" if update else "Latest update: none"]
+    if update:
+        lines += [update["url"], *indented(update.get("body") or "", 2)]
     show(args, slug(project["name"]), "\n".join(lines), project)
 
 
@@ -1061,6 +1119,42 @@ def cmd_set_plan(args) -> None:
     show(args, slug(project["name"]), "\n".join(lines), {**answer, "oldPlan": str(saved) if saved else None})
 
 
+def find_project_status(text: str) -> dict:
+    statuses = sorted(client.graphql(DOCUMENTS["ProjectStatuses"])["projectStatuses"]["nodes"],
+                      key=lambda s: s["position"])
+    hits = [s for s in statuses if norm(s["name"]) == norm(text)]
+    if len(hits) == 1:
+        return hits[0]
+    listed = ", ".join(s["name"] for s in hits or statuses) or "none"
+    if hits:
+        raise Stop(3, f'"{text}" matches {len(hits)} project statuses: {listed}')
+    raise Stop(3, f'no project status "{text}". The statuses: {listed}')
+
+
+def cmd_project_status(args) -> None:
+    cat = catalog()
+    guard_actor(cat)
+    found = find_project(cat, args.name)
+    status = find_project_status(args.status)
+    answer = mutate("ProjectUpdate", {"id": found["id"], "input": {"statusId": status["id"]}})
+    old = (found.get("status") or {}).get("name") or "none"
+    new = (answer["project"].get("status") or {}).get("name") or status["name"]
+    show(args, slug(found["name"]), f'{found["name"]}: status {old} to {new}', answer)
+
+
+def cmd_project_update(args) -> None:
+    health = parse_health(args.health)
+    body = read_text(None, args.file, "update")
+    cat = catalog()
+    guard_actor(cat)
+    found = find_project(cat, args.name)
+    guard_text(body, cat)
+    answer = mutate("ProjectUpdateCreate", {"input": {"projectId": found["id"], "body": body, "health": health}})
+    posted = answer["projectUpdate"]
+    text = f'posted an update on {found["name"]}, {HEALTH_NAMES[health]}, as {cat.viewer["name"]}\n{posted["url"]}'
+    show(args, slug(found["name"]), text, answer)
+
+
 def parser() -> Parser:
     common = Parser(add_help=False)
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print the data as JSON")
@@ -1108,7 +1202,8 @@ def parser() -> Parser:
     made.add_argument("--all", action="store_true", help="closed issues too")
     made.add_argument("--limit", type=int, default=50, metavar="N", help=f"at most {MAX_LIST}")
 
-    command("project", cmd_project, "a project and its Plan").add_argument("name", help="its name or link")
+    command("project", cmd_project, "a project, its Plan and its latest update").add_argument(
+        "name", help="its name or link")
     command("recurring", cmd_recurring, "a team's recurring issues").add_argument("--team", type=given)
 
     made = command("download", cmd_download, "a file uploaded to Linear, such as an image in a description")
@@ -1144,6 +1239,15 @@ def parser() -> Parser:
 
     made = command("set-plan", cmd_set_plan, "replace a project's Plan; the old one is saved first")
     made.add_argument("name", help="the project's name or link")
+    made.add_argument("--file", required=True, metavar="FILE", help="Markdown in a UTF-8 file, - for stdin")
+
+    made = command("project-status", cmd_project_status, "set a project's status")
+    made.add_argument("name", help="the project's name or link")
+    made.add_argument("status", type=given, help="a project status of the workspace, such as In Progress")
+
+    made = command("project-update", cmd_project_update, "post a project update with its health")
+    made.add_argument("name", help="the project's name or link")
+    made.add_argument("--health", required=True, type=given, help="on-track, at-risk or off-track")
     made.add_argument("--file", required=True, metavar="FILE", help="Markdown in a UTF-8 file, - for stdin")
 
     for name in ("delete", "archive"):

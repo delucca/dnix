@@ -1,23 +1,25 @@
 # What a tracker skill provides
 
-`organize-work` reaches the tracker through one skill: the one its `tracker` setting names, `use-linear` when unset. This file is the contract between the two. The table says what `organize-work` asks for and how `use-linear` does it. Another tracker skill does the same operations its own way and says how in its own text. Linear's ideas stay as they are (Triage, a project's Plan, recurring issues): only the way in changes.
+`organize-work` reaches the tracker through one skill: the one its `tracker` setting names, `use-linear` when unset. This file is the contract between the two. The table says what `organize-work` asks for and how `use-linear` does it. Another tracker skill does the same operations its own way and says how in its own text. Linear's ideas stay as they are (Triage, a project's Plan and updates, recurring issues): only the way in changes.
 
 ## Operations
 
 | Operation | What it gives or does | With `use-linear` |
 |---|---|---|
 | **identity** | The name the skill writes as, its kind (`application` or `person`) and the workspace, asked of the tracker at that moment | `whoami`: `NAME (application\|person) in WORKSPACE` |
-| **names** | The teams and each team's states; a team's labels with their groups; a team's projects with their status; the users, with agents told apart from people | `teams`, `labels --team`, `projects --team`, `users` |
+| **names** | The teams and each team's states; a team's labels with their groups; a team's projects with their status and latest update; the users, with agents told apart from people | `teams`, `labels --team`, `projects --team`, `users` |
 | **read an issue** | Its fields, its description, who made it, and its comments, each with its author and date. Says when older comments were left out | `issue ID --comments N`: 50 by default, at most 250 |
 | **list open issues** | A team's open issues, each with its identifier, title, state, assignee, labels, project, due date and the days it was created and last changed, narrowed by state, label, assignee (a name or nobody), project or due date. Says when the list was cut | `issues --team`: 50 by default, `--limit` up to 250, "and more match" when cut; `--json` for the day of the last change, `query` for the day it was created |
 | **list recurring issues** | A team's recurring issues, each with its description | `recurring --team`: the first 100, with no note past that |
-| **read a project** | A project's status, its teams and its Plan | `project NAME` |
+| **read a project** | A project's status, its teams, its Plan and its latest update: date, health (On track, At risk or Off track) and body | `project NAME` |
 | **wider reads** | Three reads the list does not cover, the first two with the fields the list gives: every open issue of a team, past the list's cut; a team's issues completed or canceled in the last 30 days; the newest comment signed as you, in a team, that opens with a given line | `query`, which only reads, page after page until none is left |
 | **create** | A new issue in a team with the fields given, or a sub-issue under a parent | `create --team`, `create --parent` |
 | **comment** | A new comment on an issue | `comment ID` |
 | **update** | Changes the fields named and no other: state, a label added, a label removed, assignee, due date, priority, project, title, description | `update ID` with `--state`, `--add-label`, `--remove-label`, `--assignee`, `--due`, `--priority`, `--project`, `--title`, `--description` |
 | **move team** (optional) | Moves an issue to another team | none |
 | **set plan** (optional) | Replaces a project's Plan | `set-plan NAME --file` |
+| **set project status** (optional) | Moves a project to another of the workspace's project statuses | `project-status NAME STATUS` |
+| **post project update** (optional) | Posts a project update with a health and a body | `project-update NAME --health on-track --file` |
 
 Where an optional operation is missing, `organize-work` proposes the change and the person makes it in Linear. A tracker may have only some of the three wider reads, and `organize-work` goes on with less: without every open issue, it asks before creating anything; without the closed ones, it says the counts are partial; without the comment search, it says no earlier digest could be read. Where any other operation is missing, it stops that step.
 
