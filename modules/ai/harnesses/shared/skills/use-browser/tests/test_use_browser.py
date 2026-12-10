@@ -70,12 +70,13 @@ class DebugChrome:
     """Stands in for the debug Chrome's tabs: id to the id of the tab that opened it."""
 
     def __init__(self, **tabs):
-        self.tabs, self.made = tabs, 0
+        self.tabs, self.made, self.where = tabs, 0, []
 
     def call(self, method, port=None, **params):
         if method == "Target.getTargets":
-            return {"targetInfos": [{"type": "page", "targetId": t, "openerId": o} if o else {"type": "page", "targetId": t} for t, o in self.tabs.items()]}
-        assert (method, params["background"]) == ("Target.createTarget", True)
+            return {"targetInfos": [{"type": "page", "targetId": t, "url": f"http://{t}/", **({"openerId": o} if o else {})} for t, o in self.tabs.items()]}
+        assert method == "Target.createTarget"
+        self.where.append({k: v for k, v in params.items() if k != "url"})
         self.made += 1
         self.tabs[f"made{self.made}"] = None
         return {"targetId": f"made{self.made}"}
@@ -196,6 +197,7 @@ class UseBrowserTest(unittest.TestCase):
             self.assertEqual(run(fake, "--signed-in", "--chrome", *command)[0], 0)
         self.assertEqual(fake.sent("debug"), ["close", "tab keep live", "open http://a/", "open http://b/", "click @e1"])
         self.assertEqual(self.chrome.tabs, {"users": None, "made1": None})
+        self.assertEqual(self.chrome.where, [{"background": True}])
         binding = json.loads(next(ub.SOCKETS.glob("*.target")).read_text())
         self.assertEqual(binding, {"targetId": "made1", "url": "about:blank", "pinned": True})
 
@@ -268,6 +270,56 @@ class UseBrowserTest(unittest.TestCase):
                      ["state", "save", "/tmp/a"], ["chrome_up"], ["tab", "new", "http://a/"]):
             (code, _, _), fake, started, _ = self.linux("--signed-in", "--chrome", *argv)
             self.assertEqual((code, fake.calls, started), (2, [], []), argv)
+
+    def test_linux_gives_each_tab_a_window_so_it_stays_visible(self):
+        (code, _, _), _, _, _ = self.linux("--signed-in", "--chrome", "open", "http://a/")
+        self.assertEqual((code, self.chrome.where), (0, [{"newWindow": True}]))
+
+    def test_a_hung_tab_is_replaced_by_one_on_the_same_page(self):
+        class Hung(Fake):
+            def __call__(self, command, **kw):
+                done = super().__call__(command, **kw)
+                if command[-1] == "hang":
+                    done.returncode, done.stderr = 1, "tab is not responding and did not recover after activation"
+                return done
+        fake = Hung()
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        code, _, err = run(fake, "--signed-in", "--chrome", "click", "hang")
+        self.assertEqual(code, 1)
+        self.assertIn("http://made1/ opened in a new one", err)
+        self.assertEqual(set(self.chrome.tabs), {"users", "made2"})
+        self.assertEqual(fake.sent("debug")[-4:], ["click hang", "close", "tab keep live", "open http://made1/"])
+        self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "hang")[0], 1)
+        self.assertEqual(fake.sent("debug")[-2:], ["open http://made2/", "open hang"])
+
+    def test_linux_has_no_lightpanda_with_sign_ins(self):
+        fake = Fake()
+        code, _, err = run(fake, "--signed-in", "open", "http://a/", platform="linux")
+        self.assertEqual((code, fake.calls), (2, []))
+        self.assertIn("--signed-in --chrome", err)
+
+    def test_linux_clears_the_files_of_dead_daemons_only(self):
+        live = socket.socket(socket.AF_UNIX)
+        self.addCleanup(live.close)
+        live.bind(str(ub.SOCKETS / "ub-live-debug.sock"))
+        live.listen()
+        dead = socket.socket(socket.AF_UNIX)
+        dead.bind(str(ub.SOCKETS / "ub-dead-debug.sock"))
+        dead.close()
+        new = socket.socket(socket.AF_UNIX)
+        new.bind(str(ub.SOCKETS / "ub-new-debug.sock"))
+        new.close()
+        for session in ("ub-live-debug", "ub-dead-debug", "ub-new-debug"):
+            for kind in ("pid", "version", "config", "target", "lock"):
+                (ub.SOCKETS / f"{session}.{kind}").write_text("x")
+        old = ub.time.time() - 3600
+        for path in ub.SOCKETS.glob("ub-[ld]*"):
+            ub.os.utime(path, (old, old), follow_symlinks=False)
+        self.linux("open", "http://a/")
+        left = sorted(p.name for p in ub.SOCKETS.iterdir() if p.name.startswith("ub-") and "-light" not in p.name)
+        self.assertEqual([n for n in left if n.startswith("ub-dead")], ["ub-dead-debug.lock", "ub-dead-debug.target"])
+        self.assertEqual(len([n for n in left if n.startswith("ub-live")]), 6)
+        self.assertEqual(len([n for n in left if n.startswith("ub-new")]), 6)
 
     def test_headless_chrome_starts_once(self):
         fake = Fake()

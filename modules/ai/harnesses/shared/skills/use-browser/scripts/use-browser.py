@@ -51,6 +51,11 @@ SIGN_IN_VERBS = {"cookies", "storage", "auth", "batch", "network"}
 PICTURES = {"screenshot", "pdf", "record"}
 POINTER = {"click", "dblclick", "hover", "check", "uncheck"}
 OPEN = {"open", "goto", "navigate"}
+# agent-browser's files that describe only a running daemon; its .target, .settings and .lock outlive it.
+DAEMON_FILES = ("sock", "port", "pid", "version", "config", "stream", "engine", "provider", "extensions")
+# Seconds a new daemon may take between making its socket and listening on it.
+DAEMON_START = 60
+HUNG = "tab is not responding"
 CAN_ASK = POINTER | OPEN | {"press", "select", "fill", "type", "find", "eval", "batch", "reload", "keyboard", "mouse"}
 
 REF = re.compile(r"@?e\d+")
@@ -202,6 +207,24 @@ class Browser:
             fail(f"`{args[0]}` failed: {(done.stderr or done.stdout).strip()}", 1)
 
 
+def clear_dead_daemons():
+    """A sandboxed command ends its daemons without letting them remove their files. A daemon is dead when its socket refuses.
+
+    agent-browser's own cleanup judges by pid, which a daemon in another sandbox hides.
+    """
+    for sock in SOCKETS.glob("ub-*.sock"):
+        try:
+            if time.time() - sock.lstat().st_mtime < DAEMON_START:
+                continue
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.connect(str(sock))
+        except ConnectionRefusedError:
+            for kind in DAEMON_FILES:
+                sock.with_suffix(f".{kind}").unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 @contextlib.contextmanager
 def holding(browser, command):
     """Let one agent at a time use the browser with the saved sign-ins, from its `open` to its `close`."""
@@ -303,12 +326,26 @@ class SignedTab:
         if bound and command[0] not in OPEN:
             fail("your tab was closed. Open the page again with `open`.", 1)
         self.browser.run("close", capture=True)
-        tab = chrome_call("Target.createTarget", self.browser.port, url="about:blank", background=True)["targetId"]
+        # A tab behind another is hidden, and a hidden page runs no animation frame, so menus such as Linear's never open.
+        # On Linux the browser is the agent's own, so each tab gets a window of its own and stays visible.
+        where = {"background": True} if sys.platform == "darwin" else {"newWindow": True}
+        tab = chrome_call("Target.createTarget", self.browser.port, url="about:blank", **where)["targetId"]
         SOCKETS.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.first.write_text(tab)
         self.binding.write_text(json.dumps({"targetId": tab, "url": "about:blank", "pinned": True}))
         # Chrome slows a tab that is not in front to seconds per command.
         self.browser.must("tab", "keep", "live")
+
+    def reopen(self):
+        """Closes a tab that stopped answering and opens its page in a new one. Returns the page's address."""
+        bound = self.bound()
+        url = next((tab["url"] for tab in self.tabs() if tab["targetId"] == bound), "about:blank")
+        with contextlib.suppress(OSError):
+            debug_chrome(f"close/{bound}", self.browser.port)
+        self.binding.unlink(missing_ok=True)
+        self.ready(["open"])
+        self.browser.must("open", url)
+        return url
 
     def tabs(self):
         return [target for target in chrome_call("Target.getTargets", self.browser.port)["targetInfos"] if target["type"] == "page"]
@@ -330,8 +367,20 @@ def run_chrome(browser, command, yes):
     if browser.lane == "debug":
         if command[:2] == ["tab", "new"]:
             fail("a new tab would take the user's screen. Use `open` in this one, or `--agent NAME` for a second.")
-        SignedTab(browser).ready(command)
-    code = browser.run(*command).returncode
+        tab = SignedTab(browser)
+        tab.ready(command)
+        done = browser.run(*command, capture=True)
+        sys.stdout.write(done.stdout)
+        sys.stderr.write(done.stderr)
+        if HUNG in done.stdout + done.stderr:
+            url = tab.reopen()
+            if command[0] not in OPEN:
+                fail(f"the tab stopped answering, so it was closed and {url} opened in a new one. "
+                     "Take a new snapshot and repeat the command.", 1)
+            done = browser.run(*command)
+        code = done.returncode
+    else:
+        code = browser.run(*command).returncode
     if yes:
         box = browser.ask("dialog", "status")
         if box.get("hasDialog"):
@@ -424,6 +473,11 @@ def main():
             fail("the signed-in Chrome is a service that is always on. There is nothing to start.")
         if args[0] in SIGN_IN_VERBS:
             fail(f"`{args[0]}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in --chrome.")
+    if sys.platform != "darwin":
+        if lane == "signed":
+            fail("on Linux the sandbox ends this browser with each command, so its page and new sign-ins are lost. "
+                 "Use --signed-in --chrome, whose sign-ins persist.")
+        clear_dead_daemons()
     browser = Browser(lane, agent)
     with holding(browser, args) if lane == "signed" else contextlib.nullcontext():
         if args[0] == "close":

@@ -21,7 +21,7 @@ python3 {baseDir}/scripts/use-browser.py close
 
 The page stays open between calls. Take a new snapshot after the page changes, because refs go stale. Check that an action worked by reading the page, since `Done` only means the input was sent. Run `close` when you finish.
 
-**Linux agent machines:** each Bash command runs in its own sandbox, which ends the browser daemon, so `@eN` refs last for one command ("Unknown ref"). Only the page in `--signed-in --chrome` stays, since that browser is a service; any other browser closes with the command, so open its page and act in one command. Act with a locator or a CSS selector instead: `find text "Continue" click`, `find label "Email" fill "x"`, `find placeholder "Search" fill "q"`, `find role button click --name Submit`, `fill 'input[type=email]' "x"`, `press Enter`. Or run `snapshot -i` and the ref action in the same command.
+**Linux agent machines:** each Bash command runs in its own sandbox, which ends the browser daemon, so `@eN` refs last for one command ("Unknown ref"). Only the page in `--signed-in --chrome` stays, with its open menus and unsaved forms, since that browser is a service; any other browser closes with the command, so open its page and act in one command. Act with a locator or a CSS selector instead: `find text "Continue" click`, `find label "Email" fill "x"`, `find placeholder "Search" fill "q"`, `find role button click --name Submit`, `fill 'input[type=email]' "x"`, `press Enter`. Or run `snapshot -i` and the ref action in the same command. In apps such as Linear, `press Escape` closes a form you have not saved, not only the menu.
 
 ## Pick the browser
 
@@ -29,7 +29,7 @@ The page stays open between calls. Take a new snapshot after the page changes, b
 |---|---|---|
 | none | Lightpanda, no sign-ins | Everything first: reading, links, forms, uploads, local apps |
 | `--chrome` | Headless Chrome, no sign-ins | Only the cases below |
-| `--signed-in` | Lightpanda with the user's saved sign-ins | Pages behind one of the user's sign-ins |
+| `--signed-in` | Lightpanda with the user's saved sign-ins. macOS only: on Linux it would close with each command | Pages behind one of the user's sign-ins |
 | `--signed-in --chrome` | macOS: the debug Chrome the user signed in to. Linux: your own persistent Chrome | Only the cases below, on a signed-in page |
 | `--safari` | The Safari the user has open | Only when the user names Safari, or a site accepts only its sign-in |
 
@@ -69,7 +69,7 @@ Open the saved picture with `Read`.
 `--signed-in --chrome` differs by system:
 
 - **macOS:** a background tab of the Chrome started by `chrome_up`, which takes the user's screen when it starts. The sign-ins are the user's.
-- **Linux:** your own persistent headless Chrome, the `narya-browser` service, outside the sandbox. The script reaches it through the socket `~/.agent-browser/chrome/cdp.sock` (`USE_BROWSER_CDP_SOCKET` overrides it). Sign-ins persist across turns and restarts, and its tabs take no one's screen. `cookies`, `storage`, `auth`, `batch`, `network`, `chrome_up` and `tab new` are refused. With no socket the script names the service: you cannot start it, so tell the person to deploy or restart it.
+- **Linux:** your own persistent Chrome, the `narya-browser` service, outside the sandbox. The script reaches it through the socket `~/.agent-browser/chrome/cdp.sock` (`USE_BROWSER_CDP_SOCKET` overrides it). Sign-ins persist across turns and restarts. Its screen is no one's, so each agent's tab gets a window of its own and stays visible: a hidden tab runs no animation, and menus would not open. When a command says the tab stopped answering, the script has closed it and opened its page in a new one: take a new snapshot. `cookies`, `storage`, `auth`, `batch`, `network`, `chrome_up` and `tab new` are refused. With no socket the script names the service: you cannot start it, so tell the person to deploy or restart it.
 
 ```bash
 python3 {baseDir}/scripts/use-browser.py --signed-in open https://example.com/orders
