@@ -292,6 +292,24 @@ class UseBrowserTest(unittest.TestCase):
         self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "hang")[0], 1)
         self.assertEqual(fake.sent("debug")[-2:], ["open http://made2/", "open hang"])
 
+    def test_linux_keeps_the_daemon_outside_the_sandbox_when_the_service_runs(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        service = socket.socket(socket.AF_UNIX)
+        self.addCleanup(service.close)
+        service.bind(str(Path(folder.name) / "daemons.sock"))
+        asked = []
+        env = {"USE_BROWSER_DAEMONS_SOCKET": service.getsockname()}
+        with patch.object(ub, "start_outside", lambda sock, session: asked.append(session)):
+            (code, _, _), fake, _, _ = self.linux("--signed-in", "--chrome", "open", "http://a/", env=env)
+            self.assertEqual(code, 0)
+            self.assertTrue(all(c[3:6] == ["--cdp", "9222", "--pin-tab"] for c in fake.commands))
+            self.assertEqual(fake.sent("debug"), ["tab keep live", "open http://a/"])
+            self.assertTrue(asked and all(s.endswith("-debug") for s in asked))
+            asked.clear()
+            (code, _, _), fake, _, _ = self.linux("--signed-in", "--chrome", "close", env=env)
+            self.assertEqual((code, fake.sent("debug"), asked), (0, [], []))
+
     def test_linux_has_no_lightpanda_with_sign_ins(self):
         fake = Fake()
         code, _, err = run(fake, "--signed-in", "open", "http://a/", platform="linux")

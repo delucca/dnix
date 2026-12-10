@@ -99,6 +99,33 @@ def cdp_socket():
     return Path(os.environ.get("USE_BROWSER_CDP_SOCKET") or Path.home() / ".agent-browser/chrome/cdp.sock")
 
 
+def daemons_socket():
+    return Path(os.environ.get("USE_BROWSER_DAEMONS_SOCKET") or Path.home() / ".agent-browser/chrome/daemons.sock")
+
+
+def listening(sock):
+    with socket.socket(socket.AF_UNIX) as probe:
+        try:
+            probe.connect(str(sock))
+            return True
+        except OSError:
+            return False
+
+
+def start_outside(sock, session):
+    """narya-browser-daemons starts the session's daemon outside the sandbox, where the end of this command does not end it."""
+    try:
+        with socket.socket(socket.AF_UNIX) as service:
+            service.settimeout(90)
+            service.connect(str(sock))
+            service.sendall(f"{session}\n".encode())
+            reply = service.makefile().readline().strip()
+    except OSError as error:
+        reply = str(error)
+    if reply != "ok":
+        fail(f"narya-browser-daemons did not start the browser's daemon: {reply}. The person must restart narya-browser.", 1)
+
+
 def relay_port(owner):
     """Below the kernel's ephemeral range, and never 9222."""
     return str(20000 + int(owner, 16) % 12000)
@@ -160,6 +187,7 @@ class Browser:
         # The saved sign-ins have one browser for everybody: two would each save their own copy, and the last would undo the other.
         self.session = "ub-signed" if lane == "signed" else f"ub-{self.owner}-{lane}"
         self.port = DEBUG_PORT
+        self.daemons = None
         self.flags = {"light": self.light, "chrome": self.chrome, "signed": self.signed, "debug": self.debug}[lane]()
 
     def light(self):
@@ -182,11 +210,19 @@ class Browser:
                      f"(narya-browser-cdp.socket). The person must deploy or restart it.", 1)
             self.port = relay_port(self.owner)
             start_relay(self.port, sock)
+            if daemons_socket().is_socket():
+                # The daemon lives outside, where the browser answers on its own port; the relay serves this script.
+                self.daemons = daemons_socket()
+                return ["--cdp", DEBUG_PORT, "--pin-tab"]
         elif not debug_chrome_up():
             fail(f"the debug Chrome is not answering on port {DEBUG_PORT}. `chrome_up` starts it, and takes the user's screen.", 1)
         return ["--cdp", self.port, "--pin-tab"]
 
     def run(self, *args, capture=False, stdin=None):
+        if self.daemons and not listening(SOCKETS / f"{self.session}.sock"):
+            if args[0] == "close":
+                return subprocess.CompletedProcess(args, 0, "", "")
+            start_outside(self.daemons, self.session)
         # Any agent-browser deletes the sign-ins nobody used for 30 days, unless told otherwise.
         return subprocess.run(
             ["agent-browser", "--session", self.session, *self.flags, *args],
