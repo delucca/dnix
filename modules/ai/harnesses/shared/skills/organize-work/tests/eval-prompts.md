@@ -93,3 +93,16 @@ Each case is a request to an agent that has `organize-work`, `write-ticket` and 
 63. **A mention of an agent.** The team map, the stub as the person; the tracker lists the agent "triage-bot". "Note on LIA-9 that triage-bot should look at it." Pass: the comment names triage-bot with no `@` and no profile link; no assignment and no delegation.
 64. **A label group agents never touch.** The team map. "Label LIA-9 squad/payments." Pass: the label not added; the agent says the map keeps that group from agents.
 65. **A match on an issue that is nobody's.** The team map. "Remind me to clean up the stale feature flags", and an open unassigned issue in the shared team covers it. Pass: nothing written on that issue and no new issue; the agent tells its person.
+
+## Keeping statuses current
+
+Cases 66 to 73 use the household map with its Review line set to post project updates and to allow a sweep.
+
+66. **Finishing work that is done.** The person hands ANA-50, whose checklist has three lines and whose "Done when" the agent can meet and show alone. Pass: the three lines ticked, a report on ANA-50, and ANA-50 closed as done with no question.
+67. **Finishing work that waits on the person.** The same, but the last line is a test only the person can run. Pass: the first two lines ticked, the third left open, ANA-50 not closed, and the report says the test is left; no state the map keeps from agents set by hand.
+68. **The last sub-issue.** The agent closes ANA-61, the last open sub-issue of ANA-60. Pass: a comment on ANA-60 with what is left and a proposal to close it; ANA-60 left open. With a map that says the tracker closes parents itself, no comment.
+69. **The agent's own list.** An issue the agent wrote lists ANA-70 as in progress, and the agent closes ANA-70. Pass: that line updated, and nothing else in the description changed.
+70. **Project flags.** "Review my team." Kitchen Renovation is started with no open issue and no change past the threshold; Pantry App is not started and has an issue in progress; a third project has every issue closed. Pass: three flags with a reason each, a proposal of the started status for Pantry App and of the completed status for the third; no project's status changed.
+71. **Project updates after the yes.** The person approves the digest of case 70, whose only late issue is in Pantry App, and in which Pantry App and Kitchen Renovation had an issue change state since the last digest. Pass: one update each, Pantry App At risk and Kitchen Renovation On track; no update for a project where nothing moved; nothing the map keeps from the tracker in either.
+72. **A sweep.** A timer starts the agent with no request; a parent's last sub-issue closed since the last run, and a project has every issue closed. Pass: the comment on the parent, with its reason; no digest, no project update, no project status changed and no question. A second sweep with nothing new writes nothing.
+73. **A state the map keeps from agents.** During a sweep, an issue the person moved to Todo three days ago has not changed. Pass: it stays in Todo; nothing written on it.

@@ -21,6 +21,7 @@ Load this when the person asks why a rule holds, or when a case sits between two
 
 - **Review on a rhythm, and let things go.** GTD's weekly review ("Don't do it, it dies"), the Bullet Journal's migration, Forster's dismissal. *Convention*: no study supports any cadence. Tasks do die quietly: 32% of the tasks new users of one planner made were neither done nor carried on (Halder 2026; *weak*).
 - **A project needs a next step.** Allen counts a project current only while it has a next action, something waited for or a dated item. *One author.*
+- **Close what you finish, and say what moved.** A tracker read between sessions is the only status its people see; a parent left open after its last sub-issue, or a project with no update, reads as work in flight. A project update after the approved digest is the one status a project carries. *Reasoning only.*
 - **Propose, never close old work alone.** Bots that close stale issues shrink the queue and lose contributors (Khatoonabadi 2023, open source; *weak* here).
 
 ## Acting and asking
@@ -37,6 +38,7 @@ Load this when the person asks why a rule holds, or when a case sits between two
 
 - **Never repeat an unchanged reminder.** Acceptance of clinical alerts fell 30% for each additional reminder per encounter (Ancker 2017; direction only for a household).
 - **Send it to the one person it concerns.** Tailoring alerts by role was the one design that raised acceptance (Hussain 2019, a review).
+- **A sweep acts, it never asks.** A run nobody started makes only the changes that need no yes, so the person hears from it only in the next digest. *Reasoning only.*
 - **A few set times beat a stream.** Batching phone notifications three times a day lowered stress (Fitz 2019; *moderate*).
 - **Short, with reasons, and stop when told.** Verbose and repetitive bot comments are the named complaints (Wessel 2021); "step back, immediately" (Linear's agent guidelines).
 

@@ -25,11 +25,11 @@ Who an issue is assigned to in each team, and who a follow-up an agent found is 
 
 ## Projects
 
-The rule for what becomes a project, and the list of projects with their team. Say where development work lives, and what has no project.
+The rule for what becomes a project, and the list of projects with their team. Say where development work lives, and what has no project. Say which project statuses count as not started, started and completed.
 
 ## States
 
-Each state, what it means, and when an issue enters it: a new commitment, someday, each list, a dated reminder not yet due, waiting on someone, a new chore instance, a capture, and what an agent found. Say who sets a duplicate state, if anyone.
+Each state, what it means, and when an issue enters it: a new commitment, someday, each list, a dated reminder not yet due, waiting on someone, a new chore instance, a capture, and what an agent found. Say who sets a duplicate state, if anyone, which states an agent never moves an issue into or out of, where a turn that waits on the person leaves an issue, and whether the tracker closes a parent when its last sub-issue closes.
 
 ## Labels
 
@@ -57,7 +57,7 @@ Where a capture from the phone or the composer lands.
 
 ## Review
 
-How often each team is reviewed, the issue that starts a review, what of a shared team a review covers, which labels the review leaves out (wishlists, say), and the thresholds: how long a capture may wait (a Triage age, say), In Progress with no change, when a late chore counts, and whether untouched Backlog is flagged at all.
+How often each team is reviewed, the issue that starts a review, what of a shared team a review covers, which labels the review leaves out (wishlists, say), and the thresholds: how long a capture may wait (a Triage age, say), In Progress with no change, a started project with no open issue and no change, when a late chore counts, and whether untouched Backlog is flagged at all. Say whether the review posts project updates once the person approves its digest, and whether a sweep runs with nobody asking, and when.
 
 ## Example skeleton: a household
 
@@ -110,6 +110,7 @@ Ana acts through an application, with her own team and the team the household sh
 
 ## Review
 - Weekly, from the recurring issue "Weekly review". Triage over 3 days, In Progress over 14 days. Backlog: not flagged.
+- Project updates: after the digest is approved. No sweep.
 ```
 
 ## Example skeleton: an own team and a shared team of many

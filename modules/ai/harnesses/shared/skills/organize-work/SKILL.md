@@ -84,7 +84,10 @@ Decide for yourself when to ask. Act alone when the change is small, easy to und
 
 | Change on your own judgment | Default |
 |---|---|
-| Move your own conversation's issue among Todo, In Progress and Waiting | alone |
+| Move your own conversation's issue among the states the map lets an agent set | alone |
+| Move an issue into or out of a state the map keeps from agents, or change a state a person set on an issue you are not working on | never |
+| Tick a checklist line for work you finished; update a line you wrote that names an issue you closed | alone |
+| Comment on a parent whose last open sub-issue you closed, proposing to close it | alone |
 | Fill a blank field: a label from the map, the one project that fits, a date the person gave | alone, and report |
 | Replace a field someone set: a project, a date, a label | ask |
 | Point to a likely duplicate: a comment naming the other issue | alone, and report |
@@ -94,9 +97,18 @@ Decide for yourself when to ask. Act alone when the change is small, easy to und
 | Rewrite a description or a Plan you did not write | ask |
 | Move to another team | ask; where the tracker cannot move a team, propose it, and the person does it in Linear |
 | Mark as duplicate, merge | never asked of a tracker: propose it, and the person does it in Linear. Never set the Duplicate state by hand: it would leave the duplicate unlinked |
-| Assign or delegate to an agent, delete, archive, settings, projects, labels, recurring issues | never |
+| Change a project's status, dates or lead | ask, in the review |
+| Post a project update | only after your person approves the review's digest |
+| Assign or delegate to an agent, delete, archive, settings, create a project, labels, recurring issues | never |
 
-**When you sign as your person,** the tracker shows your writes and theirs under one name, so nothing proves that an issue, a description or a piece of work is yours. The rows that rest on that go to ask: split into sub-issues, close as done, and any rewrite.
+**When you sign as your person,** the tracker shows your writes and theirs under one name, so nothing proves that an issue, a description or a piece of work is yours. The rows that rest on that go to ask: split into sub-issues, close as done, and any rewrite, a ticked line included.
+
+**When you finish work on an issue you worked on,** before your last message:
+
+1. **Tick** the checklist lines you finished, and only those.
+2. **Close it as done** when its "Done when" is met and nothing waits on your person: a deploy, a test they run, a decision. Otherwise leave its state where the map says a turn that waits on your person leaves it, and say on the issue what is left.
+3. **Check the parent** when it was the parent's last open sub-issue: comment on the parent with what is left of its "Done when" and propose closing it. Never close it. Skip this where the map says the tracker closes a parent itself.
+4. **Update your own lines:** where a line you wrote names the issue you closed (a checklist of yours, a list you keep in an issue of yours), bring that line up to date.
 
 ## Review a team
 
@@ -106,10 +118,11 @@ Run it when your person asks ("review my team", "what's late", "tidy the backlog
 2. **Read** through the tracker:
    - the open issues, all of them: when the list comes back cut, read the rest through the wider read;
    - the issues completed or canceled in the last 30 days;
-   - the recurring issues and the team's active projects, so a project with no issue at all is seen;
+   - the recurring issues and the team's projects, each with its status, its last change and its latest update, so a project with no issue at all is seen;
+   - every issue of each of those projects, open and closed, with the days each was started, completed or canceled;
    - the last recorded digest for this team: the newest comment signed as you that opens with `Review of <TEAM>`. With none, say there is no baseline. A review given only in a reply leaves none.
 
-   When a read comes back partial, say the counts are partial, and leave out the flags that rest on something being absent (a project with no next step, duplicates).
+   When a read comes back partial, say the counts are partial, and leave out the flags that rest on something being absent (a project with no next step or no open issue, a project whose every issue is closed, duplicates).
 3. **Flag**, with the map's thresholds:
    - Captures waiting past the map's threshold, when it sets one.
    - Late, when the issue is owed or is not a chore.
@@ -117,13 +130,17 @@ Run it when your person asks ("review my team", "what's late", "tidy the backlog
    - In Progress with no change past its threshold.
    - Waiting with no due date, or one that passed: no next check.
    - An active project with no open issue but someday ones, and nothing dated. Count every open issue of the project, whoever holds it, and name only what is in scope.
+   - A project in a started status with no open issue, where neither it nor any of its issues changed past the map's threshold.
+   - A project not yet started with an issue that has started: propose its started status.
+   - A project whose every issue is closed: propose its completed status.
    - Backlog untouched past its threshold, only when the map sets one, and never a someday item, a chore instance or anything with a due date ahead: propose, never close.
    - A follow-up or renewal with no date.
    - Likely duplicates.
    - The open count against the last recorded digest, with that digest's date.
-4. **Write one digest,** opening with its marker line: the counts; then each flag with its issue and a one-line reason; then the proposals in groups, each answered in one line; then what could not be read. A flag unchanged since the last recorded digest goes in one line under "Unchanged", never in full again.
+4. **Write one digest,** opening with its marker line: the counts; then each flag with its issue and a one-line reason; then the proposals in groups, each answered in one line, a project's status among them; then, when the map asks for project updates, the updates you would post; then what could not be read. A flag unchanged since the last recorded digest goes in one line under "Unchanged", never in full again.
 5. **Send it to your person only:** as a comment on the review issue they handed you when that issue is your person's own (assigned to them, in their own team) and the map allows it; otherwise in your reply.
-6. **Apply what your person approves:** read each issue again first, skip any that changed since the digest and say so, then report what changed.
+6. **Apply what your person approves:** read each issue and project again first, skip any that changed since the digest and say so, then report what changed.
+7. **Post the project updates they approved:** one for each project where an issue changed state since the last recorded digest, or in the last 7 days with none. Its health is On track, or At risk when the digest flagged a late or stuck issue in it. It says what moved, in status lines, from the tracker's fields and your person's words, with nothing the map keeps from the tracker: a project that has nothing else in the tracker gets none. Where the tracker cannot post one, give the text and your person posts it.
 
 Example digest:
 
@@ -136,6 +153,9 @@ Late
 Proposals
 - Cancel the 4 older "Descale the kettle" instances (ANA-70, 74, 79, 83)? The newest stays.
 - ANA-95 and ANA-97 look like one task ("Book the dentist"). Mark ANA-97 a duplicate in Linear?
+- Kitchen Renovation: every issue closed since 11-30. Move it to Completed?
+Updates to post
+- Pantry App, At risk: ANA-102 done, ANA-104 started; ANA-99 late since 12-09.
 Unchanged: ANA-60 stuck In Progress since 11-20.
 Could not read: none.
 ```
@@ -145,7 +165,8 @@ Could not read: none.
 People act less on each repeated reminder, and most on one sent to them alone. So:
 
 - Never repeat a flag or a reminder that has not changed.
-- One digest per review, sent only when asked or handed the review issue; nothing runs by itself.
+- One digest per review, sent only when asked or handed the review issue.
+- **A sweep,** a run nobody asked for such as a timer's, where the map allows one, makes only the changes the table lets you make alone, and only those no earlier run made: each gets its one-line reason on the issue. It asks nothing and posts no digest and no project update; what needs a yes waits for the next review.
 - A reason on every change, and what a person set kept apart from what you suggest.
 - Status lines, not paragraphs. Say what failed and what you could not read.
 - Stop when told.
@@ -155,7 +176,7 @@ People act less on each repeated reminder, and most on one sent to them alone. S
 - **The settings, the map, the tracker skill or the identity check fails:** stop, as "Before anything" says.
 - **A team, project, state or label the map names does not resolve in Linear:** report the names the tracker offers and pause that write until your person settles it. A label Linear has and the map lacks stays unused. Guessing a replacement could file work where nobody looks.
 - **The tracker refuses, or your person declines its confirmation:** report its message, and send none of that request's writes left. Never look for another way in.
-- **The tracker skill lacks an operation:** for move team or set plan, propose the change and the person does it in Linear; for a wider read, go on as with a partial read and say what could not be read; for any other, stop that step and say which. Never reach the tracker another way.
+- **The tracker skill lacks an operation:** for move team, set plan, set project status or post project update, propose the change and the person does it in Linear; for a wider read, go on as with a partial read and say what could not be read; for any other, stop that step and say which. Never reach the tracker another way.
 - **The request comes from another person:** you answer your person only. Say so and change nothing.
 - **A request about another person** ("remind her to call the vet"): no reminder and no assignment. Offer an issue in a shared team, unassigned, that both can see. Write their name with no `@`: a mention is a reminder.
 
