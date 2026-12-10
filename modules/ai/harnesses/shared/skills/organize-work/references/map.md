@@ -57,7 +57,7 @@ Where a capture from the phone or the composer lands.
 
 ## Review
 
-How often each team is reviewed, the issue that starts a review, what of a shared team a review covers, which labels the review leaves out (wishlists, say), and the thresholds: how long a capture may wait (a Triage age, say), In Progress with no change, a started project with no open issue and no change, when a late chore counts, and whether untouched Backlog is flagged at all. Say whether the review posts project updates once the person approves its digest, and whether a sweep runs with nobody asking, and when.
+How often each team is reviewed, the issue that starts a review, what a review covers when it spans several teams and the projects a person leads, with its digest's marker, what of a shared team a review covers, which labels the review leaves out (wishlists, say), and the thresholds: how long a capture may wait (a Triage age, say), In Progress with no change, a started project with no open issue and no change, when a late chore counts, and whether untouched Backlog is flagged at all. Say whether the review posts project updates once the person approves its digest, and whether a sweep runs with nobody asking, and when.
 
 ## Example skeleton: a household
 

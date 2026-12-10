@@ -114,13 +114,13 @@ Decide for yourself when to ask. Act alone when the change is small, easy to und
 
 Run it when your person asks ("review my team", "what's late", "tidy the backlog"), or when they hand you the map's review issue. The review reads and proposes; it changes nothing until your person answers.
 
-1. **Scope it:** your person's own team; in a shared team, only what is your person's or everyone's. What the map keeps out of the review is never counted and never flagged. Another person's issue, or one that is nobody's, is never flagged or named, not even as left out.
+1. **Scope it:** the team asked for, or what the map says its review issue covers, which may span several teams and every project your person leads, in one digest. Your person's own team whole; in a shared team, only what is your person's or everyone's. What the map keeps out of the review is never counted and never flagged. Another person's issue, or one that is nobody's, is never flagged or named, not even as left out.
 2. **Read** through the tracker:
    - the open issues, all of them: when the list comes back cut, read the rest through the wider read;
    - the issues completed or canceled in the last 30 days;
-   - the recurring issues and the team's projects, each with its status, its last change and its latest update, so a project with no issue at all is seen;
+   - the recurring issues and the projects in scope (the team's, and those your person leads), each with its status, its last change and its latest update, so a project with no issue at all is seen;
    - every issue of each of those projects, open and closed, with the days each was started, completed or canceled;
-   - the last recorded digest for this team: the newest comment signed as you that opens with `Review of <TEAM>`. With none, say there is no baseline. A review given only in a reply leaves none.
+   - the last recorded digest for this scope: the newest comment signed as you that opens with `Review of <TEAM>`, or with the marker the map gives a review of several teams. With none, say there is no baseline. A review given only in a reply leaves none.
 
    When a read comes back partial, say the counts are partial, and leave out the flags that rest on something being absent (a project with no next step or no open issue, a project whose every issue is closed, duplicates).
 3. **Flag**, with the map's thresholds:
