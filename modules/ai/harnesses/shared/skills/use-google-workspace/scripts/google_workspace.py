@@ -4,7 +4,8 @@
 # dependencies = []
 # ///
 """
-google_workspace.py -- Read/write Google Docs, Drive, and Sheets via the
+google_workspace.py -- Read/write Google Docs, Drive, and Sheets, and read
+Google Calendar, via the
 taylorwilsdon/google_workspace_mcp server (PyPI: workspace-mcp), spawned as a
 short-lived stdio MCP subprocess.
 
@@ -37,9 +38,11 @@ WORKSPACE_MCP_VERSION = "1.21.1"
 # httplib2 ignores the proxy variables, without a word, when PySocks is missing.
 PYSOCKS_VERSION = "1.7.1"
 
-# Which Google services to load, and the feature tier. "complete" is required
-# for inspect_doc_structure / batch_update_doc / formatting tools.
-TOOLS = ["docs", "drive", "sheets"]
+# Which Google services to load, at which permission level, and the feature
+# tier. A level sets the OAuth scopes and hides the tools it does not cover, so
+# Calendar stays read-only. "complete" is required for inspect_doc_structure /
+# batch_update_doc / formatting tools.
+PERMISSIONS = {"docs": "full", "drive": "full", "sheets": "full", "calendar": "readonly"}
 TOOL_TIER = "complete"
 
 OUT_DIR = Path.home() / ".cache" / "google-workspace-cm"
@@ -85,7 +88,7 @@ def build_cmd(uvx: str) -> list[str]:
         f"workspace-mcp@{WORKSPACE_MCP_VERSION}",
         "--transport", "stdio",
         "--single-user",
-        "--tools", *TOOLS,
+        "--permissions", *(f"{service}:{level}" for service, level in PERMISSIONS.items()),
         "--tool-tier", TOOL_TIER,
     ]
 
@@ -334,6 +337,12 @@ def _creds_snapshot(cdir) -> dict:
     return snap
 
 
+AUTH_PROBES = [
+    ("search_drive_files", {"query": "name contains '.'", "page_size": 1}),
+    ("list_calendars", {}),
+]
+
+
 def cmd_auth(args) -> None:
     """Trigger the one-time OAuth consent and cache a refresh token.
 
@@ -358,20 +367,22 @@ def cmd_auth(args) -> None:
                        stderr_line_filter=make_auth_url_redactor())
     try:
         client.initialize(MCP_STARTUP_TIMEOUT)
-        # A trivial Drive call forces the auth flow. When the browser can't be
+        # A trivial read forces the auth flow. When the browser can't be
         # opened, the server returns the authorization URL in the result (or in
-        # an error); surface it so the user can open it manually.
-        try:
-            result = client.call_tool(
-                "search_drive_files",
-                with_email({"query": "name contains '.'", "page_size": 1}),
-                timeout=MCP_AUTH_TIMEOUT,
-            )
-            payload = extract_text_content(result)
-        except RuntimeError as e:
-            payload = str(e)
+        # an error); surface it so the user can open it manually. The server
+        # checks scopes per tool, so a token from before a service was added
+        # still passes the Drive probe: probe that service too.
+        url = None
+        for tool, tool_args in AUTH_PROBES:
+            try:
+                result = client.call_tool(tool, with_email(tool_args), timeout=MCP_AUTH_TIMEOUT)
+                payload = extract_text_content(result)
+            except RuntimeError as e:
+                payload = str(e)
+            url = find_auth_url(payload)
+            if url:
+                break
 
-        url = find_auth_url(payload)
         if not url:
             # No auth URL and the probe returned real data -> a token already
             # existed or consent already completed. There is nothing to wait for,
@@ -595,6 +606,29 @@ def cmd_sheet_info(client: MCPClient, args) -> None:
                                  with_email({"spreadsheet_id": args.spreadsheet_id})))
 
 
+# -- Calendar -----------------------------------------------------------------
+
+@with_client
+def cmd_cal_list(client: MCPClient, args) -> None:
+    emit_result("cal-list", client.call_tool("list_calendars", with_email({})))
+
+
+@with_client
+def cmd_cal_events(client: MCPClient, args) -> None:
+    a = with_email({"calendar_id": args.calendar, "max_results": args.limit})
+    if args.event_id:
+        a["event_id"] = args.event_id
+    if args.time_min:
+        a["time_min"] = args.time_min
+    if args.time_max:
+        a["time_max"] = args.time_max
+    if args.query:
+        a["query"] = args.query
+    if args.detailed:
+        a["detailed"] = True
+    emit_result("cal-events", client.call_tool("get_events", a))
+
+
 # -- raw escape hatch ---------------------------------------------------------
 
 @with_client
@@ -613,7 +647,7 @@ def cmd_raw(client: MCPClient, args) -> None:
 def main():
     p = argparse.ArgumentParser(
         prog="google_workspace",
-        description="Read/write Google Docs, Drive, Sheets via workspace-mcp (stdio subprocess).",
+        description="Read/write Google Docs, Drive, Sheets and read Calendar via workspace-mcp (stdio subprocess).",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -728,6 +762,22 @@ def main():
     sp = sub.add_parser("sheet-info", help="Get spreadsheet metadata (sheets, ids, sizes)")
     sp.add_argument("spreadsheet_id")
     sp.set_defaults(func=cmd_sheet_info)
+
+    # -- Calendar --
+    sp = sub.add_parser("cal-list", help="List the calendars the account sees")
+    sp.set_defaults(func=cmd_cal_list)
+
+    sp = sub.add_parser("cal-events", help="List events in a time range, or get one event")
+    sp.add_argument("--calendar", default="primary", help="calendar_id (see cal-list)")
+    sp.add_argument("--from", dest="time_min",
+                    help="RFC3339 start, inclusive, e.g. 2026-12-14T00:00:00-03:00 (default now)")
+    sp.add_argument("--to", dest="time_max", help="RFC3339 end, exclusive")
+    sp.add_argument("--limit", type=int, default=25, help="max_results")
+    sp.add_argument("--query", help="Keyword in summary, description or location")
+    sp.add_argument("--event-id", dest="event_id", help="Get this one event; ignores the range")
+    sp.add_argument("--detailed", action="store_true",
+                    help="Include description, location and attendees")
+    sp.set_defaults(func=cmd_cal_events)
 
     # -- raw --
     sp = sub.add_parser("raw", help="Call any workspace-mcp tool with raw JSON args")

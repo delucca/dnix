@@ -1,14 +1,14 @@
 ---
 name: use-google-workspace
-description: Reads and writes Google Docs, Drive files and Sheets on the personal account. Use for editing a doc, searching Drive, a Sheet link. NOT for the work account or non-Google files.
+description: Reads and writes Google Docs, Drive files and Sheets, and reads Google Calendar, on the personal account. Use for editing a doc, searching Drive, a Sheet link, what is on the calendar. NOT for the work account or non-Google files.
 allowed-tools: Bash(uv run *), Read
-argument-hint: "[auth|tools|doc-get|doc-md|doc-create|doc-inspect|doc-modify|doc-find-replace|drive-search|drive-list|drive-get|drive-create|drive-link|sheet-read|sheet-write|sheet-create|sheet-info|raw] [args]"
+argument-hint: "[auth|tools|doc-get|doc-md|doc-create|doc-inspect|doc-modify|doc-find-replace|drive-search|drive-list|drive-get|drive-create|drive-link|sheet-read|sheet-write|sheet-create|sheet-info|cal-list|cal-events|raw] [args]"
 ---
 
-# use-google-workspace -- on-demand Google Docs/Drive/Sheets via workspace-mcp
+# use-google-workspace -- on-demand Google Docs/Drive/Sheets/Calendar via workspace-mcp
 
-Read and edit Google Docs, Drive files, and Sheets on the **personal** Google
-account without permanently registering an MCP. The wrapper spawns
+Read and edit Google Docs, Drive files, and Sheets, and read Google Calendar,
+on the **personal** Google account without permanently registering an MCP. The wrapper spawns
 `workspace-mcp` (taylorwilsdon/google_workspace_mcp) as a short-lived stdio
 subprocess via `uvx`, performs one tool call, then terminates it. The main agent
 context stays clean.
@@ -18,7 +18,9 @@ context stays clean.
 - **Reference notes** - use recall.
 - **Local files** — use the built-in `Read`/`Write`/`Edit` tools.
 - **A work Google account** — this skill authenticates with personal OAuth credentials; work docs need the work account's own tooling.
-- **Non-Google documents** — anything not a Docs/Sheets/Drive file is out of scope.
+- **Non-Google documents** — anything not a Docs/Sheets/Drive file or a Calendar event is out of scope.
+- **Changing the calendar** — Calendar is read-only: the OAuth scope is
+  `calendar.readonly` and the server hides the event-writing tools.
 
 **Why this design.** Registering a Google Workspace MCP loads ~50 tool schemas
 into every conversation, even when you never touch a doc. This skill loads
@@ -51,7 +53,7 @@ Run `uv run "$SCRIPT" auth` **once per machine** before anything else.
 Do this once. It is not automated because it requires the Google Cloud console.
 
 1. **Create / pick a Google Cloud project**, then enable these APIs:
-   Google **Docs API**, **Drive API**, **Sheets API**.
+   Google **Docs API**, **Drive API**, **Sheets API**, **Calendar API**.
 2. **OAuth consent screen**: User type *External*, publishing status *Testing*,
    and add your own Google address under *Test users* (so consent works without
    app verification).
@@ -156,6 +158,21 @@ uv run "$SCRIPT" sheet-info <spreadsheet_id>
 `sheet-write --values` takes a JSON list-of-lists. Default input mode is
 `USER_ENTERED` (formulas/dates parsed); pass `--raw` to store values verbatim.
 
+### Calendar (read-only)
+
+```bash
+uv run "$SCRIPT" cal-list                          # calendars and their ids
+uv run "$SCRIPT" cal-events --from 2026-12-14T00:00:00-03:00 --to 2026-12-21T00:00:00-03:00 --limit 100
+uv run "$SCRIPT" cal-events --calendar <calendar_id> --query "dentista" --detailed
+uv run "$SCRIPT" cal-events --event-id <event_id> --detailed
+```
+
+`--from` defaults to now and `--to` is exclusive. Give both with an explicit
+offset: a bare date or a `Z` time is read as UTC, which shifts the day's edges
+by the local offset. `--calendar` defaults to `primary`; other calendars (shared,
+holidays) need their id from `cal-list`. `--detailed` adds description, location
+and attendees.
+
 ### Discovery and escape hatch
 
 ```bash
@@ -180,8 +197,8 @@ user's Google account.
 - Before a write, state exactly which document/range you will change and what
   the new content is. For find/replace, show the find and replace strings.
 - Reads (`doc-get`, `doc-md`, `doc-inspect`, `drive-search`, `drive-list`,
-  `drive-get`, `drive-link`, `sheet-read`, `sheet-info`, `tools`) are safe to
-  run as needed.
+  `drive-get`, `drive-link`, `sheet-read`, `sheet-info`, `cal-list`,
+  `cal-events`, `tools`) are safe to run as needed.
 
 ## Output handling
 
