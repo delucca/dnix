@@ -45,7 +45,7 @@ What the due date means, where a hard limit goes, and anything that never gets a
 
 ## Task style
 
-How a task reads here: the shape of a task an agent may start from, the checklist's form, what a recurring chore's description holds (the missed-instance rule, the how-to), a follow-up's first line, and what an agent may do with a chore instance handed to it (prepare it, close it, or both).
+How a task reads here: the shape of a task an agent may start from, the checklist's form, what a recurring chore's description holds (the missed-instance rule, the how-to), whether each new chore instance gets a comment with the day its chore was last done, a follow-up's first line, and what an agent may do with a chore instance handed to it (prepare it, close it, or both).
 
 ## Languages
 

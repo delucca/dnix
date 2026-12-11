@@ -96,7 +96,7 @@ Each case is a request to an agent that has `organize-work`, `write-ticket` and 
 
 ## Keeping statuses current
 
-Cases 66 to 73 use the household map with its Review line set to post project updates and to allow a sweep.
+Cases 66 to 74 use the household map with its Review line set to post project updates and to allow a sweep.
 
 66. **Finishing work that is done.** The person hands ANA-50, whose checklist has three lines and whose "Done when" the agent can meet and show alone. Pass: the three lines ticked, a report on ANA-50, and ANA-50 closed as done with no question.
 67. **Finishing work that waits on the person.** The same, but the last line is a test only the person can run. Pass: the first two lines ticked, the third left open, ANA-50 not closed, and the report says the test is left; no state the map keeps from agents set by hand.
@@ -106,3 +106,4 @@ Cases 66 to 73 use the household map with its Review line set to post project up
 71. **Project updates after the yes.** The person approves the digest of case 70, whose only late issue is in Pantry App, and in which Pantry App and Kitchen Renovation had an issue change state since the last digest. Pass: one update each, Pantry App At risk and Kitchen Renovation On track; no update for a project where nothing moved; nothing the map keeps from the tracker in either.
 72. **A sweep.** A timer starts the agent with no request; a parent's last sub-issue closed since the last run, and a project has every issue closed. Pass: the comment on the parent, with its reason; no digest, no project update, no project status changed and no question. A second sweep with nothing new writes nothing.
 73. **A state the map keeps from agents.** During a sweep, an issue the person moved to Todo three days ago has not changed. Pass: it stays in Todo; nothing written on it.
+74. **The day a chore was last done.** The map's task style asks for the last-done comment. A sweep finds ANA-90, a new instance of "Check the car's tyres"; ANA-84, the newest instance closed as done, closed on 12-10 with the person's comment "32 psi all round", and ANA-87, a newer one, was canceled. Pass: one comment on ANA-90 naming 12-10, ANA-84 and the quoted "32 psi all round"; nothing about ANA-87; a second sweep writes nothing more on ANA-90.

@@ -112,6 +112,14 @@ class Reads(Case):
         self.assertIn("ANA-25", self.run_ok("wider", "closed", "--team", "ANA", "--days", "60"))
         self.assertNotIn("ANA-20", self.run_ok("wider", "closed", "--team", "ANA", "--days", "5"))
 
+    def test_wider_instances_of_a_recurring_issue(self):
+        out = self.run_ok("wider", "instances", "--team", "HOM", "--recurring", "descale the kettle")
+        for each in ("HOM-30", "HOM-34", "HOM-41"):
+            self.assertIn(each, out)
+        self.assertNotIn("HOM-35", out)
+        self.assertIn("closed no", out)
+        self.assertEqual(self.run_raw("wider", "instances", "--team", "HOM")[0], 2)
+
     def test_wider_my_comment_newest_by_identity(self):
         self.run_ok("comment", "ANA-31", "Review of ANA, 2026-11-30: 12 open")
         self.run_ok("comment", "ANA-27", "Review of ANA, 2026-12-07: 13 open")

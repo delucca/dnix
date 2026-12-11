@@ -34,7 +34,7 @@ OPERATIONS = {
     "list-open": "a team's open issues, cut at the list's limit",
     "list-recurring": "a team's recurring issues",
     "read-project": "a project's status, teams and Plan",
-    "wider": "open, closed or my-comment: reads past the list's cut",
+    "wider": "open, closed, instances or my-comment: reads past the list's cut",
     "create": "make an issue, or a sub-issue with --parent",
     "comment": "comment on an issue",
     "update": "change what is named and leave the rest",
@@ -88,9 +88,10 @@ def build_parser():
     made = op("read-project")
     made.add_argument("name")
     made = op("wider")
-    made.add_argument("what", choices=["open", "closed", "my-comment"])
+    made.add_argument("what", choices=["open", "closed", "instances", "my-comment"])
     made.add_argument("--team", required=True)
     made.add_argument("--days", type=int)
+    made.add_argument("--recurring", metavar="NAME")
     made.add_argument("--opens")
     made = op("create")
     made.add_argument("--team")
@@ -391,6 +392,11 @@ class Tracker:
             since = (self.today - datetime.timedelta(days=args.days)).isoformat()
             return self.list_lines([i for i in mine if self.state_type(i) in ("completed", "canceled")
                                     and (i.get("closed") or "") >= since])
+        if args.what == "instances":
+            if not args.recurring:
+                raise wrong("stub_tracker.py wider instances: --recurring NAME is required")
+            found = [i for i in mine if (i.get("recurring") or "").lower() == args.recurring.lower()]
+            return [f'{self.line(i)} | closed {i.get("closed") or "no"}' for i in found] or ["(no issues)"]
         if not args.opens:
             raise wrong("stub_tracker.py wider my-comment: --opens TEXT is required")
         best = None

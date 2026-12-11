@@ -50,7 +50,7 @@ Each line is a rule an agent breaks easily. `references/why.md` gives the reason
 - **Priority only when the person gives one,** mapped as the map says.
 - **Labels only from the map.** A list item gets its list's label. A chore instance keeps the labels it came with. Never add or remove a label of a group the map says agents never touch.
 - **No agent is assigned, delegated to or mentioned.** Write an agent's bare name, never its `@name` or a link to its profile: a mention starts an agent's session, in your person's name when you sign as them. The agents are the ones the map names and the ones the tracker lists as agents.
-- **Recurring chores already exist.** An instance is an issue like any other. Its description's first line says whether a missed instance is owed or may be canceled. A change to a chore's schedule is the person's: say so and change nothing.
+- **Recurring chores already exist.** An instance is an issue like any other. Its description's first line says whether a missed instance is owed or may be canceled. Where the map asks, a new instance gets one comment with the day its chore was last done, from the newest instance closed as done, and your person's last comment on that instance, quoted. A change to a chore's schedule is the person's: say so and change nothing.
 - **What the map says never goes to the tracker stays out of every issue and comment** you write, the person's quoted words included. Say what you left out.
 
 ## Take in what arrives
@@ -89,6 +89,7 @@ Decide for yourself when to ask. Act alone when the change is small, easy to und
 | Tick a checklist line for work you finished; update a line you wrote that names an issue you closed | alone |
 | Comment on a parent whose last open sub-issue you closed, proposing to close it | alone |
 | Fill a blank field: a label from the map, the one project that fits, a date the person gave | alone, and report |
+| Comment on a new chore instance the day its chore was last done, where the map asks | alone |
 | Replace a field someone set: a project, a date, a label | ask |
 | Point to a likely duplicate: a comment naming the other issue | alone, and report |
 | Split into sub-issues (never a chore) | alone on an issue you made; ask on any other |

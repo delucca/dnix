@@ -35,6 +35,7 @@ python3 $SCRIPT list-recurring --team LIA
 python3 $SCRIPT read-project "Billing Migration"          # status, teams, Plan
 python3 $SCRIPT wider open --team LIA                     # every open issue, past the list's cut
 python3 $SCRIPT wider closed --team LIA --days 30         # completed or canceled in the last 30 days
+python3 $SCRIPT wider instances --team LIA --recurring "Water the plants"   # every instance, open and closed, with the day each closed
 python3 $SCRIPT wider my-comment --team LIA --opens "Review of LIA"   # the newest comment signed as you that opens so
 ```
 
