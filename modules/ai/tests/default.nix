@@ -132,6 +132,10 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-whatsapp/tests/test_whatsapp.py ${shared} 2>&1 | tee $out
   '';
 
+  ai-read-slack = pkgs.runCommand "ai-read-slack" { } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/read-slack/tests/test_read_slack.py ${shared} 2>&1 | tee $out
+  '';
+
   ai-organize-work = pkgs.runCommand "ai-organize-work" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/organize-work/tests/test_stub_tracker.py ${shared} 2>&1 | tee $out
     ${pkgs.python3}/bin/python3 ${shared}/skills/organize-work/tests/test_contract.py ${shared} 2>&1 | tee -a $out
