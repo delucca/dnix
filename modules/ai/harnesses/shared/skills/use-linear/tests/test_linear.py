@@ -835,6 +835,50 @@ Backlog · due 2026-12-12 · labels bills · parent ENG-12
         self.run_main("comment", "ENG-12", "--file", "-", stdin="long\ntext\n")
         self.assertEqual(self.sent_input("CommentCreate")["input"]["body"], "long\ntext\n")
 
+    def test_issue_references_become_links(self):
+        cat = linear.Catalog(copy.deepcopy(catalog_answer(teams=[ENG, OPS], workflowStates=[], issueLabels=[],
+                                                          users=[], projects=[])))
+        pill = "[ENG-12](https://linear.app/example/issue/ENG-12)"
+        for text, want in (
+            ("ENG-12", pill),
+            ("See ENG-12, then OPS-3.", f"See {pill}, then [OPS-3](https://linear.app/example/issue/OPS-3)."),
+            ("(ENG-12)\n- ENG-12: pay", f"({pill})\n- {pill}: pay"),
+            ("**ENG-12**", f"**{pill}**"),
+            ("XYZ-1 eng-12 ENG-12a ENG-12-3 AENG-12 UTF-8", "XYZ-1 eng-12 ENG-12a ENG-12-3 AENG-12 UTF-8"),
+            (pill, pill),
+            ("[the bill](https://linear.app/example/issue/ENG-12/pay) ENG-1", f"[the bill]"
+             "(https://linear.app/example/issue/ENG-12/pay) [ENG-1](https://linear.app/example/issue/ENG-1)"),
+            ("https://linear.app/example/issue/ENG-12 <https://x.test/ENG-12>",
+             "https://linear.app/example/issue/ENG-12 <https://x.test/ENG-12>"),
+            ("`ENG-12` and ``a ` ENG-12``", "`ENG-12` and ``a ` ENG-12``"),
+            ("```\nENG-12\n```\nENG-12", f"```\nENG-12\n```\n{pill}"),
+            ("~~~sh\ngit switch ENG-12\n", "~~~sh\ngit switch ENG-12\n"),
+            ("branch feat/ENG-12 and #ENG-12", "branch feat/ENG-12 and #ENG-12"),
+        ):
+            self.assertEqual(linear.link_issues(text, cat), want, text)
+
+    def test_every_markdown_write_links_issues(self):
+        pill = "[OPS-3](https://linear.app/example/issue/OPS-3)"
+        self.answers["CommentCreate"] = commented({"id": "c", "url": "u", "createdAt": "x"})
+        self.run_main("comment", "ENG-12", "Blocked by OPS-3.")
+        self.assertEqual(self.sent_input("CommentCreate")["input"]["body"], f"Blocked by {pill}.")
+        self.answers["IssueCreate"] = created(written_issue())
+        self.run_main("create", "--team", "ENG", "--title", "After OPS-3", "--description", "After OPS-3")
+        self.assertEqual(self.sent_input("IssueCreate")["input"]["title"], "After OPS-3")
+        self.assertEqual(self.sent_input("IssueCreate")["input"]["description"], f"After {pill}")
+        self.answers["IssueBefore"] = before_answer()
+        self.answers["IssueUpdate"] = updated(UPDATED)
+        self.run_main("update", "ENG-12", "--description", "After OPS-3")
+        self.assertEqual(self.sent_input("IssueUpdate")["input"], {"description": f"After {pill}"})
+        self.answers["Project"] = {"project": {"id": "p-home", "name": "Home", "content": ""}}
+        self.answers["ProjectUpdate"] = planned({"id": "p-home", "name": "Home", "url": "u", "updatedAt": "x"})
+        self.run_main("set-plan", "Home", "--file", "-", stdin="OPS-3 first")
+        self.assertEqual(self.sent_input("ProjectUpdate")["input"], {"content": f"{pill} first"})
+        self.answers["ProjectUpdateCreate"] = {"projectUpdateCreate": {"success": True, "projectUpdate": {
+            "id": "pu", "url": "u", "createdAt": "x", "health": "onTrack"}}}
+        self.run_main("project-update", "Home", "--health", "on-track", "--file", "-", stdin="OPS-3 done")
+        self.assertEqual(self.sent_input("ProjectUpdateCreate")["input"]["body"], f"{pill} done")
+
     def test_comment_arguments(self):
         self.assertFails(["comment", "ENG-12"], 2, "use-linear: comment takes its text, or --file FILE, and not both")
         self.assertFails(["comment", "ENG-12", "\n"], 2, "use-linear: the comment is empty")

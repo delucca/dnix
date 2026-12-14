@@ -72,6 +72,7 @@ uv run $SCRIPT project-update "Website" --health on-track --file update.md
 - `create` and `update` take `--description TEXT` or `--description-file FILE`, `--state`, `--priority` (`urgent`, `high`, `medium`, `low`, `none`), `--project`, `--assignee` and `--due YYYY-MM-DD`. `create` takes `--label` and `--parent`; `update` takes `--title`, `--add-label` and `--remove-label`. A file of `-` is stdin.
 - `project-status` takes one of the workspace's project statuses, read from Linear each time. A name that matches none lists them and exits 3.
 - `project-update` posts a new update; it never edits or removes one. `--health` is `on-track`, `at-risk` or `off-track`, and both it and `--file` are required.
+- A bare identifier such as `ENG-12` in a description, comment, Plan or project update is sent as a link to the issue, which Linear shows as a pill with its title. Write issues by identifier; code, links and URLs are left as written. Titles stay plain text.
 - `update` changes what is named and leaves the rest. `none` clears a due date, a project or an assignee.
 - A new description or Plan replaces the old one whole. The old text is saved first, and its path printed: `the old description is in ~/.cache/use-linear-cm/<stamp>-ENG-12-description.md`. Those files go after 7 days.
 - When Linear itself says no, the script prints Linear's sentence and exits 1: `use-linear: Linear refused: <sentence>`.

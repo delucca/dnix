@@ -240,6 +240,14 @@ LINK = re.compile(r"https://linear\.app/([^/?#\s]+)/issue/([A-Za-z][A-Za-z0-9]*-
 UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 NAME = re.compile(r"[_A-Za-z][_0-9A-Za-z]*")
 PROFILE_TAIL = re.compile(r"[\w.-]*")
+# Code, links and URLs keep their text as written.
+VERBATIM = re.compile(
+    r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*(?P=fence)[ \t]*$|\Z)"
+    r"|(?P<ticks>`+).+?(?P=ticks)"
+    r"|!?\[[^\]\n]*\]\([^)\n]*\)"
+    r"|<[^>\s]+>"
+    r"|\b[a-z][a-z0-9+.-]*://\S+",
+    re.M | re.S | re.I)
 
 REFUSE_DELEGATE = "it delegates no issue. A delegation starts an agent session, so a person does it in Linear."
 REFUSE_DELETE = ("it deletes and archives nothing. To drop an issue, move it to a canceled state "
@@ -446,6 +454,27 @@ def guard_text(text: str, cat: Catalog) -> None:
                     raise Stop(4, f'the text mentions the agent "{user["name"]}". A mention starts an agent '
                                   "session. Write the name without its link or @.")
                 at = folded.find(needle, at + 1)
+
+
+def link_issues(text: str, cat: Catalog) -> str:
+    """Write each bare identifier of the workspace's teams as a link, which Linear shows as the issue's pill.
+
+    Through the API, Linear keeps a bare ENG-12 as plain text and turns only a link to the issue into a pill.
+    """
+    keys = sorted((t["key"] for t in cat.teams), key=len, reverse=True)
+    if not keys:
+        return text
+    bare = re.compile(r"(?<![\w/.#@-])(?:%s)-[0-9]+(?![\w]|-[0-9])" % "|".join(map(re.escape, keys)))
+
+    def link(found: re.Match) -> str:
+        return f"[{found.group()}](https://linear.app/{cat.url_key}/issue/{found.group()})"
+
+    parts, at = [], 0
+    for kept in VERBATIM.finditer(text):
+        parts += [bare.sub(link, text[at:kept.start()]), kept.group()]
+        at = kept.end()
+    parts.append(bare.sub(link, text[at:]))
+    return "".join(parts)
 
 
 def guard_read_only(document: str) -> None:
@@ -1031,6 +1060,8 @@ def cmd_create(args) -> None:
     for text in (title, description):
         if text:
             guard_text(text, cat)
+    if description:
+        description = link_issues(description, cat)
     fields = create_input(team, title, description=description, parent=parent, state=state, priority=priority,
                           due=due, labels=labels, project=project, assignee=assignee)
     answer = mutate("IssueCreate", {"input": fields})
@@ -1071,6 +1102,8 @@ def cmd_update(args) -> None:
     for text in (title, description):
         if text:
             guard_text(text, cat)
+    if description:
+        description = link_issues(description, cat)
     fields = update_input(title=title, description=description, state=state, priority=priority, due=due,
                           added=added, removed=removed, project=project, assignee=assignee)
     old = before.get("description") or ""
@@ -1095,7 +1128,7 @@ def cmd_comment(args) -> None:
     guard_workspace(key, cat.url_key)
     guard_text(body, cat)
     try:
-        answer = mutate("CommentCreate", {"input": {"issueId": ident, "body": body}})
+        answer = mutate("CommentCreate", {"input": {"issueId": ident, "body": link_issues(body, cat)}})
     except client.LinearError as error:
         if error.kind == "not_found":
             raise Stop(3, f"no issue {ident}") from None
@@ -1109,6 +1142,7 @@ def cmd_set_plan(args) -> None:
     guard_actor(cat)
     found = find_project(cat, args.name)
     guard_text(content, cat)
+    content = link_issues(content, cat)
     project = client.graphql(DOCUMENTS["Project"], {"id": found["id"]})["project"]
     old = project.get("content") or ""
     saved = keep_old(old, slug(project["name"]), "plan") if old.strip() else None
@@ -1149,7 +1183,8 @@ def cmd_project_update(args) -> None:
     guard_actor(cat)
     found = find_project(cat, args.name)
     guard_text(body, cat)
-    answer = mutate("ProjectUpdateCreate", {"input": {"projectId": found["id"], "body": body, "health": health}})
+    answer = mutate("ProjectUpdateCreate", {"input": {"projectId": found["id"], "body": link_issues(body, cat),
+                                                      "health": health}})
     posted = answer["projectUpdate"]
     text = f'posted an update on {found["name"]}, {HEALTH_NAMES[health]}, as {cat.viewer["name"]}\n{posted["url"]}'
     show(args, slug(found["name"]), text, answer)
