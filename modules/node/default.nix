@@ -68,13 +68,19 @@ let
   healthReport = script {
     name = "pve-health-report";
     file = ./health/report;
-    prelude = vars { HA_MQTT = haMqtt; NIC = cfg.health.nic; };
+    prelude = vars { HA_MQTT = haMqtt; NIC = cfg.health.nic; THIN_POOL = toString cfg.health.thinPool; };
   };
   healthRegister = script {
     name = "pve-health-register";
     file = ./health/register;
     strict = true;
-    prelude = vars { HA_MQTT = haMqtt; EXPIRE_AFTER = toString cfg.health.expireAfter; AREA = cfg.area; };
+    prelude = vars { HA_MQTT = haMqtt; EXPIRE_AFTER = toString cfg.health.expireAfter; AREA = cfg.area; THIN_POOL = toString cfg.health.thinPool; };
+  };
+
+  trimRun = script {
+    name = "pve-trim";
+    file = ./trim/run;
+    prelude = "";
   };
 
   idleCheck = script {
@@ -205,6 +211,19 @@ in
         type = types.ints.positive;
         default = 1200;
       };
+      thinPool = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "pve/data";
+      };
+    };
+
+    trim = {
+      enable = mkEnableOption "a scheduled fstrim of every running container";
+      calendar = mkOption {
+        type = types.str;
+        default = "Mon 02:00";
+      };
     };
 
     power = {
@@ -281,6 +300,7 @@ in
         path = [ "/usr" ];
         serviceConfig = {
           Type = "oneshot";
+          TimeoutStartSec = "4min";
           ExecStart = lib.getExe healthReport;
         };
       };
@@ -292,6 +312,23 @@ in
           AccuracySec = "30s";
           Persistent = false;
         };
+      };
+    })
+
+    (mkIf cfg.trim.enable {
+      systemd.services.pve-trim = {
+        after = [ "pve-guests.service" ];
+        path = [ "/usr" ];
+        serviceConfig = {
+          Type = "oneshot";
+          TimeoutStartSec = "1h";
+          ExecStart = lib.getExe trimRun;
+        };
+      };
+      systemd.timers.pve-trim = {
+        wantedBy = [ "timers.target" ];
+        # No catch-up: after an outage it would land among the backup jobs' own catch-up runs.
+        timerConfig.OnCalendar = cfg.trim.calendar;
       };
     })
 

@@ -34,6 +34,23 @@ if [ -n "${boot_epoch:-}" ]; then
   pub state boot_time "$(date -u -d "@${boot_epoch}" +%Y-%m-%dT%H:%M:%S+00:00 2>/dev/null)"
 fi
 
+# A reading that fails or does not parse publishes nothing: the sensor expires instead of keeping its
+# last value, so an alert on it sees the gap.
+number='^[0-9]+([.][0-9]+)?$'
+if avail="$(LC_ALL=C timeout 20 df -B1 --output=avail / 2>/dev/null)"; then
+  root_free="$(awk 'NR == 2 && $1 ~ /^[0-9]+$/ { printf "%.1f", $1 / 1073741824 }' <<<"$avail")"
+  [[ $root_free =~ $number ]] && pub state root_free "$root_free"
+fi
+
+if [ -n "$THIN_POOL" ] \
+  && pool="$(LC_ALL=C timeout 20 lvs --noheadings --nosuffix -o data_percent,metadata_percent "$THIN_POOL" 2>/dev/null)"; then
+  read -r pool_data pool_meta extra <<<"$pool"
+  if [[ ${pool_data:-} =~ $number && ${pool_meta:-} =~ $number && -z ${extra:-} ]]; then
+    pub state thin_pool_data "$pool_data"
+    pub state thin_pool_metadata "$pool_meta"
+  fi
+fi
+
 pub state heartbeat --now
 
 exit 0

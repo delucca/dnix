@@ -1,6 +1,6 @@
 # node
 
-Add backup hooks, health reporting, power tuning, idle shutdown and GPU handoff to a Proxmox node managed through system-manager.
+Add backup hooks, health and storage reporting, container trim, power tuning, idle shutdown and GPU handoff to a Proxmox node managed through system-manager.
 Although exported as `nixosModules.node`, this module targets Debian-based Proxmox: it disables userborn and sets `x86_64-linux`. It is not a NixOS host base.
 
 ## Use
@@ -56,6 +56,12 @@ An unreadable source is a reason to stay up: a failing `qm` or `pct`, a running 
 Every run writes `/run/pve-idle/state`, readable by anyone, with all current reasons or `idle <seconds> of <limit>`. The journal gets a line when the verdict changes and one before the poweroff. To hold the node awake, run `sudo touch /run/pve-idle/hold`; the file lives in `/run`, so the next boot clears it. Any open ssh session also holds it. Watching a node shut down over ssh opens a session each time: probe port 22 instead.
 
 Only one thing should own the shutdown, so disable any other automation that powers the node off. A Proxmox task started from the web UI with no session, such as a restore, is not a reason yet.
+
+## Storage
+
+`trim.enable` runs `pct fstrim` on every running container on `trim.calendar` (default Monday 02:00), after the guests have started. A thin volume keeps the blocks a container frees until the host trims it, and the container cannot do that itself. The trim takes each container's lock while it runs, so keep the calendar clear of the backup jobs; a missed run is not caught up, since after an outage it would land among the backups' own catch-up runs. A container that cannot be locked, or whose trim prints no `trimmed` line, fails the unit and the others still run. A run stopped mid-trim releases the lock of the container in flight; a lock named `fstrim` found after a crash is cleared with `pct unlock <vmid>`.
+
+With `health.enable`, the report also publishes the root filesystem's free GiB. Set `health.thinPool` to a pool such as `pve/data` to publish its data and metadata use in percent. These sensors expire after `health.expireAfter` like the heartbeat, so a reading that stops working shows as unavailable instead of keeping its last value: alert on `unavailable` as well as on the threshold. The alerts are Home Assistant automations of the consumer's own.
 
 ## GPU and host changes
 

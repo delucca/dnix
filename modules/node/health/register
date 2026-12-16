@@ -25,4 +25,13 @@ discover sensor boot_time "Boot Time" --device-class timestamp
 discover sensor heartbeat "Heartbeat" --device-class timestamp \
   --expire-after "$EXPIRE_AFTER"
 
-echo "==> registered HA discovery for ${HA_DEVICE} (nic, host)"
+discover sensor root_free "Root Free" --device-class data_size --unit GiB --state-class measurement \
+  --icon mdi:harddisk --expire-after "$EXPIRE_AFTER"
+if [ -n "$THIN_POOL" ]; then
+  discover sensor thin_pool_data "Thin Pool Data" --unit % --state-class measurement \
+    --icon mdi:database --expire-after "$EXPIRE_AFTER"
+  discover sensor thin_pool_metadata "Thin Pool Metadata" --unit % --state-class measurement \
+    --icon mdi:database --expire-after "$EXPIRE_AFTER"
+fi
+
+echo "==> registered HA discovery for ${HA_DEVICE} (nic, host, storage)"

@@ -1,0 +1,44 @@
+# Thin volumes keep the blocks a container frees until the host trims them: a container cannot trim
+# itself, and the host's fstrim.timer only sees the host's own mounts.
+#
+# `pct fstrim` holds the container's lock and dies on SIGTERM without releasing it, which would fail
+# the container's backups and refuse its next start: release it once that pct has exited.
+current=""
+child=""
+# shellcheck disable=SC2329 # the trap calls it
+release() {
+  trap - TERM INT
+  if [ -n "$child" ]; then
+    kill "$child" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
+  fi
+  if [ -n "$current" ]; then
+    pct unlock "$current" && echo "ct $current: released the fstrim lock after an interrupted trim" >&2
+  fi
+  exit 1
+}
+trap release TERM INT
+
+cts=$(pct list) || { echo "pct list failed" >&2; exit 1; }
+
+failed=0
+while read -r id status _; do
+  [ "$status" = running ] || continue
+  current=$id
+  out=$(mktemp)
+  pct fstrim "$id" > "$out" 2>&1 &
+  child=$!
+  rc=0
+  wait "$child" || rc=$?
+  child=""
+  current=""
+  cat "$out"
+  # pct reports a failed mount or fstrim as a warning and still exits 0: success is a `trimmed` line.
+  if [ "$rc" -ne 0 ] || ! grep -q 'bytes) trimmed$' "$out"; then
+    echo "ct $id: fstrim failed" >&2
+    failed=1
+  fi
+  rm -f "$out"
+done <<<"$cts"
+
+exit "$failed"
