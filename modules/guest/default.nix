@@ -70,6 +70,13 @@ in
       dates = lib.mkDefault "weekly";
       options = lib.mkDefault "--delete-older-than 14d";
     };
+    # nixpkgs' container profile sets this false at mkDefault for a store shared with the host; an LXC
+    # has its own. 900 beats that default and still yields to a consumer's plain value.
+    nix.optimise = {
+      automatic = lib.mkOverride 900 true;
+      dates = lib.mkDefault [ "Mon 01:00" ];
+      randomizedDelaySec = lib.mkDefault "0";
+    };
 
     services.openssh = {
       enable = true;
