@@ -110,6 +110,7 @@ let
       extraOnly.launchd.agents ? notebooks-backup && extraOnly.services.restic.backups ? notebooks
       && !(extraOnly.home.file ? "Notebooks/AGENTS.md") && !(extraOnly.home.file ? "Notebooks/CLAUDE.md");
     "with notebooks off and no extraPaths, the backup asserts" = nothingToBackUp;
+    "the frozen text makes no layout claim" = !(lib.hasInfix "for each issue" text);
     "the backup is the same both ways" = off.launchd.agents ? notebooks-backup && backup off == backup on;
   };
   failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);

@@ -23,7 +23,7 @@ The symlink lets Claude load those rules when the notebook tree is supplied as a
 
 ## Freezing the tree
 
-Set `dnix.notebooks.frozen = true` once new work has moved elsewhere. `<root>/AGENTS.md` then holds [the frozen text](FROZEN.md) instead of the rules: the tree is kept for reading, nothing may be written in it, new work lives under `~/Work` with one folder per issue, and notes and sources still go through the bilbo skills.
+Set `dnix.notebooks.frozen = true` once new work has moved elsewhere. `<root>/AGENTS.md` then holds [the frozen text](FROZEN.md) instead of the rules: the tree is kept for reading, nothing may be written in it, new work lives under `~/Work`, where `~/Work/AGENTS.md` says how to work, and notes and sources still go through the bilbo skills.
 `<root>/CLAUDE.md` stays the symlink, and the backup keeps running as before.
 The text assumes `~/Work`, the default `root` of [dwork](../ai/dwork/README.md); it is not derived from that option.
 Nothing enforces the freeze: the text asks sessions not to write.
