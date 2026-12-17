@@ -33,6 +33,10 @@ in
       unlinked = evaluate { dwork.enable = true; };
       dwork = c: lib.filter (p: (p.name or "") == "dwork") c.home.packages;
       settings = builtins.fromJSON (builtins.unsafeDiscardStringContext on.xdg.configFile."dwork/config.json".text);
+      wrapper = [ "wrap" "agent" "run" "claude" ];
+      works = ai: (builtins.tryEval (evaluate ({ skills.use-linear = linear; } // ai)).home.packages).success;
+      jsonOf = c: builtins.fromJSON (builtins.unsafeDiscardStringContext c.xdg.configFile."dwork/config.json".text);
+      read = evaluate { dwork = { enable = true; reader = [ "my-linear" ]; }; };
       script = "${on.dnix.ai.resolved.skills.use-linear}/scripts/linear.py";
       cases = {
         "with dwork off nothing of it is installed" =
@@ -42,6 +46,18 @@ in
         "dwork runs the use-linear script the module installs" = lib.last settings.linear == builtins.unsafeDiscardStringContext script && builtins.pathExists script;
         "the root and the harness have their defaults" = settings.root == "~/Work" && settings.harness == "claude";
         "without use-linear evaluation fails" = !(builtins.tryEval unlinked.home.packages).success;
+        "a reader replaces the use-linear script" = (jsonOf read).linear == [ "my-linear" ];
+        "a reader needs dnix.ai" = !(builtins.tryEval (evaluate { enable = false; dwork = { enable = true; reader = [ "my-linear" ]; }; }).home.packages).success;
+        "a reader needs dsession" = !(builtins.tryEval (evaluate { dsession.enable = false; dwork = { enable = true; reader = [ "my-linear" ]; }; }).home.packages).success;
+        "the clients start by their own names" = settings.launch.claude == [ "claude" ] && settings.launch.codex == [ "codex" ] && settings.launch.agy == [ "agy" ];
+        "the start comment is on" = settings.startComment;
+        "a launch command among the wrappers evaluates" =
+          works { dsession.wrappers = [ wrapper ]; dwork = { enable = true; launch.claude = wrapper; }; };
+        "a launch command outside the wrappers fails" = !(works { dwork = { enable = true; launch.claude = wrapper; }; });
+        "a launch command ending in another client fails" =
+          !(works { dsession.wrappers = [ [ "wrap" "codex" ] ]; dwork = { enable = true; launch.claude = [ "wrap" "codex" ]; }; });
+        "a wrapper of one word fails" = !(works { dsession.wrappers = [ [ "claude" ] ]; dwork.enable = true; });
+        "a wrapper ending in another word fails" = !(works { dsession.wrappers = [ [ "wrap" "run" ] ]; dwork.enable = true; });
       };
       failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
     in

@@ -4,7 +4,7 @@ Usage:
     dwork ISSUE [--harness claude|codex|agy] [--new]
 
 ISSUE is an identifier such as ENG-12, or the issue's link. dwork reads the issue through
-the use-linear skill's script, makes <root>/<team>/<project>/<issue>/, and starts the client
+the configured reader, makes <root>/<team>/<project>/<issue>/, and starts the client
 there through dsession. A new session gets one comment on the issue; a resume gets none.
 Its settings are $XDG_CONFIG_HOME/dwork/config.json, or ~/.config/dwork/config.json.
 Exit codes: 2 usage, 1 anything else that stopped it.
@@ -37,6 +37,8 @@ MOST = 20
 UNSAFE = re.compile(r"[^A-Za-z0-9_-]+")
 NO_PROJECT = "no-project"
 LONGEST = 60
+IDENTIFIER = r"[A-Za-z][A-Za-z0-9]*-[0-9]+"
+AUTHORS = ("user", "botActor", "externalUser")
 SPILLED = re.compile(r"# .*: \d+ bytes, saved to (.+)")
 
 
@@ -106,22 +108,41 @@ def settings() -> dict:
         raise Stop(f"cannot read {shown(path)}: {problem}") from None
 
 
-def read_issue(linear: list[str], wanted: str) -> dict:
-    answer = subprocess.run([*linear, "issue", wanted, "--json"], stdout=subprocess.PIPE, text=True)
+def check_issue(issue: dict) -> None:
+    names = (issue["identifier"], issue["title"], issue["team"]["key"])
+    if not all(isinstance(name, str) for name in names) or not re.fullmatch(IDENTIFIER, names[0]):
+        raise ValueError
+    if not isinstance(issue.get("description"), (str, type(None))):
+        raise ValueError
+    project = issue.get("project")
+    if project is not None and not isinstance(project["name"], str):
+        raise ValueError
+    stamped = []
+    for comment in issue["comments"]["nodes"]:
+        if not isinstance(comment["body"], str) or not isinstance(comment["createdAt"], str) or len(comment["createdAt"]) < 16:
+            raise ValueError
+        authors = [comment[field] for field in AUTHORS if comment.get(field)]
+        if len(authors) > 1 or any(not isinstance(a["name"], str) or len(a["name"].splitlines()) > 1 for a in authors):
+            raise ValueError
+        stamped.append((datetime.fromisoformat(comment["createdAt"]), comment))
+    stamped.sort(key=lambda pair: pair[0])
+    issue["comments"]["nodes"][:] = [comment for _, comment in stamped]
+
+
+def read_issue(reader: list[str], wanted: str) -> dict:
+    answer = subprocess.run([*reader, "issue", wanted, "--json"], stdout=subprocess.PIPE, text=True)
     if answer.returncode != 0:
-        raise Stop(f"could not read {wanted} through use-linear")
+        raise Stop(f"could not read {wanted} through the reader")
     text = answer.stdout
-    # use-linear prints a long answer to a file and names it on its first line.
+    # A reader may print a long answer to a file and name it on its first line.
     if spilled := SPILLED.fullmatch(text.split("\n", 1)[0]):
         text = Path(spilled.group(1)).read_text(encoding="utf-8")
     try:
         issue = json.loads(text)
-        names = (issue["identifier"], issue["title"], issue["team"]["key"])
-        if all(isinstance(name, str) for name in names) and isinstance(issue["comments"]["nodes"], list):
-            return issue
-    except (ValueError, KeyError, TypeError):
-        pass
-    raise Stop(f"use-linear's answer for {wanted} is not an issue")
+        check_issue(issue)
+        return issue
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise Stop(f"the reader's answer for {wanted} is not an issue") from None
 
 
 def quoted(text: str) -> list[str]:
@@ -129,7 +150,7 @@ def quoted(text: str) -> list[str]:
 
 
 def author(comment: dict) -> str:
-    for field in ("user", "botActor", "externalUser"):
+    for field in AUTHORS:
         if comment.get(field):
             return comment[field]["name"]
     return "someone"
@@ -280,12 +301,12 @@ def latest_agy(folder: Path) -> str | None:
     return None
 
 
-def client_words(harness: str, message: str, session: str | None) -> list[str]:
+def client_words(words: list[str], harness: str, message: str, session: str | None) -> list[str]:
     if harness == "claude":
-        return ["claude", "--session-id", session, message]
+        return [*words, "--session-id", session, message]
     if harness == "agy":
-        return ["agy", "--prompt-interactive", message]
-    return ["codex", message]
+        return [*words, "--prompt-interactive", message]
+    return [*words, message]
 
 
 def launch(folder: Path, verb: list[str], linked: list[Path], client: list[str]):
@@ -310,7 +331,8 @@ def main(argv=None) -> int:
         config = settings()
         harness = args.harness or config["harness"]
         root = Path(os.path.expanduser(config["root"]))
-        for command in ("dsession", harness):
+        words = config.get("launch", {}).get(harness, [harness])
+        for command in ("dsession", words[0]):
             if shutil.which(command) is None:
                 raise Stop(f"{command} is not on PATH; nothing was started")
         if not root.is_dir():
@@ -324,21 +346,21 @@ def main(argv=None) -> int:
             entry = None if args.new else record.get(harness)
             session = str(uuid.uuid4()) if harness == "claude" else None
             if entry is None:
-                if subprocess.run([*config["linear"], "comment", ident, note(harness, folder, session)]).returncode != 0:
+                if config.get("startComment", True) and subprocess.run([*config["linear"], "comment", ident, note(harness, folder, session)]).returncode != 0:
                     raise Stop(f"the comment on {ident} was not made, so no session started")
             elif harness == "claude":
                 session = entry.get("session") or session
                 if claude_started(session):
-                    return launch(folder, ["resume", session], linked, [harness])
+                    return launch(folder, ["resume", session], linked, words)
                 warn(f"the claude session {session} of {shown(folder / RECORD)} was never started; starting it now")
             else:
                 found = latest_codex(folder) if harness == "codex" else latest_agy(folder)
                 if found:
-                    return launch(folder, ["resume", found], linked, [harness])
+                    return launch(folder, ["resume", found], linked, words)
                 warn(f"{harness} holds no session for {shown(folder)}; starting a new one")
             record[harness] = {"began": now(), **({"session": session} if session else {})}
             write_record(folder, record)
-            return launch(folder, ["new"], linked, client_words(harness, first_message(issue), session))
+            return launch(folder, ["new"], linked, client_words(words, harness, first_message(issue), session))
     except Stop as stop:
         warn(str(stop))
         return 1

@@ -935,6 +935,40 @@ class Wrapped(Case):
         self.assert_one_line_exit(result, 127, "dsession: wrap not found on PATH")
 
 
+class WrappedAlone(Case):
+    def setUp(self):
+        super().setUp()
+        for name in ("codex", "claude", "agy"):
+            os.remove(os.path.join(self.bin, name))
+        os.chmod(write(os.path.join(self.bin, "wrap"), FAKE.format(python=sys.executable)), 0o755)
+        write_json(os.path.join(self.home, ".config", "dsession", "config.json"),
+                   {"wrappers": [["wrap", "agent", "run", "claude"], ["wrap", "agent", "run", "codex"]]})
+        self.d = self.mkdir("d")
+
+    def test_claude_new_behind_the_wrapper(self):
+        call = self.only_call(self.run_launcher("new", "--dir", self.d, "--", "wrap", "agent", "run", "claude", "--session-id", "u"))
+        self.assertEqual(call["name"], "wrap")
+        self.assertEqual(call["argv"][:5], ["agent", "run", "claude", "--add-dir", self.d])
+        self.assertEqual(call["argv"][-2:], ["--session-id", "u"])
+
+    def test_claude_resume_behind_the_wrapper(self):
+        call = self.only_call(self.run_launcher("resume", "abc", "--dir", self.d, "--", "wrap", "agent", "run", "claude"))
+        self.assertEqual(call["name"], "wrap")
+        self.assertEqual(call["argv"][:6], ["agent", "run", "claude", "--resume", "abc", "--add-dir"])
+
+    def test_codex_new_behind_the_wrapper(self):
+        call = self.only_call(self.run_launcher("new", "--dir", self.d, "--", "wrap", "agent", "run", "codex", "--foo"))
+        self.assertEqual(call["name"], "wrap")
+        self.assertEqual(call["argv"], ["agent", "run", "codex", "--add-dir", self.d, "--foo"])
+        self.assertEqual(call["env"]["CODEX_HOME"], self.expected_codex_home([self.d]))
+
+    def test_codex_resume_behind_the_wrapper(self):
+        call = self.only_call(self.run_launcher("resume", "abc", "--dir", self.d, "--", "wrap", "agent", "run", "codex", "--foo"))
+        self.assertEqual(call["name"], "wrap")
+        self.assertEqual(call["argv"], ["agent", "run", "codex", "resume", "abc", "--add-dir", self.d, "--foo"])
+        self.assertEqual(call["env"]["CODEX_HOME"], self.expected_codex_home([self.d]))
+
+
 class ExitCodes(Case):
     def test_base_that_is_not_a_directory_exits_1(self):
         d = self.mkdir("d")

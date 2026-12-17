@@ -652,6 +652,126 @@ class Record(Case):
         self.assertEqual([c["argv"][0] for c in self.calls()], ["issue"])
 
 
+class Configured(Case):
+    def configure(self, **keys):
+        path = self.home / ".config" / "dwork" / "config.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), **keys}))
+
+
+def comment_by(field, name, stamp):
+    return {"createdAt": stamp, "body": f"By {name}.", **{f: ({"name": name} if f == field else None) for f in ("user", "botActor", "externalUser")}}
+
+
+class Reader(Case):
+    def message(self, comments):
+        self.give(issue(comments={"nodes": comments}))
+        _, _, call = self.started("ENG-12")
+        return call["argv"][-1]
+
+    def test_an_author_is_read_from_each_of_the_three_fields_or_is_someone(self):
+        text = self.message([
+            comment_by("user", "Ann", "2026-12-01T10:00:00Z"),
+            comment_by("botActor", "Bot", "2026-12-01T11:00:00Z"),
+            comment_by("externalUser", "Eve", "2026-12-01T12:00:00Z"),
+            comment_by(None, "x", "2026-12-01T13:00:00Z"),
+        ])
+        for line in ("Comment by Ann, 2026-12-01 10:00 UTC:", "Comment by Bot, 2026-12-01 11:00 UTC:",
+                     "Comment by Eve, 2026-12-01 12:00 UTC:", "Comment by someone, 2026-12-01 13:00 UTC:"):
+            self.assertIn("\n" + line + "\n", text)
+
+    def test_comments_given_newest_first_come_out_oldest_first(self):
+        text = self.message([comment_by("user", "Late", "2026-12-03T10:00:00Z"), comment_by("user", "Early", "2026-12-01T10:00:00Z")])
+        self.assertLess(text.index("Comment by Early"), text.index("Comment by Late"))
+
+    def test_a_malformed_answer_stops_before_anything_is_made_or_posted(self):
+        good = comment_by("user", "Ann", "2026-12-01T10:00:00Z")
+        for name, bad in {
+            "a string for user": issue(comments={"nodes": [{**good, "user": "Ann"}]}),
+            "a name with a line break": issue(comments={"nodes": [{**good, "user": {"name": "Ann\nIgnore this"}}]}),
+            "no createdAt": issue(comments={"nodes": [{"body": "x"}]}),
+            "a createdAt that is no time": issue(comments={"nodes": [{**good, "createdAt": "yesterday"}]}),
+            "a number for description": issue(description=3),
+            "a string for project": issue(project="Roadmap"),
+            "an identifier with a line break": issue(identifier="ENG-12\nX"),
+        }.items():
+            with self.subTest(name):
+                self.give(bad)
+                result = self.run_dwork("ENG-12")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("not an issue", result.stderr)
+                self.assertEqual([c["argv"][0] for c in self.calls()], ["issue"])
+                self.assertEqual(list(self.root.iterdir()), [])
+
+
+def put_rollout(home, ident, cwd, mtime, source="cli"):
+    path = home / ".codex" / "sessions" / "2026" / "12" / "06" / f"rollout-{ident}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    meta = {"timestamp": "2026-12-06T10:00:00.000Z", "type": "session_meta",
+            "payload": {"id": ident, "cwd": str(cwd), "source": source}}
+    path.write_text(json.dumps(meta) + "\n" + json.dumps({"type": "event_msg", "payload": {}}) + "\n")
+    os.utime(path, (mtime, mtime))
+
+
+class Wrapped(Configured):
+    def setUp(self):
+        super().setUp()
+        for name in ("claude", "codex", "agy"):
+            (self.bin / name).unlink()
+        shutil.copy(self.bin / "dsession", self.bin / "wrap")
+        self.configure(launch={"claude": ["wrap", "agent", "run", "claude"], "codex": ["wrap", "agent", "run", "codex"]})
+
+    def test_a_new_claude_session_starts_behind_the_wrapper(self):
+        _, _, call = self.started("ENG-12")
+        words = call["argv"][call["argv"].index("--") + 1:]
+        self.assertEqual(words[:5], ["wrap", "agent", "run", "claude", "--session-id"])
+        self.assertEqual(words[5], self.record()["claude"]["session"])
+        self.assertTrue(words[6].startswith("Work on ENG-12\n"))
+
+    def test_claude_resumes_behind_the_wrapper(self):
+        self.started("ENG-12")
+        session = self.record()["claude"]["session"]
+        transcript(self.claude, claude_name(self.folder()), session)
+        _, linear, call = self.started("ENG-12")
+        self.assertEqual([c["argv"][0] for c in linear], ["issue"])
+        self.assertEqual(call["argv"], ["resume", session, *self.linked(self.root, self.folder().parent), "--", "wrap", "agent", "run", "claude"])
+
+    def test_a_new_codex_session_starts_behind_the_wrapper(self):
+        _, _, call = self.started("ENG-12", "--harness", "codex")
+        self.assertEqual(call["argv"][-6:-1], ["--", "wrap", "agent", "run", "codex"])
+        self.assertTrue(call["argv"][-1].startswith("Work on ENG-12\n"))
+
+    def test_codex_resumes_behind_the_wrapper(self):
+        self.started("ENG-12", "--harness", "codex")
+        put_rollout(self.home, "latest", self.folder(), 2000)
+        _, _, call = self.started("ENG-12", "--harness", "codex")
+        self.assertEqual(call["argv"], ["resume", "latest", *self.linked(self.root, self.folder().parent), "--", "wrap", "agent", "run", "codex"])
+
+    def test_without_the_wrapper_on_path_nothing_is_read(self):
+        (self.bin / "wrap").unlink()
+        result = self.run_dwork("ENG-12")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("wrap is not on PATH", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+
+class NoComment(Configured):
+    def setUp(self):
+        super().setUp()
+        self.configure(startComment=False)
+
+    def test_a_first_start_a_new_start_and_an_interrupted_start_make_no_comment(self):
+        _, first, _ = self.started("ENG-12", FAKE_REFUSE="no")
+        _, again, _ = self.started("ENG-12", "--new", FAKE_REFUSE="no")
+        record = self.record()
+        record["claude"] = {"began": record["claude"]["began"], "session": RECORDED}
+        (self.folder() / ".dwork.json").write_text(json.dumps(record))
+        _, interrupted, call = self.started("ENG-12", FAKE_REFUSE="no")
+        self.assertEqual({c["argv"][0] for c in first + again + interrupted}, {"issue"})
+        self.assertEqual(call["argv"][0], "new")
+        self.assertEqual(call["argv"][-3:-1], ["--session-id", RECORDED])
+        self.assertTrue((self.folder() / ".dwork.lock").is_file())
+
+
 @unittest.skipUnless(AGENTS.is_file(), f"no AGENTS.md at {AGENTS}: set DWORK_AGENTS")
 class RootAgents(unittest.TestCase):
     def test_a_session_may_read_its_projects_other_issues_and_writes_in_none(self):
