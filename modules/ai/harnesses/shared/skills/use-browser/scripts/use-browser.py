@@ -362,6 +362,8 @@ class SignedTab:
         if bound and command[0] not in OPEN:
             fail("your tab was closed. Open the page again with `open`.", 1)
         self.browser.run("close", capture=True)
+        # The tab may be gone while the first one and its popups are not, and nothing else would close them.
+        self.close_ours()
         # A tab behind another is hidden, and a hidden page runs no animation frame, so menus such as Linear's never open.
         # On Linux the browser is the agent's own, so each tab gets a window of its own and stays visible.
         where = {"background": True} if sys.platform == "darwin" else {"newWindow": True}
@@ -386,11 +388,21 @@ class SignedTab:
     def tabs(self):
         return [target for target in chrome_call("Target.getTargets", self.browser.port)["targetInfos"] if target["type"] == "page"]
 
-    def close(self):
+    def ours(self):
+        """The first tab and every tab it opened, and they opened, that is still open."""
         ours = {self.first.read_text()} if self.first.exists() else set()
         tabs = self.tabs()
         for _ in tabs:
             ours |= {tab["targetId"] for tab in tabs if tab.get("openerId") in ours}
+        return ours & {tab["targetId"] for tab in tabs}
+
+    def close_ours(self):
+        for tab in self.ours():
+            with contextlib.suppress(OSError):
+                debug_chrome(f"close/{tab}", self.browser.port)
+
+    def close(self):
+        ours = self.ours()
         code = self.browser.run("close").returncode
         for tab in ours & {tab["targetId"] for tab in self.tabs()}:
             debug_chrome(f"close/{tab}", self.browser.port)

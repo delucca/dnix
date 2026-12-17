@@ -221,6 +221,14 @@ class UseBrowserTest(unittest.TestCase):
         self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "http://b/")[0], 0)
         self.assertIn("made2", self.chrome.tabs)
 
+    def test_debug_chrome_closes_what_its_lost_tab_opened_before_making_another(self):
+        fake = Fake()
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        self.chrome.tabs.update(popup="made1", other="users")
+        del self.chrome.tabs["made1"]
+        self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "http://b/")[0], 0)
+        self.assertEqual(self.chrome.tabs, {"users": None, "other": "users", "made2": None})
+
     def test_debug_chrome_refuses_a_tab_in_front_of_the_user(self):
         fake = Fake()
         self.assertEqual((run(fake, "--signed-in", "--chrome", "tab", "new", "http://a/")[0], fake.calls), (2, []))
