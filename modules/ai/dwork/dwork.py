@@ -1,11 +1,12 @@
 """dwork: start or resume a client session in a Linear issue's own folder.
 
 Usage:
-    dwork ISSUE [--harness claude|codex|agy] [--new]
+    dwork ISSUE [--harness claude|codex|agy] [--new] [--where]
 
 ISSUE is an identifier such as ENG-12, or the issue's link. dwork reads the issue through
 the configured reader, makes <root>/<team>/<project>/<issue>/, and starts the client
 there through dsession. A new session gets one comment on the issue; a resume gets none.
+With --where it prints the issue's folder from ~ and starts nothing.
 Its settings are $XDG_CONFIG_HOME/dwork/config.json, or ~/.config/dwork/config.json.
 Exit codes: 2 usage, 1 anything else that stopped it.
 """
@@ -409,6 +410,7 @@ def parse(argv):
     parser.add_argument("issue", help="ENG-12 or the issue's link")
     parser.add_argument("--harness", choices=HARNESSES, help="the client; the configured one by default")
     parser.add_argument("--new", action="store_true", help="start a new session even when one began here")
+    parser.add_argument("--where", action="store_true", help="print the issue's folder and start nothing")
     return parser.parse_args(argv)
 
 
@@ -421,12 +423,13 @@ def main(argv=None) -> int:
         where = Path(os.path.expanduser(config["cwd"])) if config.get("cwd") else None
         under = config.get("issuesUnder") or ""
         words = config.get("launch", {}).get(harness, [harness])
-        for command in ("dsession", words[0]):
-            if shutil.which(command) is None:
-                raise Stop(f"{command} is not on PATH; nothing was started")
+        if not args.where:
+            for command in ("dsession", words[0]):
+                if shutil.which(command) is None:
+                    raise Stop(f"{command} is not on PATH; nothing was started")
         if not root.is_dir():
             raise Stop(f"{shown(root)} is not a folder")
-        if where is not None:
+        if where is not None and not args.where:
             if harness == "agy":
                 raise Stop("agy cannot share one working folder: its store tells sessions apart by their folders; nothing was started")
             if not where.is_dir():
@@ -434,6 +437,9 @@ def main(argv=None) -> int:
         issue = read_issue(config["linear"], args.issue)
         ident = issue["identifier"]
         team, name = issue["team"]["key"], (issue.get("project") or {}).get("name")
+        if args.where:
+            print(shown(issue_place(root, team, name, ident, under)))
+            return 0
         project = place(root, team, name, ident).parent
         folder = make(root, team, name, ident, under)
         linked = [root, project, *listed_dirs(project)]

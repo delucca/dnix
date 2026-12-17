@@ -1036,6 +1036,82 @@ class CodexToken(Configured):
         self.assertEqual(self.calls(), [])
 
 
+class Where(Configured):
+    def where(self):
+        result = self.run_dwork("ENG-12", "--where")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c["argv"][0] for c in self.calls()], ["issue"])
+        return result.stdout
+
+    def test_it_prints_the_place_and_makes_and_starts_nothing(self):
+        self.assertEqual(self.where(), "~/Work/ENG/Roadmap/ENG-12\n")
+        self.give(issue(project=None))
+        self.assertEqual(self.where(), "~/Work/ENG/no-project/ENG-12\n")
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_it_needs_neither_dsession_nor_the_client_on_path(self):
+        (self.bin / "dsession").unlink()
+        (self.bin / "claude").unlink()
+        self.assertEqual(self.where(), "~/Work/ENG/Roadmap/ENG-12\n")
+
+    def test_it_keeps_the_under_folder(self):
+        self.configure(issuesUnder="work")
+        self.assertEqual(self.where(), "~/Work/ENG/Roadmap/work/ENG-12\n")
+
+    def test_it_still_needs_the_root(self):
+        self.root.rmdir()
+        result = self.run_dwork("ENG-12", "--where")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_renamed_project_is_moved_by_hand_and_started_again(self):
+        repos = self.home / "repos"
+        repos.mkdir()
+        self.started("ENG-12")
+        old = self.folder().parent
+        (old / "dirs").write_text("~/repos\n")
+        (old / "AGENTS.md").write_text("project rules\n")
+        first = self.record()["claude"]["session"]
+        self.give(issue(project={"name": "Roadmap 2027"}))
+        moved = self.root / "ENG" / dw.safe("Roadmap 2027")
+        self.assertEqual(self.where(), f"~/Work/ENG/{moved.name}/ENG-12\n")
+        self.assertFalse(moved.exists())
+        old.rename(moved)
+        _, linear, call = self.started("ENG-12", "--new")
+        self.assertEqual(call["argv"][:call["argv"].index("--") + 1], ["new", *self.linked(self.root, moved, repos), "--"])
+        record = json.loads((moved / "ENG-12" / ".dwork.json").read_text())
+        self.assertNotEqual(record["claude"]["session"], first)
+        self.assertEqual(sorted(p.name for p in (self.root / "ENG").iterdir()), [moved.name])
+        self.assertEqual(sorted(p.name for p in moved.iterdir()), ["AGENTS.md", "ENG-12", "dirs"])
+
+    def test_an_issue_that_gets_a_project_is_moved_by_hand_and_linked_to_its_dirs(self):
+        repos = self.home / "repos"
+        repos.mkdir()
+        self.give(issue(project=None))
+        self.started("ENG-12")
+        self.give(issue())
+        new = self.folder()
+        self.assertEqual(self.where(), "~/Work/ENG/Roadmap/ENG-12\n")
+        new.parent.mkdir()
+        (new.parent / "dirs").write_text("~/repos\n")
+        self.folder("ENG", "no-project", "ENG-12").rename(new)
+        _, _, call = self.started("ENG-12", "--new")
+        self.assertEqual(call["argv"][:call["argv"].index("--") + 1], ["new", *self.linked(self.root, new.parent, repos), "--"])
+        self.assertEqual(sorted(p.name for p in (self.root / "ENG").iterdir()), ["Roadmap", "no-project"])
+        self.assertEqual(list(self.folder("ENG", "no-project").iterdir()), [])
+
+    def test_without_the_procedure_a_rename_makes_a_new_folder_and_a_new_session(self):
+        self.started("ENG-12")
+        old = self.folder().parent
+        before = snapshot(old)
+        self.give(issue(project={"name": "Roadmap 2027"}))
+        _, linear, call = self.started("ENG-12")
+        self.assertEqual([c["argv"][0] for c in linear], ["issue", "comment"])
+        self.assertEqual(call["argv"][0], "new")
+        self.assertEqual(snapshot(old), before)
+        self.assertEqual(sorted(p.name for p in (self.root / "ENG").iterdir()), sorted(["Roadmap", dw.safe("Roadmap 2027")]))
+
+
 @unittest.skipUnless(AGENTS.is_file(), f"no AGENTS.md at {AGENTS}: set DWORK_AGENTS")
 class RootAgents(unittest.TestCase):
     def test_a_session_may_read_its_projects_other_issues_and_writes_in_none(self):

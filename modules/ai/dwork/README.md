@@ -23,7 +23,10 @@ Use the scopes every other process of that Linear application asks for: a token 
 dwork ENG-12
 dwork https://linear.app/example/issue/ENG-12/renew-the-domain --harness codex
 dwork ENG-12 --new
+dwork ENG-12 --where
 ```
+
+`--where` reads the issue, prints its folder from `~` and exits 0. It makes, posts and starts nothing, and needs neither `dsession` nor the client on `PATH`.
 
 ## Options
 
@@ -90,6 +93,17 @@ With one folder for every issue, "the latest session of the folder" would resume
 A last line of a rollout that is cut off is taken as the end of the file.
 
 dwork writes nothing outside its root itself. The script keeps its own token and cache, and the clients their own stores.
+
+## After a rename or a move in Linear
+
+A folder's name comes from the team key, the project's name and the identifier, so a project renamed in Linear, or an issue that changes project or team or gets its first project, has a new place. Without any step, the next plain run makes the new folder beside the old one, which stays as it was, comments again when `startComment` is on and starts a new session. To carry the old folder over instead:
+
+1. Close the sessions of the issues concerned.
+2. `dwork <ISSUE> --where` gives the new place.
+3. Make the folder the move lands in: the team folder for a renamed project, the new project folder for an issue. If the folder you would move to already exists, stop and merge by hand, keeping the newer `.dwork.json`.
+4. Move the project folder for a renamed project, or the issue folder for an issue that changed project or team or got its first project.
+5. Check that the project folder now in use holds the right `AGENTS.md` and `dirs`.
+6. Start with `dwork <ISSUE> --new`. The old session's first message, and the old comment when comments are on, name the old folder, and a resume does not replace what a conversation already holds ([dsession](../dsession/README.md)). With `cwd` unset, Codex is also found by its folder.
 
 ## Checks
 
