@@ -17,6 +17,21 @@ in
       default = "claude";
       description = "The client a session starts with unless --harness names another.";
     };
+    cwd = lib.mkOption {
+      type = lib.types.nullOr (lib.types.strMatching "~/[^/]+(/[^/]+)*");
+      default = null;
+      description = "The folder every session starts in, under the home folder. Null starts each in its issue's folder. Codex and Claude only: agy is refused.";
+    };
+    issuesUnder = lib.mkOption {
+      type = lib.types.strMatching "[A-Za-z0-9_-]*";
+      default = "";
+      description = "A folder name inside the project folder that holds the issue folders, such as work. Empty puts them in the project folder.";
+    };
+    instructions = lib.mkOption {
+      type = lib.types.path;
+      default = ./AGENTS.md;
+      description = "The text of the root's AGENTS.md. The shipped one describes one folder per issue, so set it with cwd or issuesUnder.";
+    };
     reader = lib.mkOption {
       type = lib.types.nullOr (lib.types.nonEmptyListOf lib.types.str);
       default = null;
@@ -41,6 +56,14 @@ in
         message = "dnix.ai.dwork needs dnix.ai: enable it.";
       }
       {
+        assertion = (cfg.cwd == null && cfg.issuesUnder == "") || cfg.instructions != ./AGENTS.md;
+        message = "dnix.ai.dwork.cwd and issuesUnder change where a session works: set dnix.ai.dwork.instructions, the shipped text describes one folder per issue.";
+      }
+      {
+        assertion = !(cfg.cwd != null && cfg.harness == "agy");
+        message = "dnix.ai.dwork.cwd cannot go with harness agy: its store tells sessions apart by their folders.";
+      }
+      {
         assertion = ai.dsession.enable;
         message = "dnix.ai.dwork starts clients through dsession: enable dnix.ai.dsession.";
       }
@@ -59,12 +82,12 @@ in
     home.packages = [ (pkgs.writers.writePython3Bin "dwork" { flakeIgnore = [ "E501" ]; } (builtins.readFile ./dwork.py)) ];
 
     xdg.configFile."dwork/config.json".text = builtins.toJSON {
-      inherit (cfg) root harness launch startComment;
+      inherit (cfg) root harness launch startComment cwd issuesUnder;
       linear =
         if cfg.reader != null then cfg.reader
         else [ "${pkgs.uv}/bin/uv" "run" "${ai.resolved.skills.use-linear}/scripts/linear.py" ];
     };
 
-    home.file."${lib.removePrefix "~/" cfg.root}/AGENTS.md".source = ./AGENTS.md;
+    home.file."${lib.removePrefix "~/" cfg.root}/AGENTS.md".source = cfg.instructions;
   };
 }

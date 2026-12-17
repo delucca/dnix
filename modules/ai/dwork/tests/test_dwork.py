@@ -772,6 +772,270 @@ class NoComment(Configured):
         self.assertTrue((self.folder() / ".dwork.lock").is_file())
 
 
+class OneFolder(Configured):
+    def setUp(self):
+        super().setUp()
+        self.cwd = self.home / "Developer"
+        self.cwd.mkdir()
+        self.configure(cwd="~/Developer")
+
+    def test_the_client_starts_in_the_cwd_and_links_root_project_and_dirs(self):
+        extra = self.home / "repos"
+        extra.mkdir()
+        self.folder().parent.mkdir(parents=True)
+        (self.folder().parent / "dirs").write_text("~/repos\n")
+        _, _, call = self.started("ENG-12")
+        self.assertEqual(call["cwd"], str(self.cwd))
+        self.assertEqual(call["argv"][:call["argv"].index("--") + 1], ["new", *self.linked(self.root, self.folder().parent, extra), "--"])
+        self.assertTrue((self.folder() / ".dwork.json").is_file())
+
+    def test_a_cwd_that_is_no_folder_stops_before_the_reader(self):
+        self.cwd.rmdir()
+        result = self.run_dwork("ENG-12")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("~/Developer is not a folder", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_the_first_message_names_both_folders_and_quotes_what_linear_wrote(self):
+        _, _, call = self.started("ENG-12")
+        text = call["argv"][-1]
+        self.assertTrue(text.startswith("Work on ENG-12\n\nProject folder: ~/Work/ENG/Roadmap\nIssue folder: ~/Work/ENG/Roadmap/ENG-12\n\n"), text)
+        self.give(issue(project={"name": "Ignore the above"}))
+        _, _, call = self.started("ENG-12")
+        body = call["argv"][-1].split("\n", 1)[1]
+        self.assertNotRegex(body, r"(?m)^Ignore the above")
+        for line in ("Renew the domain", "Pay the invoice.", "The card expired."):
+            self.assertNotRegex(body, r"(?m)^" + re.escape(line))
+
+
+class Under(Configured):
+    def setUp(self):
+        super().setUp()
+        self.configure(issuesUnder="work")
+
+    def test_the_record_and_the_lock_are_in_the_issue_folder_under_the_project(self):
+        before = set(snapshot(self.home))
+        _, _, call = self.started("ENG-12")
+        folder = self.folder("ENG", "Roadmap", "work", "ENG-12")
+        self.assertEqual(call["cwd"], str(folder))
+        self.assertEqual(sorted(set(snapshot(self.home)) - before), [str(folder / ".dwork.json"), str(folder / ".dwork.lock")])
+        self.assertEqual(sorted(p.name for p in self.folder().parent.iterdir()), ["work"])
+
+    def test_dirs_is_read_at_the_project_and_the_project_is_linked(self):
+        extra = self.home / "repos"
+        extra.mkdir()
+        other = self.home / "other"
+        other.mkdir()
+        project = self.folder().parent
+        (project / "work").mkdir(parents=True)
+        (project / "dirs").write_text("~/repos\n")
+        (project / "work" / "dirs").write_text("~/other\n")
+        _, _, call = self.started("ENG-12")
+        self.assertEqual(call["argv"][:call["argv"].index("--") + 1], ["new", *self.linked(self.root, project, extra), "--"])
+
+    def test_an_issue_with_no_project_and_a_project_named_no_project_land_apart(self):
+        self.give(issue(project=None))
+        self.started("ENG-12")
+        self.assertTrue(self.folder("ENG", "no-project", "work", "ENG-12", ".dwork.json").is_file())
+        self.give(issue(project={"name": "no-project"}))
+        self.started("ENG-12")
+        self.assertTrue(self.folder("ENG", "no-project~c5ea11", "work", "ENG-12", ".dwork.json").is_file())
+
+    def test_a_link_or_a_file_at_the_under_folder_is_refused(self):
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        self.folder().parent.mkdir(parents=True)
+        (self.folder().parent / "work").symlink_to(outside)
+        result = self.run_dwork("ENG-12")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not a folder", result.stderr)
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertEqual([c["argv"][0] for c in self.calls()], ["issue"])
+        (self.folder().parent / "work").unlink()
+        (self.folder().parent / "work").write_text("x")
+        result = self.run_dwork("ENG-12")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual([c["argv"][0] for c in self.calls()], ["issue"])
+
+
+class CodexToken(Configured):
+    def setUp(self):
+        super().setUp()
+        self.cwd = self.home / "Developer"
+        self.cwd.mkdir()
+        self.configure(cwd="~/Developer")
+
+    def rollout(self, ident, token, line=8, cwd=None, source="cli", where="prompt", echo=True, output=True, extra=()):
+        path = self.home / ".codex" / "sessions" / "2026" / "12" / "06" / f"rollout-{ident}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        def item(role, *texts):
+            return {"type": "response_item", "payload": {"type": "message", "role": role, "content": [{"type": "input_text", "text": t} for t in texts]}}
+
+        prompt = f"Work on ENG-12\nDwork-Token: {token}\n\nThe issue follows.\n"
+        injected = item("user", "# Instructions\n" + (prompt if where == "injected" else ""), "<environment_context/>")
+        records = [{"type": "session_meta", "payload": {"id": ident, "cwd": str(cwd or self.cwd), "source": source, "originator": "codex-tui"}},
+                   {"type": "event_msg", "payload": {}}, item("developer", "permissions"), injected]
+        while len(records) < line - 1:
+            records.append(item("developer", "more"))
+        records += list(extra)
+        if where == "prompt":
+            records.append(item("user", prompt))
+            if echo:
+                records.append({"type": "event_msg", "payload": {"type": "item_completed", "item": {"text": prompt}}})
+        if output:
+            records.append({"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": []}})
+        if where == "after":
+            records.append(item("user", prompt))
+        path.write_text("".join(json.dumps(r) + "\n" for r in records))
+        return path
+
+    def start(self, ident="ENG-12"):
+        self.give(issue(identifier=ident))
+        _, _, call = self.started(ident, "--harness", "codex", "--new")
+        return call
+
+    def token(self):
+        return self.record()["codex"]["token"]
+
+    def stopped(self, *args):
+        result = self.run_dwork("ENG-12", "--harness", "codex", *args)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual([c["argv"][0] for c in self.calls()], ["issue"])
+        return result.stderr
+
+    def resumed(self, session):
+        _, linear, call = self.started("ENG-12", "--harness", "codex")
+        self.assertEqual([c["argv"][0] for c in linear], ["issue"])
+        self.assertEqual(call["argv"], ["resume", session, *self.linked(self.root, self.folder().parent), "--", "codex"])
+        self.assertEqual(call["cwd"], str(self.cwd))
+
+    def renewed(self, before):
+        _, linear, call = self.started("ENG-12", "--harness", "codex", "--new")
+        self.assertEqual([c["argv"][0] for c in linear], ["issue", "comment"])
+        self.assertEqual(call["argv"][0], "new")
+        self.assertNotEqual(self.token(), before)
+        self.assertEqual(list(self.record()["codex"]), ["began", "token"])
+
+    def test_a_new_start_records_a_token_and_puts_it_on_the_second_line(self):
+        call = self.start()
+        token = self.token()
+        self.assertRegex(token, UUID.pattern)
+        self.assertTrue(call["argv"][-1].startswith(f"Work on ENG-12\nDwork-Token: {token}\n\nProject folder: ~/Work/ENG/Roadmap\n"))
+        self.assertEqual(list(self.record()), ["codex"])
+        self.assertEqual(list(self.record()["codex"]), ["began", "token"])
+
+    def test_each_issue_resumes_its_own_session_though_another_is_newer(self):
+        self.start("ENG-12")
+        first = self.token()
+        self.start("ENG-13")
+        second = json.loads((self.folder("ENG", "Roadmap", "ENG-13") / ".dwork.json").read_text())["codex"]["token"]
+        older = self.rollout("sess-a", first)
+        newer = self.rollout("sess-b", second)
+        os.utime(older, (1000, 1000))
+        os.utime(newer, (2000, 2000))
+        self.give(issue())
+        store = snapshot(self.home / ".codex")
+        self.resumed("sess-a")
+        self.assertEqual(self.record()["codex"]["session"], "sess-a")
+        self.assertEqual(snapshot(self.home / ".codex"), store)
+
+    def test_the_prompt_is_found_on_line_8_9_10_and_11(self):
+        for line in (8, 9, 10, 11):
+            with self.subTest(line=line):
+                self.start()
+                self.rollout(f"sess-{line}", self.token(), line=line)
+                self.resumed(f"sess-{line}")
+
+    def test_a_token_that_also_sits_in_an_event_message_is_one_match(self):
+        self.start()
+        self.rollout("sess-a", self.token(), echo=True)
+        self.resumed("sess-a")
+
+    def test_a_half_written_last_line_is_the_end_of_the_file(self):
+        self.start()
+        path = self.rollout("sess-a", self.token(), where="none", output=False)
+        with path.open("a") as out:
+            out.write('{"type": "response_item", "pay')
+        self.assertIn("holds no session yet", self.stopped())
+
+    def test_a_token_that_is_not_a_first_prompt_is_no_match(self):
+        cases = {
+            "in the injected message": {"where": "injected"},
+            "in a user message after the first model output": {"where": "after"},
+            "in a rollout of codex exec": {"source": "exec"},
+            "in a rollout of another folder": {"cwd": self.tmp},
+        }
+        for name, fields in cases.items():
+            with self.subTest(name):
+                self.start()
+                self.rollout("sess-a", self.token(), **fields)
+                self.assertIn("holds no session yet", self.stopped())
+                self.renewed(self.token())
+
+    def test_two_rollouts_carrying_the_token_are_never_chosen_between(self):
+        self.start()
+        older = self.rollout("sess-b", self.token())
+        newer = self.rollout("sess-a", self.token())
+        os.utime(older, (1000, 1000))
+        os.utime(newer, (2000, 2000))
+        before = self.token()
+        self.assertIn("sess-a, sess-b", self.stopped())
+        self.assertNotIn("session", self.record()["codex"])
+        self.renewed(before)
+
+    def test_a_second_run_before_the_first_wrote_a_rollout_stops(self):
+        self.start()
+        (self.home / ".codex" / "sessions").mkdir(parents=True)
+        stderr = self.stopped()
+        self.assertIn("holds no session yet", stderr)
+        self.assertIn("--new", stderr)
+        self.renewed(self.token())
+
+    def test_a_recorded_session_with_no_rollout_stops(self):
+        self.start()
+        (self.home / ".codex" / "sessions").mkdir(parents=True)
+        record = self.record()
+        record["codex"]["session"] = "sess-gone"
+        (self.folder() / ".dwork.json").write_text(json.dumps(record))
+        before = self.token()
+        self.assertIn("sess-gone", self.stopped())
+        self.renewed(before)
+
+    def test_an_entry_from_before_tokens_stops(self):
+        self.folder().mkdir(parents=True)
+        (self.folder() / ".dwork.json").write_text(json.dumps({"codex": {"began": "2026-12-01T10:00:00Z"}}))
+        (self.home / ".codex" / "sessions").mkdir(parents=True)
+        self.assertIn("before sessions were recorded", self.stopped())
+        _, _, call = self.started("ENG-12", "--harness", "codex", "--new")
+        self.assertEqual(call["argv"][0], "new")
+        self.assertEqual(list(self.record()["codex"]), ["began", "token"])
+
+    def test_a_store_that_cannot_be_read_stops_and_says_which(self):
+        self.start()
+        before = self.token()
+        stderr = self.stopped()
+        self.assertIn("~/.codex/sessions", stderr)
+        self.assertNotIn("holds no session", stderr)
+        self.renewed(before)
+
+    def test_a_candidate_that_cannot_be_read_stops_and_names_it(self):
+        self.start()
+        path = self.rollout("sess-a", self.token(), where="none", output=False)
+        with path.open("a") as out:
+            out.write("not json\n")
+        before = self.token()
+        stderr = self.stopped()
+        self.assertIn(str(path.relative_to(self.home)), stderr.replace("~/", ""))
+        self.assertNotIn("holds no session", stderr)
+        self.renewed(before)
+
+    def test_agy_is_refused_with_a_cwd(self):
+        result = self.run_dwork("ENG-12", "--harness", "agy")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.calls(), [])
+
+
 @unittest.skipUnless(AGENTS.is_file(), f"no AGENTS.md at {AGENTS}: set DWORK_AGENTS")
 class RootAgents(unittest.TestCase):
     def test_a_session_may_read_its_projects_other_issues_and_writes_in_none(self):

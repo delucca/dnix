@@ -51,6 +51,15 @@ in
         "a reader needs dsession" = !(builtins.tryEval (evaluate { dsession.enable = false; dwork = { enable = true; reader = [ "my-linear" ]; }; }).home.packages).success;
         "the clients start by their own names" = settings.launch.claude == [ "claude" ] && settings.launch.codex == [ "codex" ] && settings.launch.agy == [ "agy" ];
         "the start comment is on" = settings.startComment;
+        "the default instructions are the shipped file" = settings.cwd == null && settings.issuesUnder == "";
+        "instructions installs the file given" =
+          builtins.readFile (evaluate { dwork = { enable = true; instructions = ../dwork/README.md; }; skills.use-linear = linear; }).home.file."Work/AGENTS.md".source == builtins.readFile ../dwork/README.md;
+        "issuesUnder without instructions fails" = !(works { dwork = { enable = true; issuesUnder = "work"; }; });
+        "cwd without instructions fails" = !(works { dwork = { enable = true; cwd = "~/Developer"; }; });
+        "cwd with harness agy fails" = !(works { dwork = { enable = true; cwd = "~/Developer"; harness = "agy"; instructions = ../dwork/README.md; }; });
+        "cwd and issuesUnder with instructions are in the settings" =
+          let c = evaluate { dwork = { enable = true; cwd = "~/Developer"; issuesUnder = "work"; instructions = ../dwork/README.md; }; skills.use-linear = linear; };
+          in (jsonOf c).cwd == "~/Developer" && (jsonOf c).issuesUnder == "work";
         "a launch command among the wrappers evaluates" =
           works { dsession.wrappers = [ wrapper ]; dwork = { enable = true; launch.claude = wrapper; }; };
         "a launch command outside the wrappers fails" = !(works { dwork = { enable = true; launch.claude = wrapper; }; });
