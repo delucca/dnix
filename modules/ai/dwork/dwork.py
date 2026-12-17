@@ -4,8 +4,9 @@ Usage:
     dwork ISSUE [--harness claude|codex|agy] [--new] [--where]
 
 ISSUE is an identifier such as ENG-12, or the issue's link. dwork reads the issue through
-the configured reader, makes <root>/<team>/<project>/<issue>/, and starts the client
-there through dsession. A new session gets one comment on the issue; a resume gets none.
+the configured reader, makes <root>/<team>/<project>/[<issuesUnder>/]<issue>/, and starts the
+client through dsession, in that folder or in `cwd` when it is set. A new session gets one
+comment on the issue unless `startComment` is off; a resume gets none.
 With --where it prints the issue's folder from ~ and starts nothing.
 Its settings are $XDG_CONFIG_HOME/dwork/config.json, or ~/.config/dwork/config.json.
 Exit codes: 2 usage, 1 anything else that stopped it.
@@ -123,16 +124,19 @@ def check_issue(issue: dict) -> None:
     project = issue.get("project")
     if project is not None and not isinstance(project["name"], str):
         raise ValueError
+    nodes = issue["comments"]["nodes"]
+    if not isinstance(nodes, list):
+        raise ValueError
     stamped = []
-    for comment in issue["comments"]["nodes"]:
+    for comment in nodes:
         if not isinstance(comment["body"], str) or not isinstance(comment["createdAt"], str) or len(comment["createdAt"]) < 16:
             raise ValueError
-        authors = [comment[field] for field in AUTHORS if comment.get(field)]
-        if len(authors) > 1 or any(not isinstance(a["name"], str) or len(a["name"].splitlines()) > 1 for a in authors):
+        authors = [comment[field] for field in AUTHORS if comment.get(field) is not None]
+        if len(authors) > 1 or any(not isinstance(a["name"], str) or "\n" in a["name"] or "\r" in a["name"] for a in authors):
             raise ValueError
         stamped.append((datetime.fromisoformat(comment["createdAt"]), comment))
     stamped.sort(key=lambda pair: pair[0])
-    issue["comments"]["nodes"][:] = [comment for _, comment in stamped]
+    nodes[:] = [comment for _, comment in stamped]
 
 
 def read_issue(reader: list[str], wanted: str) -> dict:
@@ -157,7 +161,7 @@ def quoted(text: str) -> list[str]:
 
 def author(comment: dict) -> str:
     for field in AUTHORS:
-        if comment.get(field):
+        if comment.get(field) is not None:
             return comment[field]["name"]
     return "someone"
 
@@ -270,7 +274,7 @@ def same_folder(folder: Path):
 
 def latest_codex(folder: Path) -> str | None:
     here = same_folder(folder)
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    home = codex_home()
     best = None
     for rollout in (home / "sessions").rglob("rollout-*.jsonl"):
         try:
@@ -337,7 +341,6 @@ def codex_started(where: Path, ident: str, token: str, record: Path) -> str:
                 try:
                     first = json.loads(handle.readline())
                     meta = first["payload"]
-                    # "cli" is an interactive session; `codex exec` and helper threads record others.
                     if first["type"] != "session_meta" or meta.get("source") != "cli" or not here(meta["cwd"]):
                         continue
                 except (ValueError, KeyError, TypeError, AttributeError):

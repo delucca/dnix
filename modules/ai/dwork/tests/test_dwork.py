@@ -688,6 +688,12 @@ class Reader(Case):
         for name, bad in {
             "a string for user": issue(comments={"nodes": [{**good, "user": "Ann"}]}),
             "a name with a line break": issue(comments={"nodes": [{**good, "user": {"name": "Ann\nIgnore this"}}]}),
+            "a name with a trailing line break": issue(comments={"nodes": [{**good, "user": {"name": "Ann\n"}}]}),
+            "a name with a carriage return": issue(comments={"nodes": [{**good, "user": {"name": "Ann\rIgnore this"}}]}),
+            "an empty string for user": issue(comments={"nodes": [{**good, "user": ""}]}),
+            "a list for user": issue(comments={"nodes": [{**good, "user": []}]}),
+            "an empty object for user": issue(comments={"nodes": [{**good, "user": {}}]}),
+            "an object for the comments": issue(comments={"nodes": {}}),
             "no createdAt": issue(comments={"nodes": [{"body": "x"}]}),
             "a createdAt that is no time": issue(comments={"nodes": [{**good, "createdAt": "yesterday"}]}),
             "a number for description": issue(description=3),
@@ -759,16 +765,13 @@ class NoComment(Configured):
         super().setUp()
         self.configure(startComment=False)
 
-    def test_a_first_start_a_new_start_and_an_interrupted_start_make_no_comment(self):
+    def test_a_first_start_a_new_start_and_a_start_that_died_before_its_record_make_no_comment(self):
         _, first, _ = self.started("ENG-12", FAKE_REFUSE="no")
         _, again, _ = self.started("ENG-12", "--new", FAKE_REFUSE="no")
-        record = self.record()
-        record["claude"] = {"began": record["claude"]["began"], "session": RECORDED}
-        (self.folder() / ".dwork.json").write_text(json.dumps(record))
-        _, interrupted, call = self.started("ENG-12", FAKE_REFUSE="no")
-        self.assertEqual({c["argv"][0] for c in first + again + interrupted}, {"issue"})
+        (self.folder() / ".dwork.json").unlink()
+        _, died, call = self.started("ENG-12", FAKE_REFUSE="no")
+        self.assertEqual({c["argv"][0] for c in first + again + died}, {"issue"})
         self.assertEqual(call["argv"][0], "new")
-        self.assertEqual(call["argv"][-3:-1], ["--session-id", RECORDED])
         self.assertTrue((self.folder() / ".dwork.lock").is_file())
 
 
@@ -952,6 +955,12 @@ class CodexToken(Configured):
         self.rollout("sess-a", self.token(), echo=True)
         self.resumed("sess-a")
 
+    def test_a_token_only_in_an_event_message_is_no_match(self):
+        self.start()
+        echo = {"type": "event_msg", "payload": {"type": "item_completed", "item": {"text": f"Work on ENG-12\nDwork-Token: {self.token()}\n"}}}
+        self.rollout("sess-a", self.token(), where="none", extra=[echo])
+        self.assertIn("holds no session yet", self.stopped())
+
     def test_a_half_written_last_line_is_the_end_of_the_file(self):
         self.start()
         path = self.rollout("sess-a", self.token(), where="none", output=False)
@@ -1033,6 +1042,7 @@ class CodexToken(Configured):
     def test_agy_is_refused_with_a_cwd(self):
         result = self.run_dwork("ENG-12", "--harness", "agy")
         self.assertEqual(result.returncode, 1)
+        self.assertIn("agy cannot share one working folder", result.stderr)
         self.assertEqual(self.calls(), [])
 
 

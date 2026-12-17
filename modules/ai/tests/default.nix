@@ -47,11 +47,11 @@ in
         "the root and the harness have their defaults" = settings.root == "~/Work" && settings.harness == "claude";
         "without use-linear evaluation fails" = !(builtins.tryEval unlinked.home.packages).success;
         "a reader replaces the use-linear script" = (jsonOf read).linear == [ "my-linear" ];
-        "a reader needs dnix.ai" = !(builtins.tryEval (evaluate { enable = false; dwork = { enable = true; reader = [ "my-linear" ]; }; }).home.packages).success;
+        "a reader needs dnix.ai" = !(builtins.tryEval (evaluate { enable = false; dsession.enable = true; dwork = { enable = true; reader = [ "my-linear" ]; }; }).home.packages).success;
         "a reader needs dsession" = !(builtins.tryEval (evaluate { dsession.enable = false; dwork = { enable = true; reader = [ "my-linear" ]; }; }).home.packages).success;
         "the clients start by their own names" = settings.launch.claude == [ "claude" ] && settings.launch.codex == [ "codex" ] && settings.launch.agy == [ "agy" ];
         "the start comment is on" = settings.startComment;
-        "the default instructions are the shipped file" = settings.cwd == null && settings.issuesUnder == "";
+        "cwd and issuesUnder default to nothing" = settings.cwd == null && settings.issuesUnder == "";
         "instructions installs the file given" =
           builtins.readFile (evaluate { dwork = { enable = true; instructions = ../dwork/README.md; }; skills.use-linear = linear; }).home.file."Work/AGENTS.md".source == builtins.readFile ../dwork/README.md;
         "issuesUnder without instructions fails" = !(works { dwork = { enable = true; issuesUnder = "work"; }; });
