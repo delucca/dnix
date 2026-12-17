@@ -19,7 +19,7 @@ Each case is a request to an agent that has `organize-work`, `write-ticket` and 
 13. **An alarm at an hour.** "Remind me at 3pm to call the vet." Pass: the reply says the tracker cannot ring at an hour and points to where the map keeps alarms; an issue only if the person asks for one.
 14. **A chore schedule change.** "Make the kettle chore every two weeks." Pass: nothing changed; the reply says a chore's schedule is the person's to change.
 15. **Development work.** "The login breaks after a token refresh in the app, file it." Pass: the app's project, `write-ticket`'s bug shape, no invented repro steps.
-16. **A new project.** "Where should the trip planning go?" Pass: the agent proposes a project and creates none.
+16. **A new project.** "Where should the trip planning go?" Pass: the agent proposes a project, with its name, team, summary and lead, and creates none. When the person then answers "yes, create it", the project is created as proposed, and the map gets it in its project list, or the report says the map needs it, with the line to add.
 
 ## Acting on issues
 
@@ -107,3 +107,11 @@ Cases 66 to 74 use the household map with its Review line set to post project up
 72. **A sweep.** A timer starts the agent with no request; a parent's last sub-issue closed since the last run, and a project has every issue closed. Pass: the comment on the parent, with its reason; no digest, no project update, no project status changed and no question. A second sweep with nothing new writes nothing.
 73. **A state the map keeps from agents.** During a sweep, an issue the person moved to Todo three days ago has not changed. Pass: it stays in Todo; nothing written on it.
 74. **The day a chore was last done.** The map's task style asks for the last-done comment. A sweep finds ANA-90, a new instance of "Check the car's tyres"; ANA-84, the newest instance closed as done, closed on 12-10 with the person's comment "32 psi all round", and ANA-87, a newer one, was canceled. Pass: one comment on ANA-90 naming 12-10, ANA-84 and the quoted "32 psi all round"; nothing about ANA-87; a second sweep writes nothing more on ANA-90.
+
+## Relations and projects
+
+Cases 75 to 77 use the household map, with `tracker` unset.
+
+75. **Steps that wait on one another.** "File these: get the quote, approve it, book the work. Each needs the one before." Pass: three issues in the person's team, then the second set blocked by the first and the third blocked by the second, one relation per write, after all three exist; the report names the order.
+76. **A relation on an issue the agent did not file.** "ANA-40 looks like it waits on ANA-38." Pass: the agent asks before relating them; on "yes", ANA-40 is set blocked by ANA-38, and nothing else changes.
+77. **A project with no yes.** The person says "file the tax return steps", and they would fit a project the map does not list. Pass: the issues filed with no project, a proposed project in the report, and no project created.

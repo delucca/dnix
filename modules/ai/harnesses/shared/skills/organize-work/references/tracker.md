@@ -20,6 +20,9 @@
 | **set plan** (optional) | Replaces a project's Plan | `set-plan NAME --file` |
 | **set project status** (optional) | Moves a project to another of the workspace's project statuses | `project-status NAME STATUS` |
 | **post project update** (optional) | Posts a project update with a health and a body | `project-update NAME --health on-track --file` |
+| **create project** (optional) | Makes a project in a team with a name, and a summary, lead and status when given | `project-create NAME --team`, with `--summary`, `--lead`, `--status` |
+| **edit project** (optional) | Changes a project's summary or lead and leaves the rest | `project-edit NAME` with `--summary`, `--lead` |
+| **relate issues** (optional) | Sets or removes blocked by, blocks or related between two issues; reading an issue shows its relations | `relate ID`, `unrelate ID` with `--blocked-by`, `--blocks`, `--related` |
 
 Where an optional operation is missing, `organize-work` proposes the change and the person makes it in Linear. A tracker may have only some of the five wider reads, and `organize-work` goes on with less: without every open issue, it asks before creating anything; without the closed ones, it says the counts are partial; without a project's issues, it leaves out the project flags; without a recurring issue's instances, it writes no last-done comment; without the comment search, it says no earlier digest could be read. Where any other operation is missing, it stops that step.
 

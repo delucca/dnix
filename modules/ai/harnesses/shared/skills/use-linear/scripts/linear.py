@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Reads and changes Linear issues, comments and project Plans as this machine's own Linear application.
+"""Reads and changes Linear issues, comments, relations and projects as this machine's own Linear application.
 
 Run `linear.py <command> --help` for a command's options. Exit codes: 0 done, 1 Linear or the vault
 failed, 2 wrong arguments, 3 a name matched nothing or more than one thing, 4 refused.
@@ -112,6 +112,8 @@ DOCUMENTS = {
     project { name }
     parent { identifier title }
     children(first: 50) { nodes { identifier title state { name } } pageInfo { hasNextPage } }
+    relations(first: 50) { nodes { type relatedIssue { identifier title state { name } } } }
+    inverseRelations(first: 50) { nodes { type issue { identifier title state { name } } } }
     labels(first: 50) { nodes { name parent { name } } }
     recurringIssueTemplate { id name }
     comments(first: $comments, orderBy: createdAt) {
@@ -131,6 +133,13 @@ DOCUMENTS = {
     id identifier description
     team { id key name }
     delegate { id name app }
+  }
+}""",
+    "Relations": """query Relations($id: String!) {
+  issue(id: $id) {
+    id identifier
+    relations(first: 250) { nodes { id type relatedIssue { id identifier } } }
+    inverseRelations(first: 250) { nodes { id type issue { id identifier } } }
   }
 }""",
     "Issues": """query Issues($filter: IssueFilter, $first: Int!, $sort: [IssueSortInput!]) {
@@ -201,7 +210,24 @@ DOCUMENTS = {
     "ProjectUpdate": """mutation ProjectUpdate($id: String!, $input: ProjectUpdateInput!) {
   projectUpdate(id: $id, input: $input) {
     success
-    project { id name url updatedAt status { name } }
+    project { id name url updatedAt description status { name } lead { name } }
+  }
+}""",
+    "ProjectCreate": """mutation ProjectCreate($input: ProjectCreateInput!) {
+  projectCreate(input: $input) {
+    success
+    project { id name url description status { name } lead { name } teams(first: 20) { nodes { key } } }
+  }
+}""",
+    "IssueRelationCreate": """mutation IssueRelationCreate($input: IssueRelationCreateInput!) {
+  issueRelationCreate(input: $input) {
+    success
+    issueRelation { id type issue { identifier } relatedIssue { identifier } }
+  }
+}""",
+    "IssueRelationDelete": """mutation IssueRelationDelete($id: String!) {
+  issueRelationDelete(id: $id) {
+    success
   }
 }""",
     "ProjectUpdateCreate": """mutation ProjectUpdateCreate($input: ProjectUpdateCreateInput!) {
@@ -222,11 +248,20 @@ ALLOWED = {
     "IssueUpdate": {"title", "description", "stateId", "priority", "dueDate", "addedLabelIds",
                     "removedLabelIds", "projectId", "assigneeId"},
     "CommentCreate": {"issueId", "body"},
-    "ProjectUpdate": {"content", "statusId"},
+    "ProjectUpdate": {"content", "statusId", "description", "leadId"},
     "ProjectUpdateCreate": {"projectId", "body", "health"},
+    "ProjectCreate": {"name", "teamIds", "description", "leadId", "statusId", "useDefaultTemplate"},
+    "IssueRelationCreate": {"issueId", "relatedIssueId", "type"},
+    "IssueRelationDelete": set(),
 }
 ANSWER = {"IssueCreate": "issueCreate", "IssueUpdate": "issueUpdate", "CommentCreate": "commentCreate",
-          "ProjectUpdate": "projectUpdate", "ProjectUpdateCreate": "projectUpdateCreate"}
+          "ProjectUpdate": "projectUpdate", "ProjectUpdateCreate": "projectUpdateCreate",
+          "ProjectCreate": "projectCreate", "IssueRelationCreate": "issueRelationCreate",
+          "IssueRelationDelete": "issueRelationDelete"}
+
+# How each kind reads from the issue it is shown on, as (the issue's own side, the other issue's side).
+RELATION_WORDS = {"blocks": ("blocks", "blocked by"), "related": ("related to", "related to"),
+                  "duplicate": ("duplicate of", "duplicated by"), "similar": ("similar to", "similar to")}
 
 HEALTH = {"on-track": "onTrack", "at-risk": "atRisk", "off-track": "offTrack"}
 HEALTH_NAMES = {"onTrack": "On track", "atRisk": "At risk", "offTrack": "Off track"}
@@ -422,6 +457,11 @@ def guard_assignee(user: dict) -> None:
     if user.get("app"):
         raise Stop(4, f'"{user["name"]}" is an agent. Assigning an issue to an agent can start a session, '
                       "so a person does it in Linear.")
+
+
+def guard_lead(user: dict) -> None:
+    if user.get("app"):
+        raise Stop(4, f'"{user["name"]}" is an agent. A project\'s lead is a person.')
 
 
 def guard_labels(labels: list[dict], groups) -> None:
@@ -831,6 +871,13 @@ def cmd_issue(args) -> None:
         family.append(f'repeats from "{issue["recurringIssueTemplate"]["name"]}"')
     if family:
         lines.append(" · ".join(family))
+    related = [(RELATION_WORDS.get(r["type"], (r["type"],) * 2)[0], r["relatedIssue"])
+               for r in issue["relations"]["nodes"]]
+    related += [(RELATION_WORDS.get(r["type"], (r["type"],) * 2)[1], r["issue"])
+                for r in issue["inverseRelations"]["nodes"]]
+    if related:
+        lines.append(" · ".join(f'{word} {other["identifier"]} {other["state"]["name"]} "{other["title"]}"'
+                                for word, other in related))
     dates = [f'created {day(issue["createdAt"])}' + (f' by {who(issue["creator"])}' if issue.get("creator") else ""),
              f'updated {day(issue["updatedAt"])}']
     for field, word in (("completedAt", "completed"), ("canceledAt", "canceled"), ("archivedAt", "archived")):
@@ -1190,6 +1237,130 @@ def cmd_project_update(args) -> None:
     show(args, slug(found["name"]), text, answer)
 
 
+def find_lead(cat: Catalog, text: str) -> dict | None:
+    if is_none(text):
+        return None
+    lead = find_user(cat, text)
+    guard_lead(lead)
+    return lead
+
+
+def project_head(project: dict) -> str:
+    parts = [(project.get("status") or {}).get("name") or "no status"]
+    if project.get("teams"):
+        parts.append("teams " + ", ".join(t["key"] for t in project["teams"]["nodes"]))
+    parts.append(f'lead {project["lead"]["name"]}' if project.get("lead") else "no lead")
+    return " · ".join(parts)
+
+
+def cmd_project_create(args) -> None:
+    name = read_text(args.name, None, "name")
+    summary = read_text(args.summary, None, "summary")
+    cat = catalog()
+    guard_actor(cat)
+    teams = list({t["id"]: t for t in (find_team(cat, text) for text in args.team)}.values())
+    taken = [p for p in cat.projects if norm(p["name"]) == norm(name)]
+    if taken:
+        raise Stop(3, f'a project "{taken[0]["name"]}" exists: {taken[0]["url"]}. Use it, or pick another name.')
+    lead = find_lead(cat, args.lead) if args.lead else None
+    status = find_project_status(args.status) if args.status else None
+    for text in (name, summary):
+        if text:
+            guard_text(text, cat)
+    fields = {"name": name, "teamIds": [t["id"] for t in teams], "useDefaultTemplate": False}
+    optional = {"description": summary, "leadId": lead and lead["id"], "statusId": status and status["id"]}
+    fields.update((key, value) for key, value in optional.items() if value is not None)
+    project = mutate("ProjectCreate", {"input": fields})["project"]
+    lines = [f'created the project {project["name"]}', project_head(project)]
+    if project.get("description"):
+        lines.append(f'Summary: {project["description"]}')
+    show(args, slug(project["name"]), "\n".join([*lines, project["url"]]), project)
+
+
+def cmd_project_edit(args) -> None:
+    summary = read_text(args.summary, None, "summary")
+    if summary is None and args.lead is None:
+        raise Stop(2, "project-edit needs a field to change: --summary or --lead")
+    cat = catalog()
+    guard_actor(cat)
+    found = find_project(cat, args.name)
+    fields = {}
+    if args.lead is not None:
+        lead = find_lead(cat, args.lead)
+        fields["leadId"] = lead and lead["id"]
+    if summary is not None:
+        guard_text(summary, cat)
+        fields["description"] = summary
+    project = mutate("ProjectUpdate", {"id": found["id"], "input": fields})["project"]
+    lines = [f'edited the project {project["name"]}', project_head(project),
+             f'Summary: {project.get("description") or "none"}']
+    show(args, slug(project["name"]), "\n".join(lines), project)
+
+
+RELATION_OPTIONS = (("blocks", "blocks"), ("blocked_by", "is blocked by"), ("related", "is related to"))
+
+
+def relation_args(args) -> tuple[str, str, str, str | None, str | None]:
+    """The kind, both issues and the workspace keys of their links."""
+    kind, other = next((kind, getattr(args, kind)) for kind, _ in RELATION_OPTIONS if getattr(args, kind) is not None)
+    ident, key = issue_ref(args.id)
+    other_ident, other_key = issue_ref(other)
+    if ident == other_ident:
+        raise Stop(2, f"{ident} cannot be related to itself")
+    return kind, ident, other_ident, key, other_key
+
+
+def find_relation(issue: dict, kind: str, other: str) -> dict | None:
+    """The relation of that kind between the issue and the other one, by the other's id."""
+    if kind in ("blocks", "related"):
+        for relation in issue["relations"]["nodes"]:
+            if relation["type"] == kind and relation["relatedIssue"]["id"] == other:
+                return relation
+    if kind in ("blocked_by", "related"):
+        for relation in issue["inverseRelations"]["nodes"]:
+            if relation["type"] == ("blocks" if kind == "blocked_by" else kind) and relation["issue"]["id"] == other:
+                return relation
+    return None
+
+
+def relation_target(args) -> tuple[str, dict, dict]:
+    kind, ident, other_ident, key, other_key = relation_args(args)
+    cat = catalog()
+    guard_actor(cat)
+    guard_workspace(key, cat.url_key)
+    guard_workspace(other_key, cat.url_key)
+    issue = read_issue("Relations", ident)["issue"]
+    other = read_issue("IssueBefore", other_ident)["issue"]
+    return kind, issue, other
+
+
+def relation_text(kind: str, issue: dict, other: dict) -> str:
+    return f'{issue["identifier"]} {dict(RELATION_OPTIONS)[kind]} {other["identifier"]}'
+
+
+def cmd_relate(args) -> None:
+    kind, issue, other = relation_target(args)
+    said = relation_text(kind, issue, other)
+    if find_relation(issue, kind, other["id"]):
+        show(args, issue["identifier"], f"{said} already; nothing written", {"created": False})
+        return
+    source, target = (other, issue) if kind == "blocked_by" else (issue, other)
+    answer = mutate("IssueRelationCreate", {"input": {"issueId": source["id"], "relatedIssueId": target["id"],
+                                                      "type": "related" if kind == "related" else "blocks"}})
+    show(args, issue["identifier"], said, {"created": True, **answer})
+
+
+def cmd_unrelate(args) -> None:
+    kind, issue, other = relation_target(args)
+    said = relation_text(kind, issue, other)
+    relation = find_relation(issue, kind, other["id"])
+    if not relation:
+        show(args, issue["identifier"], f"no relation where {said}; nothing removed", {"removed": False})
+        return
+    mutate("IssueRelationDelete", {"id": relation["id"]})
+    show(args, issue["identifier"], f"removed: {said}", {"removed": True, "id": relation["id"]})
+
+
 def parser() -> Parser:
     common = Parser(add_help=False)
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print the data as JSON")
@@ -1284,6 +1455,26 @@ def parser() -> Parser:
     made.add_argument("name", help="the project's name or link")
     made.add_argument("--health", required=True, type=given, help="on-track, at-risk or off-track")
     made.add_argument("--file", required=True, metavar="FILE", help="Markdown in a UTF-8 file, - for stdin")
+
+    made = command("project-create", cmd_project_create, "make a project")
+    made.add_argument("name", type=given)
+    made.add_argument("--team", action="append", type=given, required=True, metavar="NAME", help="may repeat")
+    made.add_argument("--summary", metavar="TEXT", help="the one line under the title")
+    made.add_argument("--lead", type=given, metavar="NAME", help="a person; never an agent")
+    made.add_argument("--status", type=given, metavar="NAME", help="a project status of the workspace")
+
+    made = command("project-edit", cmd_project_edit, "change a project's summary or lead")
+    made.add_argument("name", help="the project's name or link")
+    made.add_argument("--summary", metavar="TEXT", help="the one line under the title")
+    made.add_argument("--lead", type=given, metavar="NAME", help="a person, or none to clear it")
+
+    for made in (command("relate", cmd_relate, "relate two issues"),
+                 command("unrelate", cmd_unrelate, "remove a relation between two issues")):
+        made.add_argument("id", help="ENG-12 or the issue's link")
+        either = made.add_mutually_exclusive_group(required=True)
+        either.add_argument("--blocks", type=given, metavar="ID", help="ID waits on this issue")
+        either.add_argument("--blocked-by", type=given, metavar="ID", help="this issue waits on ID")
+        either.add_argument("--related", type=given, metavar="ID")
 
     for name in ("delete", "archive"):
         sub.add_parser(name, add_help=False, help="refused").add_argument("rest", nargs="*")

@@ -21,7 +21,7 @@ LINEAR = (SKILLS / "use-linear" / "scripts" / "linear.py").read_text()
 STUB = WORK / "tests" / "stub-tracker"
 OPERATIONS = ["identity", "names", "read an issue", "list open issues", "list recurring issues", "read a project",
               "wider reads", "create", "comment", "update", "move team", "set plan", "set project status",
-              "post project update"]
+              "post project update", "create project", "edit project", "relate issues"]
 
 
 def linear_commands():

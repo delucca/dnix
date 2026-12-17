@@ -1,13 +1,13 @@
 ---
 name: use-linear
-description: Reads and changes Linear issues, comments, project plans, statuses and updates as the agent's own application. Use for a Linear issue or link, or a team's tasks. NOT for GitHub issues, or where an item goes (organize-work).
+description: Reads and changes Linear issues, comments, relations and projects, with their plans, statuses and updates, as the agent's own application. Use for a Linear issue or link, or a team's tasks. NOT for GitHub issues, or where an item goes (organize-work).
 allowed-tools: Bash(uv run *), Read
-argument-hint: "[whoami|teams|issue|issues|create|update|comment|project|set-plan|project-status|project-update|recurring|query] [args]"
+argument-hint: "[whoami|teams|issue|issues|create|update|comment|relate|unrelate|project|project-create|project-edit|set-plan|project-status|project-update|recurring|query] [args]"
 ---
 
 # use-linear -- Linear as this machine's own application
 
-**Who it writes as.** The skill holds a Linear application's client id and secret, never a person's key. Every issue, comment, Plan, status and project update it writes is signed by that application, which Linear shows as an agent. It never signs with another name, though Linear lets an application do so. Before every write it checks that Linear sees the token as an application, and refuses otherwise. `whoami` says who that is.
+**Who it writes as.** The skill holds a Linear application's client id and secret, never a person's key. Every issue, comment, relation, project, Plan, status and project update it writes is signed by that application, which Linear shows as an agent. It never signs with another name, though Linear lets an application do so. Before every write it checks that Linear sees the token as an application, and refuses otherwise. `whoami` says who that is.
 
 **Where an item goes** (team, project, state, labels), how it reads, and whether to change an issue at all are `organize-work`'s to decide, where it is installed; it calls this skill for every action unless its `tracker` setting names another.
 
@@ -39,7 +39,7 @@ uv run $SCRIPT teams                                   # each team's key, name a
 uv run $SCRIPT labels --team ENG                       # as group/name; marks the refused groups
 uv run $SCRIPT users                                   # people and agents
 uv run $SCRIPT projects --team ENG                     # each with its status and latest update
-uv run $SCRIPT issue ENG-12 --comments 20              # oldest comment first, replies under their thread
+uv run $SCRIPT issue ENG-12 --comments 20              # its relations, then oldest comment first, replies under their thread
 uv run $SCRIPT issues --team ENG --assignee person --due-by 2026-12-10
 uv run $SCRIPT project "Website"                       # the status, Plan, summary and latest update
 uv run $SCRIPT recurring --team ENG                    # recurring issues and their template data
@@ -67,10 +67,17 @@ uv run $SCRIPT comment ENG-12 --file notes.md
 uv run $SCRIPT set-plan "Website" --file plan.md
 uv run $SCRIPT project-status "Website" "In Progress"
 uv run $SCRIPT project-update "Website" --health on-track --file update.md
+uv run $SCRIPT project-create "Website" --team ENG --summary "The new public site" --lead person --status Planned
+uv run $SCRIPT project-edit "Website" --summary "The public site, rebuilt" --lead none
+uv run $SCRIPT relate ENG-12 --blocked-by ENG-9           # also --blocks and --related
+uv run $SCRIPT unrelate ENG-12 --blocked-by ENG-9
 ```
 
 - `create` and `update` take `--description TEXT` or `--description-file FILE`, `--state`, `--priority` (`urgent`, `high`, `medium`, `low`, `none`), `--project`, `--assignee` and `--due YYYY-MM-DD`. `create` takes `--label` and `--parent`; `update` takes `--title`, `--add-label` and `--remove-label`. A file of `-` is stdin.
 - `project-status` takes one of the workspace's project statuses, read from Linear each time. A name that matches none lists them and exits 3.
+- `project-create` takes the name and `--team`, which may repeat; `--summary`, `--lead` and `--status` are optional. A name another project already has stops with exit 3 and that project's link, so every project keeps a name the other commands resolve. It applies no project template.
+- `project-edit` changes `--summary`, `--lead` or both, and leaves the rest. `--lead none` clears the lead.
+- `relate A --blocks B` means B waits on A; `--blocked-by B` means A waits on B; `--related B` links them both ways. A relation already there is reported and not sent again. `unrelate` takes the same options and removes that relation, or says there is none. `issue` shows every relation: blocks, blocked by, related to, and duplicate of or duplicated by. Marking a duplicate has no command: a person does it in Linear.
 - `project-update` posts a new update; it never edits or removes one. `--health` is `on-track`, `at-risk` or `off-track`, and both it and `--file` are required.
 - A bare identifier such as `ENG-12` in a description, comment, Plan or project update is sent as a link to the issue, which Linear shows as a pill with its title. Write issues by identifier; code, links and URLs are left as written. Titles stay plain text.
 - `update` changes what is named and leaves the rest. `none` clears a due date, a project or an assignee.
@@ -81,14 +88,14 @@ uv run $SCRIPT project-update "Website" --health on-track --file update.md
 
 Each refusal exits 4, starts with `use-linear refuses:` and writes nothing to Linear.
 
-- **Assigning an issue to an agent,** any application user, itself included. It can start an agent session.
+- **Assigning an issue to an agent,** any application user, itself included. It can start an agent session. A project's lead is a person too.
 - **Delegating.** `--delegate` on `create` and `update` exists only to refuse. A delegation starts an agent session.
 - **The label groups in `settings.refuse.labelGroups`,** to add or to remove.
-- **Deleting or archiving.** `delete` and `archive` exist only to refuse. To drop an issue, move it to a canceled state with `update --state`.
+- **Deleting or archiving.** `delete` and `archive` exist only to refuse. To drop an issue, move it to a canceled state with `update --state`. `unrelate` removes a link between two issues, never an issue.
 - **A mutation through `query`.**
 - **Writing when Linear sees the token as a person.**
-- **A title, description, comment, Plan or project update that mentions an agent,** by a link to its profile or `@name`. A mention starts an agent session. Write the name without its link or @.
-- **Everything else has no command:** the workspace's settings, teams, labels, templates, webhooks, and editing a comment.
+- **A title, description, comment, Plan, project name, summary or project update that mentions an agent,** by a link to its profile or `@name`. A mention starts an agent session. Write the name without its link or @.
+- **Everything else has no command:** the workspace's settings, teams, labels, templates, webhooks, a project's other fields, and editing a comment.
 
 **When it refuses, stop.** Tell the person what was refused and why, and leave that step to them in Linear. Do not reach Linear another way, by HTTP, the vault, another tool or `query`. The refusals are not a lock, and that is why they must not be walked around.
 
@@ -99,11 +106,11 @@ A team's own rules still run: a template or a triage rule can delegate an issue 
 - Text by default; `--json`, before or after the command, prints the data instead.
 - Output over 4 KB goes to `~/.cache/use-linear-cm/<timestamp>-<label>.json`, with its path and the first 1500 characters printed. Read the file for the rest.
 - Exit codes: `0` done, `1` Linear or the vault failed, `2` wrong arguments, `3` a name matched nothing or two things, `4` refused. Every error starts with `use-linear` and goes to stderr.
-- After a write, exit 1 with "cannot be reached" or "answered 5xx" does not mean the write was not done. Read it back with `issue`, `issues` or `project` before sending it again.
+- After a write, exit 1 with "cannot be reached" or "answered 5xx" does not mean the write was not done. Read it back with `issue`, `issues` or `project` before sending it again. `relate` and `unrelate` read first, so sending one again is safe.
 
 ## Common mistakes
 
-1. **The Plan is not the summary, nor an update.** `set-plan` writes what Linear's project page shows as the description, `content` in the API. The one-line summary under the title is the API's `description`, and no command writes it. A project update is a dated post with a health, kept in the project's history.
+1. **The Plan is not the summary, nor an update.** `set-plan` writes what Linear's project page shows as the description, `content` in the API. The one-line summary under the title is the API's `description`, written by `--summary`. A project update is a dated post with a health, kept in the project's history.
 2. **A state belongs to a team.** `Done` in ENG is another state than `Done` in OPS. A state name is resolved in the issue's own team.
 3. **An agent is a delegate, not an assignee.** `--assignee` takes people only. To see what an agent works on, use `issues --delegate NAME`.
 4. **A description is replaced whole.** Read the exact text with `issue ENG-12 --json`, or `project NAME --json` for a Plan, since the text view indents it. Change it, and send the whole text back.

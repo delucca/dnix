@@ -5,6 +5,7 @@ Load this when the person asks why a rule holds, or when a case sits between two
 ## The model
 
 - **A project ends.** GTD (a project is an outcome needing more than one action), PARA (a goal and a deadline, against an area's "standard to be maintained") and Linear ("a clear outcome or planned completion date") agree. *Convention*, the most uniform one.
+- **A project is the person's to create.** It shapes the tracker for everyone who reads it, so the agent proposes and the person says yes. The map lists the projects, and one it does not list is unknown to the next run. *Reasoning only.*
 - **One thing one person finishes.** GTD's next action and the Linear Method's "as small as possible". *Convention.* Splitting a task into sub-tasks is not shown to help it get done (Halder 2026, one app; *weak*).
 - **Name the step as an action.** If-then plans ("after dinner, I will...") raise follow-through a little: d = .27 over 642 tests, with substantial publication bias (Sheeran and others 2024). *Small and real.*
 - **A date only where there is a real day.** "Only put items that cannot be done any other day on your calendar" (Allen). Things and Todoist keep a start date apart from a deadline. *Convention.* The classic study of self-set deadlines failed a 2026 replication (*contested*).
@@ -32,6 +33,7 @@ Load this when the person asks why a rule holds, or when a case sits between two
 - **No agent assigned, delegated to or mentioned.** Each starts an agent's session, in the person's name when the agent signs as them. *Reasoning only.*
 - **No label of a group the map keeps from agents.** Such a group steers other tools or other people's views, so its people set it. *Reasoning only.*
 - **One write at a time.** A tracker that confirms each write then shows the person one decision at a time, and a refusal stops before the next write, not after it. *Reasoning only.*
+- **Blocked by between issues filed together.** The order among them is part of the request, and the tracker shows it on each issue, where a note in a description goes unread. On other issues the order is the person's call. *Reasoning only.*
 - **Do less, and do it right, when unsure.** Horvitz 1999; Amershi and others 2019 ("scope services when in doubt"). *Theory and practice guidelines.*
 
 ## Quiet

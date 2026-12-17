@@ -40,7 +40,8 @@ linear_client.API = "http://127.0.0.1:9"
 import linear  # noqa: E402
 
 NAMES = {document: name for name, document in linear.DOCUMENTS.items()}
-MUTATIONS = {"IssueCreate", "IssueUpdate", "CommentCreate", "ProjectUpdate", "ProjectUpdateCreate"}
+MUTATIONS = {"IssueCreate", "IssueUpdate", "CommentCreate", "ProjectUpdate", "ProjectUpdateCreate", "ProjectCreate",
+             "IssueRelationCreate", "IssueRelationDelete"}
 FORBIDDEN = ("delegateId", "createAsUser", "displayIconUrl", "templateId", "subscriberIds")
 SCOPES = ("read", "write", "app:assignable", "app:mentionable")
 
@@ -125,7 +126,7 @@ def comment(id, at, body, name, app=False, parent=None):
             "user": {"name": name, "app": app}, "botActor": None, "externalUser": None}
 
 
-def issue_answer(comments=None, more=False, more_children=False):
+def issue_answer(comments=None, more=False, more_children=False, relations=(), inverse=()):
     return {"organization": {"urlKey": "example"}, "issue": {
         "id": "i-12", "identifier": "ENG-12", "title": "Pay the electricity bill",
         "url": f"{URL}/issue/ENG-12/pay-the-electricity-bill",
@@ -140,6 +141,7 @@ def issue_answer(comments=None, more=False, more_children=False):
         "project": {"name": "Home"}, "parent": {"identifier": "ENG-3", "title": "Monthly bills"},
         "children": {"pageInfo": {"hasNextPage": more_children}, "nodes": [
             {"identifier": "ENG-13", "title": "Download the invoice", "state": {"name": "Todo"}}]},
+        "relations": {"nodes": list(relations)}, "inverseRelations": {"nodes": list(inverse)},
         "labels": {"nodes": [{"name": "bills", "parent": None}]}, "recurringIssueTemplate": None,
         "comments": {"pageInfo": {"hasNextPage": more}, "nodes": comments if comments is not None else [
             comment("c2", "2026-12-04T20:11:00.000Z", "Done, the receipt is in the folder.", "atlas", True, "c1"),
@@ -334,6 +336,20 @@ Comments (2):
         self.assertIn("Comments (6, the latest; raise --comments for older ones):", out)
         self.assertIn("  2026-12-04 10:15  scout (agent), in reply\n", out)
         self.assertEqual(self.calls, [("Issue", {"id": "ENG-12", "comments": 6})])
+
+    def test_issue_with_its_relations(self):
+        def other(identifier, state, title):
+            return {"identifier": identifier, "title": title, "state": {"name": state}}
+        self.answers["Issue"] = issue_answer(
+            relations=[{"type": "blocks", "relatedIssue": other("ENG-14", "Todo", "File the receipt")},
+                       {"type": "related", "relatedIssue": other("OPS-2", "Done", "Read the meter")}],
+            inverse=[{"type": "blocks", "issue": other("ENG-9", "In Progress", "Get the invoice")},
+                     {"type": "duplicate", "issue": other("ENG-20", "Duplicate", "Pay the power bill")}])
+        lines = self.run_main("issue", "ENG-12")[1].splitlines()
+        self.assertEqual(lines[3], 'blocks ENG-14 Todo "File the receipt" · related to OPS-2 Done "Read the meter" · '
+                                   'blocked by ENG-9 In Progress "Get the invoice" · '
+                                   'duplicated by ENG-20 Duplicate "Pay the power bill"')
+        self.assertEqual(lines[4], "created 2026-12-01 by person · updated 2026-12-04")
 
     def test_issue_by_link(self):
         self.answers["Issue"] = issue_answer()
@@ -623,7 +639,9 @@ class Refusals(Base):
         for argv in (["create", "--team", "ENG", "--title", "x"], ["update", "ENG-12", "--title", "x"],
                      ["comment", "ENG-12", "x"], ["set-plan", "Home", "--file", "-"],
                      ["project-status", "Home", "Completed"],
-                     ["project-update", "Home", "--health", "on-track", "--file", "-"]):
+                     ["project-update", "Home", "--health", "on-track", "--file", "-"],
+                     ["project-create", "Garden", "--team", "ENG"], ["project-edit", "Home", "--summary", "x"],
+                     ["relate", "ENG-12", "--blocks", "ENG-14"], ["unrelate", "ENG-12", "--related", "ENG-14"]):
             self.calls.clear()
             self.assertFails(argv, 4, message, stdin="plan")
             self.assertEqual(self.sent(), ["Catalog"])
@@ -944,6 +962,187 @@ Backlog · due 2026-12-12 · labels bills · parent ENG-12
         got = self.run_main("update", "ENG-12", "--project", "Launch", "--project", f"{URL}/project/launch-bbbbbbbbbbbb")
         self.assertEqual(got[0], 1)
         self.assertEqual(got[2], "use-linear: Linear refused: The project must include the issue's team\n")
+
+
+def relations_answer(relations=(), inverse=()):
+    return {"issue": {"id": "i-12", "identifier": "ENG-12", "relations": {"nodes": list(relations)},
+                      "inverseRelations": {"nodes": list(inverse)}}}
+
+
+def other_answer(variables):
+    ident = variables["id"]
+    if ident == "ENG-99":
+        raise linear_client.LinearError("not_found", "no issue")
+    return {"issue": {"id": "i-" + ident.split("-")[1], "identifier": ident, "description": "",
+                      "team": {"id": "team-eng", "key": "ENG", "name": "Engineering"}, "delegate": None}}
+
+
+def related(id, kind, issue):
+    return {"id": id, "type": kind, "relatedIssue": {"id": "i-" + issue.split("-")[1], "identifier": issue}}
+
+
+def relating(id, kind, issue):
+    return {"id": id, "type": kind, "issue": {"id": "i-" + issue.split("-")[1], "identifier": issue}}
+
+
+def created_project(**changes):
+    project = {"id": "p-garden", "name": "Garden", "url": f"{URL}/project/garden-cccccccccccc",
+               "description": "Beds, paths and the shed", "status": {"name": "Planned"}, "lead": {"name": "person"},
+               "teams": {"nodes": [{"key": "ENG"}, {"key": "OPS"}]}}
+    return {"projectCreate": {"success": True, "project": {**project, **changes}}}
+
+
+class Projects(Base):
+    def test_project_create(self):
+        self.answers["ProjectStatuses"] = PROJECT_STATUSES
+        self.answers["ProjectCreate"] = created_project()
+        self.assertEqual(self.run_main("project-create", "Garden", "--team", "ENG", "--team", "ops", "--team", "eng",
+                                       "--summary", "Beds, paths and the shed", "--lead", "person",
+                                       "--status", "planned"), (0, f"""\
+created the project Garden
+Planned · teams ENG, OPS · lead person
+Summary: Beds, paths and the shed
+{URL}/project/garden-cccccccccccc
+""", ""))
+        self.assertEqual(self.sent(), ["Catalog", "ProjectStatuses", "ProjectCreate"])
+        self.assertEqual(self.sent_input("ProjectCreate"), {"input": {
+            "name": "Garden", "teamIds": ["team-eng", "team-ops"], "useDefaultTemplate": False,
+            "description": "Beds, paths and the shed", "leadId": "u-person", "statusId": "ps-planned"}})
+
+    def test_project_create_with_a_name_and_a_team_only(self):
+        self.answers["ProjectCreate"] = created_project(description="", status=None, lead=None)
+        code, out, _ = self.run_main("project-create", "Garden", "--team", "ENG")
+        self.assertEqual(out.splitlines()[1], "no status · teams ENG, OPS · no lead")
+        self.assertEqual(self.sent_input("ProjectCreate"), {"input": {
+            "name": "Garden", "teamIds": ["team-eng"], "useDefaultTemplate": False}})
+
+    def test_project_create_refuses_a_name_taken(self):
+        self.assertFails(["project-create", "home", "--team", "ENG"], 3,
+                         f'use-linear: a project "Home" exists: {URL}/project/home-1a2b3c4d5e6f. Use it, or pick '
+                         "another name.")
+
+    def test_project_create_arguments(self):
+        code, _, err = self.run_main("project-create", "Garden")
+        self.assertEqual(code, 2, err)
+        self.assertFails(["project-create", "Garden", "--team", "ENG", "--summary", " "], 2,
+                         "use-linear: the summary is empty")
+        self.assertFails(["project-create", "Garden", "--team", "DEV"], 3,
+                         'use-linear: no team "DEV". The teams: ENG (Engineering), OPS (Operations)')
+        self.answers["ProjectStatuses"] = PROJECT_STATUSES
+        self.assertFails(["project-create", "Garden", "--team", "ENG", "--status", "Started"], 3,
+                         'use-linear: no project status "Started". The statuses: Backlog, Planned, In Progress, '
+                         "Completed")
+
+    def test_project_edit(self):
+        self.answers["ProjectUpdate"] = planned({"id": "p-home", "name": "Home", "url": "u", "updatedAt": "x",
+                                                 "description": "Room by room", "status": {"name": "Started"},
+                                                 "lead": {"name": "Hélène"}})
+        self.assertEqual(self.run_main("project-edit", "Home", "--summary", "Room by room", "--lead", "helene"),
+                         (0, "edited the project Home\nStarted · lead Hélène\nSummary: Room by room\n", ""))
+        self.assertEqual(self.sent(), ["Catalog", "ProjectUpdate"])
+        self.assertEqual(self.sent_input("ProjectUpdate"), {"id": "p-home", "input": {
+            "leadId": "u-helene", "description": "Room by room"}})
+
+    def test_project_edit_clears_the_lead(self):
+        self.answers["ProjectUpdate"] = planned({"id": "p-home", "name": "Home", "url": "u", "updatedAt": "x",
+                                                 "description": None, "status": None, "lead": None})
+        self.assertEqual(self.run_main("project-edit", "Home", "--lead", "none")[1],
+                         "edited the project Home\nno status · no lead\nSummary: none\n")
+        self.assertEqual(self.sent_input("ProjectUpdate"), {"id": "p-home", "input": {"leadId": None}})
+
+    def test_project_edit_needs_a_field(self):
+        self.assertFails(["project-edit", "Home"], 2,
+                         "use-linear: project-edit needs a field to change: --summary or --lead")
+        self.assertEqual(self.sent(), [])
+
+    def test_an_agent_never_leads_a_project(self):
+        message = 'use-linear refuses: "scout" is an agent. A project\'s lead is a person.'
+        self.assertFails(["project-create", "Garden", "--team", "ENG", "--lead", "scout"], 4, message)
+        self.assertFails(["project-edit", "Home", "--lead", "scout"], 4, message)
+
+    def test_a_summary_that_mentions_an_agent(self):
+        self.assertFails(["project-create", "Garden", "--team", "ENG", "--summary", "with @scout"], 4,
+                         Refusals.MENTION)
+        self.assertFails(["project-create", f"{URL}/profiles/scout", "--team", "ENG"], 4, Refusals.MENTION)
+        self.assertFails(["project-edit", "Home", "--summary", "with @scout"], 4, Refusals.MENTION)
+
+
+class Relations(Base):
+    def setUp(self):
+        super().setUp()
+        self.answers["IssueBefore"] = other_answer
+        self.answers["IssueRelationCreate"] = {"issueRelationCreate": {"success": True, "issueRelation": {
+            "id": "r-new", "type": "blocks", "issue": {"identifier": "ENG-12"},
+            "relatedIssue": {"identifier": "ENG-14"}}}}
+        self.answers["IssueRelationDelete"] = {"issueRelationDelete": {"success": True}}
+
+    def test_relate(self):
+        for option, words, sent in (
+                ("--blocks", "blocks", {"issueId": "i-12", "relatedIssueId": "i-14", "type": "blocks"}),
+                ("--blocked-by", "is blocked by", {"issueId": "i-14", "relatedIssueId": "i-12", "type": "blocks"}),
+                ("--related", "is related to", {"issueId": "i-12", "relatedIssueId": "i-14", "type": "related"})):
+            self.calls.clear()
+            self.answers["Relations"] = relations_answer()
+            self.assertEqual(self.run_main("relate", "eng-12", option, f"{URL}/issue/ENG-14/file-it"),
+                             (0, f"ENG-12 {words} ENG-14\n", ""))
+            self.assertEqual(self.sent(), ["Catalog", "Relations", "IssueBefore", "IssueRelationCreate"])
+            self.assertEqual(self.sent_input("IssueRelationCreate"), {"input": sent})
+
+    def test_relate_writes_nothing_when_it_is_already_so(self):
+        self.answers["Relations"] = relations_answer(
+            [related("r1", "blocks", "ENG-14"), related("r2", "related", "ENG-15")],
+            [relating("r3", "blocks", "ENG-16"), relating("r4", "related", "ENG-17")])
+        for option, other, words in (("--blocks", "ENG-14", "blocks"), ("--blocked-by", "ENG-16", "is blocked by"),
+                                     ("--related", "ENG-15", "is related to"),
+                                     ("--related", "ENG-17", "is related to")):
+            self.assertEqual(self.run_main("relate", "ENG-12", option, other),
+                             (0, f"ENG-12 {words} {other} already; nothing written\n", ""))
+        self.assertFalse(MUTATIONS & set(self.sent()))
+
+    def test_relate_reads_the_direction(self):
+        self.answers["Relations"] = relations_answer([related("r1", "blocks", "ENG-14")],
+                                                     [relating("r3", "blocks", "ENG-16")])
+        self.run_main("relate", "ENG-12", "--blocked-by", "ENG-14")
+        self.assertEqual(self.sent_input("IssueRelationCreate")["input"]["issueId"], "i-14")
+
+    def test_unrelate(self):
+        self.answers["Relations"] = relations_answer(
+            [related("r1", "blocks", "ENG-14"), related("r2", "related", "ENG-15")],
+            [relating("r3", "blocks", "ENG-14"), relating("r4", "related", "ENG-17")])
+        for option, other, words, id in (("--blocks", "ENG-14", "blocks", "r1"),
+                                         ("--blocked-by", "ENG-14", "is blocked by", "r3"),
+                                         ("--related", "ENG-17", "is related to", "r4")):
+            self.calls.clear()
+            self.assertEqual(self.run_main("unrelate", "ENG-12", option, other),
+                             (0, f"removed: ENG-12 {words} {other}\n", ""))
+            self.assertEqual(self.sent_input("IssueRelationDelete"), {"id": id})
+
+    def test_unrelate_what_is_not_there(self):
+        self.answers["Relations"] = relations_answer([related("r1", "duplicate", "ENG-14")])
+        self.assertEqual(self.run_main("unrelate", "ENG-12", "--blocks", "ENG-14"),
+                         (0, "no relation where ENG-12 blocks ENG-14; nothing removed\n", ""))
+        self.assertEqual(self.run_main("unrelate", "ENG-12", "--related", "ENG-14")[0], 0)
+        self.assertFalse(MUTATIONS & set(self.sent()))
+
+    def test_relation_arguments(self):
+        code, _, err = self.run_main("relate", "ENG-12")
+        self.assertEqual(code, 2, err)
+        code, _, err = self.run_main("relate", "ENG-12", "--blocks", "ENG-14", "--related", "ENG-15")
+        self.assertEqual(code, 2, err)
+        code, _, err = self.run_main("relate", "ENG-12", "--duplicate", "ENG-14")
+        self.assertEqual(code, 2, err)
+        self.assertFails(["relate", "ENG-12", "--blocks", "eng-12"], 2,
+                         "use-linear: ENG-12 cannot be related to itself")
+        self.assertFails(["unrelate", "ENG-12", "--blocks", "ENG-1x"], 2,
+                         'use-linear: "ENG-1x" is not an issue: give its identifier, such as ENG-12, or its link')
+        self.assertEqual(self.sent(), [])
+
+    def test_an_issue_that_does_not_resolve(self):
+        self.answers["Relations"] = relations_answer()
+        self.assertFails(["relate", "ENG-12", "--blocks", "ENG-99"], 3, "use-linear: no issue ENG-99")
+        self.assertFails(["relate", "ENG-12", "--blocks", "https://linear.app/other/issue/ENG-14"], 3,
+                         'use-linear: the link is to the workspace "other", and this one is "example"')
+
 
 
 class Download(Base):
