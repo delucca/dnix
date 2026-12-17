@@ -34,8 +34,11 @@ ISSUE_WRITTEN = """
       assignee { name app }
       delegate { name app }
       project { name }
+      projectMilestone { name }
       parent { identifier }
       labels(first: 50) { nodes { name parent { name } } }"""
+
+MILESTONES = "projectMilestones(first: 100) { nodes { id name targetDate sortOrder } }"
 
 LAST_UPDATE = " id createdAt health body url user { name app }"
 
@@ -110,6 +113,7 @@ DOCUMENTS = {
     delegate { name app }
     creator { name app }
     project { name }
+    projectMilestone { name }
     parent { identifier title }
     children(first: 50) { nodes { identifier title state { name } } pageInfo { hasNextPage } }
     relations(first: 50) { nodes { type relatedIssue { identifier title state { name } } } }
@@ -133,6 +137,7 @@ DOCUMENTS = {
     id identifier description
     team { id key name }
     delegate { id name app }
+    project { id name }
   }
 }""",
     "Relations": """query Relations($id: String!) {
@@ -150,6 +155,7 @@ DOCUMENTS = {
       assignee { name }
       delegate { name }
       project { name }
+      projectMilestone { name }
       parent { identifier }
       labels(first: 20) { nodes { name parent { name } } }
     }
@@ -163,9 +169,13 @@ DOCUMENTS = {
     priority startDate targetDate updatedAt
     lead { name }
     teams(first: 20) { nodes { key name } }
+    %s
     lastUpdate {%s }
   }
-}""" % LAST_UPDATE,
+}""" % (MILESTONES, LAST_UPDATE),
+    "Milestones": """query Milestones($id: String!) {
+  project(id: $id) { id name %s }
+}""" % MILESTONES,
     "Projects": """query Projects($after: String) {
   projects(first: 100, after: $after) {
     nodes {
@@ -244,9 +254,9 @@ MORE = {"teams": "MoreTeams", "workflowStates": "MoreStates", "issueLabels": "Mo
 # A list of what may pass, because signing as another name or delegating is one more input field.
 ALLOWED = {
     "IssueCreate": {"teamId", "title", "description", "parentId", "stateId", "priority", "dueDate",
-                    "labelIds", "projectId", "assigneeId", "useDefaultTemplate"},
+                    "labelIds", "projectId", "projectMilestoneId", "assigneeId", "useDefaultTemplate"},
     "IssueUpdate": {"title", "description", "stateId", "priority", "dueDate", "addedLabelIds",
-                    "removedLabelIds", "projectId", "assigneeId"},
+                    "removedLabelIds", "projectId", "projectMilestoneId", "assigneeId"},
     "CommentCreate": {"issueId", "body"},
     "ProjectUpdate": {"content", "statusId", "description", "leadId"},
     "ProjectUpdateCreate": {"projectId", "body", "health"},
@@ -413,6 +423,33 @@ def find_project(cat: Catalog, text: str) -> dict:
         raise Stop(3, f'no project "{text}". The workspace has no project.')
     names = ", ".join(p["name"] for p in cat.projects[:30]) + (", ..." if len(cat.projects) > 30 else "")
     raise Stop(3, f'no project "{text}". The projects: {names}')
+
+
+def milestones(project: dict) -> list[dict]:
+    """The project's milestones in Linear's order, read when a command needs them."""
+    nodes = client.graphql(DOCUMENTS["Milestones"], {"id": project["id"]})["project"][
+        "projectMilestones"]["nodes"]
+    return sorted(nodes, key=lambda m: m["sortOrder"])
+
+
+def find_milestones(projects: list[dict], text: str) -> list[dict]:
+    pool = [m for p in projects for m in milestones(p)]
+    hits = [m for m in pool if norm(m["name"]) == norm(text)]
+    if hits:
+        return hits
+    where = " or ".join(p["name"] for p in projects)
+    if not pool:
+        raise Stop(3, f'no milestone "{text}": {where} has no milestone')
+    names = ", ".join(dict.fromkeys(m["name"] for m in pool))
+    raise Stop(3, f'no milestone "{text}" in {where}. Its milestones: {names}')
+
+
+def find_milestone(project: dict, text: str) -> dict:
+    hits = find_milestones([project], text)
+    if len(hits) > 1:
+        raise Stop(3, f'"{text}" matches {len(hits)} milestones in {project["name"]}: '
+                      + ", ".join(m["name"] for m in hits))
+    return hits[0]
 
 
 def who(user: dict) -> str:
@@ -595,11 +632,12 @@ def bounded(value: int, low: int, high: int, option: str) -> int:
 
 
 def create_input(team, title, *, description=None, parent=None, state=None, priority=None, due=None,
-                 labels=(), project=None, assignee=None) -> dict:
+                 labels=(), project=None, milestone=None, assignee=None) -> dict:
     fields = {"teamId": team["id"], "title": title, "useDefaultTemplate": False}
     optional = {"description": description, "parentId": parent, "stateId": state and state["id"],
                 "priority": priority, "dueDate": due, "labelIds": [label["id"] for label in labels] or None,
-                "projectId": project and project["id"], "assigneeId": assignee and assignee["id"]}
+                "projectId": project and project["id"], "projectMilestoneId": milestone and milestone["id"],
+                "assigneeId": assignee and assignee["id"]}
     fields.update((key, value) for key, value in optional.items() if value is not None)
     return fields
 
@@ -608,8 +646,8 @@ UNSET = object()
 
 
 def update_input(*, title=None, description=None, state=None, priority=None, due=UNSET, added=(), removed=(),
-                 project=UNSET, assignee=UNSET) -> dict:
-    """``None`` for due, project or assignee clears it; ``UNSET`` leaves it alone."""
+                 project=UNSET, milestone=UNSET, assignee=UNSET) -> dict:
+    """``None`` for due, project, milestone or assignee clears it; ``UNSET`` leaves it alone."""
     fields = {}
     if title is not None:
         fields["title"] = title
@@ -627,6 +665,8 @@ def update_input(*, title=None, description=None, state=None, priority=None, due
         fields["removedLabelIds"] = [label["id"] for label in removed]
     if project is not UNSET:
         fields["projectId"] = project and project["id"]
+    if milestone is not UNSET:
+        fields["projectMilestoneId"] = milestone and milestone["id"]
     if assignee is not UNSET:
         fields["assigneeId"] = assignee and assignee["id"]
     return fields
@@ -726,6 +766,8 @@ def issue_fields(issue: dict, *, team: bool) -> list[str]:
         parts.append(f'team {issue["team"]["key"]}')
     if issue.get("project"):
         parts.append(f'project {issue["project"]["name"]}')
+    if issue.get("projectMilestone"):
+        parts.append(f'milestone {issue["projectMilestone"]["name"]}')
     labels = issue["labels"]["nodes"]
     if labels:
         parts.append("labels " + ", ".join(label_name(label) for label in labels))
@@ -919,6 +961,8 @@ def cmd_issues(args) -> None:
     projects = args.project
     if any(is_none(p) for p in projects) and len(projects) > 1:
         raise Stop(2, "--project none goes alone")
+    if args.milestone and (not projects or is_none(projects[0])):
+        raise Stop(2, "--milestone goes with --project: a milestone belongs to a project")
     names = (args.team or args.state or args.label or [p for p in projects if not is_none(p)]
              or [u for u in (args.assignee, args.delegate) if u and not is_none(u)])
     cat = catalog() if names else None
@@ -926,9 +970,15 @@ def cmd_issues(args) -> None:
     clauses = []
     if teams:
         clauses.append({"team": {"id": {"in": [t["id"] for t in teams]}}})
-    if projects:
-        clauses.append({"project": {"null": True}} if is_none(projects[0])
-                       else {"project": {"id": {"in": [find_project(cat, p)["id"] for p in projects]}}})
+    if projects and is_none(projects[0]):
+        clauses.append({"project": {"null": True}})
+    elif projects:
+        found = [find_project(cat, p) for p in projects]
+        clauses.append({"project": {"id": {"in": [p["id"] for p in found]}}})
+        if args.milestone:
+            clauses.append({"projectMilestone": {"null": True}} if is_none(args.milestone) else
+                           {"projectMilestone": {"id": {"in": [m["id"] for m in
+                                                               find_milestones(found, args.milestone)]}}})
     if args.state:
         ids = [s["id"] for text in args.state for s in find_states(cat, teams, text)]
         clauses.append({"state": {"id": {"in": ids}}})
@@ -959,7 +1009,10 @@ def cmd_issues(args) -> None:
         if labels:
             tail += f'  [{", ".join(label_name(label) for label in labels)}]'
         if issue.get("project"):
-            tail += f'  ({issue["project"]["name"]})'
+            where = issue["project"]["name"]
+            if issue.get("projectMilestone"):
+                where += f' · {issue["projectMilestone"]["name"]}'
+            tail += f"  ({where})"
         if issue.get("delegate"):
             tail += f'  delegate {issue["delegate"]["name"]}'
         rows.append((issue["identifier"], issue["state"]["name"],
@@ -989,6 +1042,9 @@ def cmd_project(args) -> None:
         head.append(f'target {project["targetDate"]}')
     plan = project.get("content") or ""
     lines = [" · ".join(head), project["url"], f'Summary: {project.get("description") or "none"}', ""]
+    marks = sorted(project["projectMilestones"]["nodes"], key=lambda m: m["sortOrder"])
+    rows = [(m["name"], f'target {m["targetDate"]}' if m.get("targetDate") else "no target") for m in marks]
+    lines += ["Milestones:", *("  " + line for line in columns(rows)), ""] if rows else ["Milestones: none", ""]
     lines += ["Plan:", *indented(plan, 2)] if plan.strip() else ["Plan: none"]
     update = project.get("lastUpdate")
     lines += ["", f"Latest {update_head(update)}" if update else "Latest update: none"]
@@ -1100,6 +1156,11 @@ def cmd_create(args) -> None:
     if labels:
         guard_labels(labels, client.settings().label_groups)
     project = find_project(cat, args.project) if args.project and not is_none(args.project) else None
+    milestone = None
+    if args.milestone and not is_none(args.milestone):
+        if not project:
+            raise Stop(2, "--milestone needs --project: a milestone belongs to a project")
+        milestone = find_milestone(project, args.milestone)
     assignee = None
     if args.assignee and not is_none(args.assignee):
         assignee = find_user(cat, args.assignee)
@@ -1110,7 +1171,7 @@ def cmd_create(args) -> None:
     if description:
         description = link_issues(description, cat)
     fields = create_input(team, title, description=description, parent=parent, state=state, priority=priority,
-                          due=due, labels=labels, project=project, assignee=assignee)
+                          due=due, labels=labels, project=project, milestone=milestone, assignee=assignee)
     answer = mutate("IssueCreate", {"input": fields})
     issue = answer["issue"]
     show(args, issue["identifier"],
@@ -1126,10 +1187,12 @@ def cmd_update(args) -> None:
     description = read_text(args.description, args.description_file, "description")
     priority = parse_priority(args.priority) if args.priority else None
     due = UNSET if args.due is None else None if is_none(args.due) else parse_date(args.due)
-    named = (title, description, args.state, priority, args.project, args.assignee)
+    named = (title, description, args.state, priority, args.project, args.milestone, args.assignee)
     if all(v is None for v in named) and due is UNSET and not args.add_label and not args.remove_label:
         raise Stop(2, "update needs a field to change: --title, --description, --state, --priority, --due, "
-                      "--add-label, --remove-label, --project or --assignee")
+                      "--add-label, --remove-label, --project, --milestone or --assignee")
+    if args.milestone and not is_none(args.milestone) and args.project and is_none(args.project):
+        raise Stop(2, "--milestone goes without --project none: a milestone belongs to a project")
     cat = catalog()
     guard_actor(cat)
     guard_workspace(key, cat.url_key)
@@ -1141,6 +1204,16 @@ def cmd_update(args) -> None:
     if added or removed:
         guard_labels(added + removed, client.settings().label_groups)
     project = UNSET if args.project is None else None if is_none(args.project) else find_project(cat, args.project)
+    milestone = UNSET
+    if args.milestone is not None:
+        home = before.get("project") if project is UNSET else project
+        if is_none(args.milestone):
+            milestone = None
+        elif not home:
+            raise Stop(2, f'{before["identifier"]} has no project, and a milestone belongs to one. '
+                          "Give --project too.")
+        else:
+            milestone = find_milestone(home, args.milestone)
     assignee = UNSET
     if args.assignee is not None:
         assignee = None if is_none(args.assignee) else find_user(cat, args.assignee)
@@ -1152,7 +1225,7 @@ def cmd_update(args) -> None:
     if description:
         description = link_issues(description, cat)
     fields = update_input(title=title, description=description, state=state, priority=priority, due=due,
-                          added=added, removed=removed, project=project, assignee=assignee)
+                          added=added, removed=removed, project=project, milestone=milestone, assignee=assignee)
     old = before.get("description") or ""
     saved = keep_old(old, before["identifier"], "description") if description is not None and old.strip() else None
     answer = mutate("IssueUpdate", {"id": before["id"], "input": fields})
@@ -1383,6 +1456,7 @@ def parser() -> Parser:
         made.add_argument("--state", type=given, metavar="NAME", help="a state of the issue's team")
         made.add_argument("--priority", type=given, help="urgent, high, medium, low or none")
         made.add_argument("--project", type=given, metavar="NAME")
+        made.add_argument("--milestone", type=given, metavar="NAME", help="a milestone of the issue's project, or none")
         made.add_argument("--assignee", type=given, metavar="NAME", help="a person; never an agent")
         made.add_argument("--delegate", nargs="?", const="", metavar="NAME",
                           help="refused: a person delegates an issue in Linear")
@@ -1400,6 +1474,7 @@ def parser() -> Parser:
     made = command("issues", cmd_issues, "issues by any mix of filters; open ones unless --all")
     for option in ("--team", "--project", "--state", "--label"):
         made.add_argument(option, action="append", type=given, default=[], metavar="NAME", help="may repeat")
+    made.add_argument("--milestone", type=given, metavar="NAME", help="a milestone of --project, or none")
     made.add_argument("--assignee", type=given, metavar="NAME", help="a name, me or none")
     made.add_argument("--delegate", type=given, metavar="NAME", help="the agent an issue is delegated to, me or none")
     made.add_argument("--due-by", type=given, metavar="DATE", help="due that day or before")
@@ -1408,7 +1483,7 @@ def parser() -> Parser:
     made.add_argument("--all", action="store_true", help="closed issues too")
     made.add_argument("--limit", type=int, default=50, metavar="N", help=f"at most {MAX_LIST}")
 
-    command("project", cmd_project, "a project, its Plan and its latest update").add_argument(
+    command("project", cmd_project, "a project, its milestones, its Plan and its latest update").add_argument(
         "name", help="its name or link")
     command("recurring", cmd_recurring, "a team's recurring issues").add_argument("--team", type=given)
 

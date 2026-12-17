@@ -27,7 +27,7 @@ uv run $SCRIPT <command> [args]          # uv run $SCRIPT <command> --help for i
 
 ## Names
 
-- Teams, states, labels, projects and people go by name, with case and accents ignored. A name matches whole: no prefix, no guess.
+- Teams, states, labels, projects, milestones and people go by name, with case and accents ignored. A name matches whole: no prefix, no guess.
 - On no match or two, the script prints the names that exist and exits 3. Pick one and run again. A label in a group can be written `group/name`, and a project can be given by its link.
 - An issue goes by its identifier, `ENG-12`, or its `https://linear.app/...` link in this workspace.
 
@@ -41,13 +41,15 @@ uv run $SCRIPT users                                   # people and agents
 uv run $SCRIPT projects --team ENG                     # each with its status and latest update
 uv run $SCRIPT issue ENG-12 --comments 20              # its relations, then oldest comment first, replies under their thread
 uv run $SCRIPT issues --team ENG --assignee person --due-by 2026-12-10
-uv run $SCRIPT project "Website"                       # the status, Plan, summary and latest update
+uv run $SCRIPT project "Website"                       # the status, milestones, Plan, summary and latest update
 uv run $SCRIPT recurring --team ENG                    # recurring issues and their template data
 uv run $SCRIPT query '{ cycles(first: 5) { nodes { number startsAt } } }'
 uv run $SCRIPT download https://uploads.linear.app/...   # an image or file in a description or comment
 ```
 
-`issues` lists open issues unless `--all`, sorted by due date. Its filters mix freely: `--team`, `--project`, `--state` and `--label` may repeat; `--assignee` and `--delegate` take a name, `me` or `none`; `--due-by DATE` (that day or before), `--due-from DATE`, `--no-due`, `--limit N` (50, at most 250).
+`issues` lists open issues unless `--all`, sorted by due date. Its filters mix freely: `--team`, `--project`, `--state` and `--label` may repeat; `--milestone` takes a milestone of the `--project` given, or `none`; `--assignee` and `--delegate` take a name, `me` or `none`; `--due-by DATE` (that day or before), `--due-from DATE`, `--no-due`, `--limit N` (50, at most 250).
+
+`issue` and `issues` show an issue's milestone beside its project. `project` lists the project's milestones in Linear's order, each with its target date.
 
 A project's latest update shows its date, health (On track, At risk or Off track), author and body: under each project in `projects`, at the end of `project`. `--json` gives them as `lastUpdate`.
 
@@ -62,6 +64,7 @@ uv run $SCRIPT create --team ENG --title "Renew the domain" --due 2026-12-12 --l
 uv run $SCRIPT create --parent ENG-12 --title "Download the invoice"     # a sub-issue, in its parent's team
 uv run $SCRIPT update ENG-12 --state Done
 uv run $SCRIPT update ENG-12 --due none --add-label urgent --remove-label billing --assignee none
+uv run $SCRIPT update ENG-12 --milestone "Thin slice"        # a milestone of the issue's project; none clears it
 uv run $SCRIPT comment ENG-12 "Paid, the receipt is in the folder."
 uv run $SCRIPT comment ENG-12 --file notes.md
 uv run $SCRIPT set-plan "Website" --file plan.md
@@ -73,14 +76,15 @@ uv run $SCRIPT relate ENG-12 --blocked-by ENG-9           # also --blocks and --
 uv run $SCRIPT unrelate ENG-12 --blocked-by ENG-9
 ```
 
-- `create` and `update` take `--description TEXT` or `--description-file FILE`, `--state`, `--priority` (`urgent`, `high`, `medium`, `low`, `none`), `--project`, `--assignee` and `--due YYYY-MM-DD`. `create` takes `--label` and `--parent`; `update` takes `--title`, `--add-label` and `--remove-label`. A file of `-` is stdin.
+- `create` and `update` take `--description TEXT` or `--description-file FILE`, `--state`, `--priority` (`urgent`, `high`, `medium`, `low`, `none`), `--project`, `--milestone`, `--assignee` and `--due YYYY-MM-DD`. `create` takes `--label` and `--parent`; `update` takes `--title`, `--add-label` and `--remove-label`. A file of `-` is stdin.
 - `project-status` takes one of the workspace's project statuses, read from Linear each time. A name that matches none lists them and exits 3.
 - `project-create` takes the name and `--team`, which may repeat; `--summary`, `--lead` and `--status` are optional. A name another project already has stops with exit 3 and that project's link, so every project keeps a name the other commands resolve. It applies no project template.
 - `project-edit` changes `--summary`, `--lead` or both, and leaves the rest. `--lead none` clears the lead.
 - `relate A --blocks B` means B waits on A; `--blocked-by B` means A waits on B; `--related B` links them both ways. A relation already there is reported and not sent again. `unrelate` takes the same options and removes that relation, or says there is none. `issue` shows every relation: blocks, blocked by, related to, and duplicate of or duplicated by. Marking a duplicate has no command: a person does it in Linear.
 - `project-update` posts a new update; it never edits or removes one. `--health` is `on-track`, `at-risk` or `off-track`, and both it and `--file` are required.
 - A bare identifier such as `ENG-12` in a description, comment, Plan or project update is sent as a link to the issue, which Linear shows as a pill with its title. Write issues by identifier; code, links and URLs are left as written. Titles stay plain text.
-- `update` changes what is named and leaves the rest. `none` clears a due date, a project or an assignee.
+- A milestone belongs to a project and is resolved by name inside it: on `create`, the `--project` given; on `update`, the `--project` given or else the issue's own. An issue with no project takes no milestone, and exits 2.
+- `update` changes what is named and leaves the rest. `none` clears a due date, a project, a milestone or an assignee.
 - A new description or Plan replaces the old one whole. The old text is saved first, and its path printed: `the old description is in ~/.cache/use-linear-cm/<stamp>-ENG-12-description.md`. Those files go after 7 days.
 - When Linear itself says no, the script prints Linear's sentence and exits 1: `use-linear: Linear refused: <sentence>`.
 

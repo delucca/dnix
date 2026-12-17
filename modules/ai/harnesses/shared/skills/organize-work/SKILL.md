@@ -75,7 +75,7 @@ The input is a request in the conversation, a capture waiting where the map's ca
    - **Issues filed together that wait on one another:** once all of them exist, set each one as blocked by the ones it waits on, one relation per write.
 8. **Report in one line:** what, where, its link, what you inferred, what you left empty, what it matched. For example: `Filed ANA-112 "Book the dentist" in Ana, Todo, no date (none given). Matched nothing.`
 
-A follow-up you found yourself goes to your person's own team, the one for that kind of work, in the state and with the assignee the map gives what an agent found, with the reason and the issue it came from, and with that issue's project when it is development work. Several related ones become one issue with a checklist.
+A follow-up you found yourself goes to your person's own team, the one for that kind of work, in the state and with the assignee the map gives what an agent found, with the reason and the issue it came from, and with that issue's project and milestone, when it has one, when it is development work. Several related ones become one issue with a checklist.
 
 ## Act on an issue that exists
 

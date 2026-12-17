@@ -111,6 +111,19 @@ LAST_UPDATE = {"id": "pu-1", "createdAt": "2026-12-07T09:00:00.000Z", "health": 
                "user": {"name": "atlas", "app": True}}
 
 
+def milestone(id, name, order, target=None):
+    return {"id": id, "name": name, "targetDate": target, "sortOrder": order}
+
+
+MILESTONES = {"p-home": [milestone("m-later", "Later", 2.0), milestone("m-thin", "Thin slice", 1.0, "2027-01-15")],
+              "p-launch": [milestone("m-beta", "Béta", 1.0)], "p-launch-ops": []}
+
+
+def milestones_answer(variables):
+    return {"project": {"id": variables["id"], "name": "x",
+                        "projectMilestones": {"nodes": MILESTONES[variables["id"]]}}}
+
+
 def page(nodes, more=False, cursor="end"):
     return {"nodes": nodes, "pageInfo": {"hasNextPage": more, "endCursor": cursor}}
 
@@ -459,17 +472,61 @@ Comments (2):
                          "use-linear: --no-due goes without --due-by and --due-from")
         self.assertEqual(self.sent(), [])
 
+    def test_issue_with_its_milestone(self):
+        answer = issue_answer()
+        answer["issue"]["projectMilestone"] = {"name": "Thin slice"}
+        self.answers["Issue"] = answer
+        self.assertIn("project Home · milestone Thin slice · labels bills\n", self.run_main("issue", "ENG-12")[1])
+
+    def test_issues_show_the_milestone(self):
+        self.answers["Issues"] = {"issues": page([
+            {"identifier": "ENG-12", "title": "Pay the bill", "priority": 0, "priorityLabel": "No priority",
+             "dueDate": None, "updatedAt": "2026-12-04T20:11:00Z", "state": {"name": "Todo", "type": "unstarted"},
+             "assignee": None, "delegate": None, "project": {"name": "Home"},
+             "projectMilestone": {"name": "Thin slice"}, "parent": None, "labels": {"nodes": []}}])}
+        self.assertEqual(self.run_main("issues")[1], "ENG-12  Todo      -  Pay the bill  (Home · Thin slice)\n1 issue\n")
+
+    def test_issues_by_milestone(self):
+        self.answers["Issues"] = {"issues": page([])}
+        self.answers["Milestones"] = milestones_answer
+        self.run_main("issues", "--project", "Home", "--milestone", "THIN slice")
+        self.assertEqual(self.sent(), ["Catalog", "Milestones", "Issues"])
+        self.assertEqual(self.calls[1][1], {"id": "p-home"})
+        self.assertEqual(self.calls[2][1]["filter"]["and"][:2], [
+            {"project": {"id": {"in": ["p-home"]}}}, {"projectMilestone": {"id": {"in": ["m-thin"]}}}])
+
+    def test_issues_without_a_milestone(self):
+        self.answers["Issues"] = {"issues": page([])}
+        self.run_main("issues", "--project", "Home", "--milestone", "none")
+        self.assertEqual(self.sent(), ["Catalog", "Issues"])
+        self.assertEqual(self.calls[1][1]["filter"]["and"][:2], [
+            {"project": {"id": {"in": ["p-home"]}}}, {"projectMilestone": {"null": True}}])
+
+    def test_issues_milestone_arguments(self):
+        self.answers["Milestones"] = milestones_answer
+        for argv in (["issues", "--milestone", "Later"], ["issues", "--project", "none", "--milestone", "Later"]):
+            self.assertFails(argv, 2, "use-linear: --milestone goes with --project: a milestone belongs to a project")
+        self.assertFails(["issues", "--project", "Home", "--milestone", "Soon"], 3,
+                         'use-linear: no milestone "Soon" in Home. Its milestones: Thin slice, Later')
+        self.assertFails(["issues", f"--project={URL}/project/launch-bbbbbbbbbbbb", "--milestone", "Soon"], 3,
+                         'use-linear: no milestone "Soon": Launch has no milestone')
+        self.assertNotIn("Issues", self.sent())
+
     def test_project(self):
         self.answers["Project"] = {"project": {
             "id": "p-home", "name": "Home", "slugId": "1a2b3c4d5e6f", "url": f"{URL}/project/home-1a2b3c4d5e6f",
             "description": "the house, room by room", "content": "...", "status": {"name": "Started", "type": "started"},
             "priority": 0, "startDate": None, "targetDate": "2027-01-31", "updatedAt": "2026-12-04T20:11:00Z",
             "lead": {"name": "person"}, "teams": {"nodes": [{"key": "ENG", "name": "Engineering"}]},
-            "lastUpdate": None}}
+            "projectMilestones": {"nodes": MILESTONES["p-home"]}, "lastUpdate": None}}
         self.assertEqual(self.run_main("project", f"{URL}/project/home-1a2b3c4d5e6f/overview"), (0, f"""\
 Home · Started · teams ENG · lead person · target 2027-01-31
 {URL}/project/home-1a2b3c4d5e6f
 Summary: the house, room by room
+
+Milestones:
+  Thin slice  target 2027-01-15
+  Later       no target
 
 Plan:
   ...
@@ -483,11 +540,14 @@ Latest update: none
             "id": "p-home", "name": "Home", "slugId": "1a2b3c4d5e6f", "url": f"{URL}/project/home-1a2b3c4d5e6f",
             "description": None, "content": "", "status": {"name": "In Progress", "type": "started"},
             "priority": 0, "startDate": None, "targetDate": None, "updatedAt": "2026-12-07T09:00:00Z", "lead": None,
-            "teams": {"nodes": [{"key": "ENG", "name": "Engineering"}]}, "lastUpdate": LAST_UPDATE}}
+            "teams": {"nodes": [{"key": "ENG", "name": "Engineering"}]}, "projectMilestones": {"nodes": []},
+            "lastUpdate": LAST_UPDATE}}
         self.assertEqual(self.run_main("project", "Home")[1], f"""\
 Home · In Progress · teams ENG
 {URL}/project/home-1a2b3c4d5e6f
 Summary: none
+
+Milestones: none
 
 Plan: none
 
@@ -730,6 +790,62 @@ Backlog · due 2026-12-12 · labels bills · parent ENG-12
         self.assertFails(["create", "--title", "x"], 2,
                          "use-linear: create needs --team, or --parent to put the issue in its parent's team")
 
+    def test_create_in_a_milestone(self):
+        self.answers["Milestones"] = milestones_answer
+        self.answers["IssueCreate"] = created(written_issue(project={"name": "Home"},
+                                                            projectMilestone={"name": "Thin slice"}))
+        code, out, _ = self.run_main("create", "--team", "ENG", "--title", "x", "--project", "home",
+                                     "--milestone", "thin slice")
+        self.assertIn("project Home · milestone Thin slice", out)
+        self.assertEqual(self.sent(), ["Catalog", "Milestones", "IssueCreate"])
+        sent = self.sent_input("IssueCreate")["input"]
+        self.assertEqual((sent["projectId"], sent["projectMilestoneId"]), ("p-home", "m-thin"))
+
+    def test_create_milestone_needs_a_project(self):
+        self.assertFails(["create", "--team", "ENG", "--title", "x", "--milestone", "Later"], 2,
+                         "use-linear: --milestone needs --project: a milestone belongs to a project")
+
+    def test_update_milestone_in_the_issues_project(self):
+        self.answers["IssueBefore"] = before_answer(project={"id": "p-home", "name": "Home"})
+        self.answers["Milestones"] = milestones_answer
+        self.answers["IssueUpdate"] = updated(UPDATED)
+        self.run_main("update", "ENG-12", "--milestone", "Later")
+        self.assertEqual(self.sent(), ["Catalog", "IssueBefore", "Milestones", "IssueUpdate"])
+        self.assertEqual(self.sent_input("IssueUpdate")["input"], {"projectMilestoneId": "m-later"})
+
+    def test_update_milestone_in_the_new_project(self):
+        self.answers["IssueBefore"] = before_answer(project={"id": "p-home", "name": "Home"})
+        self.answers["Milestones"] = milestones_answer
+        self.answers["IssueUpdate"] = updated(UPDATED)
+        self.run_main("update", "ENG-12", "--project", f"{URL}/project/launch-aaaaaaaaaaaa", "--milestone", "beta")
+        self.assertEqual(self.sent_input("IssueUpdate")["input"],
+                         {"projectId": "p-launch", "projectMilestoneId": "m-beta"})
+
+    def test_update_clears_the_milestone(self):
+        self.answers["IssueBefore"] = before_answer()
+        self.answers["IssueUpdate"] = updated(UPDATED)
+        self.run_main("update", "ENG-12", "--milestone", "none")
+        self.assertEqual(self.sent(), ["Catalog", "IssueBefore", "IssueUpdate"])
+        self.assertEqual(self.sent_input("IssueUpdate")["input"], {"projectMilestoneId": None})
+
+    def test_update_milestone_arguments(self):
+        self.answers["IssueBefore"] = before_answer(project=None)
+        self.answers["Milestones"] = milestones_answer
+        self.assertFails(["update", "ENG-12", "--milestone", "Later"], 2,
+                         "use-linear: ENG-12 has no project, and a milestone belongs to one. Give --project too.")
+        self.assertFails(["update", "ENG-12", "--project", "none", "--milestone", "Later"], 2,
+                         "use-linear: --milestone goes without --project none: a milestone belongs to a project")
+        self.answers["IssueBefore"] = before_answer(project={"id": "p-home", "name": "Home"})
+        self.assertFails(["update", "ENG-12", "--milestone", "Béta"], 3,
+                         'use-linear: no milestone "Béta" in Home. Its milestones: Thin slice, Later')
+
+    def test_two_milestones_that_fold_to_one_name(self):
+        self.answers["IssueBefore"] = before_answer(project={"id": "p-home", "name": "Home"})
+        self.answers["Milestones"] = lambda variables: {"project": {"projectMilestones": {"nodes": [
+            milestone("m-1", "Café", 1.0), milestone("m-2", "cafe", 2.0)]}}}
+        self.assertFails(["update", "ENG-12", "--milestone", "CAFE"], 3,
+                         'use-linear: "CAFE" matches 2 milestones in Home: Café, cafe')
+
     def test_update(self):
         self.answers["IssueBefore"] = before_answer()
         self.answers["IssueUpdate"] = updated(UPDATED)
@@ -755,7 +871,7 @@ Backlog · due 2026-12-12 · labels bills · parent ENG-12
 
     def test_wrong_values(self):
         self.assertFails(["update", "ENG-12"], 2, "use-linear: update needs a field to change: --title, --description, "
-                         "--state, --priority, --due, --add-label, --remove-label, --project or --assignee")
+                         "--state, --priority, --due, --add-label, --remove-label, --project, --milestone or --assignee")
         for bad in ("2026-13-01", "20261210", "tomorrow"):
             self.assertFails(["update", "ENG-12", "--due", bad], 2,
                              f'use-linear: "{bad}" is not a date: write it as YYYY-MM-DD')
