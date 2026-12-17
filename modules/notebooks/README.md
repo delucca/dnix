@@ -34,6 +34,8 @@ Backups are off by default and require Darwin because scheduling uses launchd. E
 
 At login and hourly, the agent snapshots every `notebook.org` under the root except paths inside `node_modules`, plus `extraPaths`. Other notebook contents, including `work/` and `assets/`, are outside the default coverage; include them explicitly if needed.
 
+The backup does not need the notebooks tree. With `dnix.notebooks.enable` off, the agent backs up `extraPaths` alone, and `extraPaths` must not be empty. Every `extraPaths` entry must exist, and with notebooks on the root must be a folder; a missing one ends the run with a line naming it, before any snapshot or forget. With notebooks on, no `notebook.org` and no `extraPaths` is a failure too.
+
 Snapshots are recorded under the short hostname (`hostname -s`) and grouped by host alone, so adding, moving or archiving a notebook does not start a new group. Give the backup a repository of its own: other snapshots from this host in the same repository would be thinned and pruned with the notebooks. The agent retains this host's snapshots at 48 hourly, 30 daily and 12 monthly, across every path set it has backed up, and prunes at most once a day.
 
 The agent initializes the repository only when restic reports that it does not exist. Any other failure, such as a wrong password, a failing credential command or an unreachable repository, stops the run with restic's error in the log. A repository in a synced folder, such as Google Drive, looks missing until the folder has synced; set `autoInit = false` for it and run `restic-notebooks init` once by hand.
