@@ -34,7 +34,9 @@ Backups are off by default and require Darwin because scheduling uses launchd. E
 
 At login and hourly, the agent snapshots every `notebook.org` under the root except paths inside `node_modules`, plus `extraPaths`. Other notebook contents, including `work/` and `assets/`, are outside the default coverage; include them explicitly if needed.
 
-The backup does not need the notebooks tree. With `dnix.notebooks.enable` off, the agent backs up `extraPaths` alone, and `extraPaths` must not be empty. Every `extraPaths` entry must exist, and with notebooks on the root must be a folder; a missing one ends the run with a line naming it, before any snapshot or forget. With notebooks on, no `notebook.org` and no `extraPaths` is a failure too.
+What is backed up depends on `dnix.notebooks.enable`. With it on, the agent snapshots the notebooks above plus `extraPaths`; if no `notebook.org` is found it backs up `extraPaths` alone. With it off, the backup does not need the notebooks tree: it snapshots `extraPaths` alone, and `extraPaths` must not be empty.
+
+Before any restic call the run checks its targets. Every `extraPaths` entry must exist, and with notebooks on the root must be a folder. A missing one ends the run with a line naming it, a non-zero exit and no snapshot, forget or prune. With notebooks on, no `notebook.org` and no `extraPaths` is a failure too, with a line saying there is nothing to back up. Forget and prune run only after a snapshot that exited 0, and only then does the log end in `done`.
 
 Snapshots are recorded under the short hostname (`hostname -s`) and grouped by host alone, so adding, moving or archiving a notebook does not start a new group. Give the backup a repository of its own: other snapshots from this host in the same repository would be thinned and pruned with the notebooks. The agent retains this host's snapshots at 48 hourly, 30 daily and 12 monthly, across every path set it has backed up, and prunes at most once a day.
 

@@ -26,7 +26,7 @@ let
     ''}
     ${lib.optionalString cfg.enable ''
       [ -d ${root} ] || { echo ${root} "is not a folder; nothing was backed up" >&2; exit 1; }
-      found="$(${notebooks} -print -quit)"
+      found="$(${notebooks} -print -quit 2>/dev/null || true)"
       ${lib.optionalString (backup.extraPaths == [ ]) ''
         [ -n "$found" ] || { echo "no notebook.org under "${root}" and no extraPaths: nothing to back up" >&2; exit 1; }
       ''}

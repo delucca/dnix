@@ -81,6 +81,19 @@ let
       expect = [ "[ $rc -ne 0 ]" "grep -q 'nothing to back up' $TMPDIR/out" none ];
     })
     (rec {
+      name = "extra-without-notebook";
+      extraPaths = [ "${scratch}/${name}/keep" ];
+      setup = "mkdir -p ${scratch}/${name}/Notebooks ${scratch}/${name}/keep";
+      expect = [
+        "[ $rc -eq 0 ]"
+        "[ \"$(tail -n1 $TMPDIR/out | cut -d' ' -f3)\" = done ]"
+        "[ \"$(grep -c '^backup ' $TMPDIR/log)\" = 1 ]"
+        "! grep -q -e --files-from-raw $TMPDIR/log"
+        "grep -q '^backup .* ${scratch}/${name}/keep$' $TMPDIR/log"
+        "called forget"
+      ];
+    })
+    (rec {
       name = "backup-fails";
       enable = false;
       fail = "backup";
