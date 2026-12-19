@@ -1129,6 +1129,13 @@ class RootAgents(unittest.TestCase):
         self.assertIn("- Write only inside your issue's folder.\n", text)
         self.assertIn("- You may read the folders of your project's other issues, and write in none of them.\n", text)
 
+    def test_a_session_that_began_elsewhere_is_sent_to_where_and_one_about_no_issue_writes_nothing(self):
+        text = AGENTS.read_text(encoding="utf-8")
+        self.assertIn("`dwork <ISSUE> --where`", text)
+        self.assertIn("It only prints the folder's path", text)
+        self.assertIn("if the folder is missing, make it yourself", text)
+        self.assertIn("- A session about no issue writes nothing in this tree.\n", text)
+
 
 def main():
     global dw
