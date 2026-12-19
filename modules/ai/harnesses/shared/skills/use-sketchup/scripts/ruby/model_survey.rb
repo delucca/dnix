@@ -33,13 +33,6 @@ deadline = Time.now + (@args['seconds'] || 240).to_f
 kit.new_file(@args['out']) if @args['out']
 
 container = ->(entity) { entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance) }
-world_box = lambda do |definition, transformation|
-  box = Geom::BoundingBox.new
-  local = definition.bounds
-  8.times { |index| box.add(local.corner(index).transform(transformation)) } unless local.empty?
-  box
-end
-
 survey = lambda do |root|
   containers = []
   materials = Hash.new { |hash, key| hash[key] = { area: 0.0, floor: 0.0, wall: 0.0, zmin: nil, zmax: nil } }
@@ -75,7 +68,7 @@ survey = lambda do |root|
       end
       definition = entity.definition
       placed = transformation * entity.transformation
-      box = world_box.call(definition, placed)
+      box = kit.world_box(definition, placed)
       size = box.empty? ? 0.0 : [box.width, box.height, box.depth].max.to_f * SUBridge::Kit::MM_PER_INCH
       faces = definition.entities.grep(Sketchup::Face)
       off = hidden || entity.hidden?

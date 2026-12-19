@@ -374,6 +374,13 @@ def routine_source(name):
 
 
 class RoutineTests(unittest.TestCase):
+    def test_the_routines_take_world_box_from_the_kit(self):
+        for name in ("find", "model_survey"):
+            with self.subTest(name=name):
+                _, code = routine_source(name)
+                self.assertNotIn("world_box =", code)
+                self.assertIn("kit.world_box(", code)
+
     def test_each_summary_is_one_whole_sentence(self):
         for name in sorted(ROUTINES):
             with self.subTest(name=name):
@@ -721,6 +728,24 @@ class RoutineRunTests(unittest.TestCase):
     @staticmethod
     def without_operations(state):
         return {key: value for key, value in state.items() if key != "operations"}
+
+    def world_box_of(self, corners, offset):
+        code = (f"load {KIT.as_posix()!r}\n"
+                f"definition = Struct.new(:bounds).new(Geom::FakeBounds.new({corners!r}))\n"
+                f"box = SUBridge::Kit.world_box(definition, Geom::Vector3d.new(*{offset!r}))\n"
+                "{ empty: box.empty?, points: box.points.map(&:to_a) }")
+        result = cli(self.state_file, "eval", "-", input=code)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_kit_world_box_moves_the_eight_corners(self):
+        corners = [[i & 1, (i >> 1) & 1, (i >> 2) & 1] for i in range(8)]
+        box = self.world_box_of(corners, [10, 20, 30])
+        self.assertFalse(box["empty"])
+        self.assertEqual(box["points"], [[10 + x, 20 + y, 30 + z] for x, y, z in corners])
+
+    def test_kit_world_box_of_an_empty_definition_is_empty(self):
+        self.assertTrue(self.world_box_of([], [10, 20, 30])["empty"])
 
     def test_screenshot_alone_leaves_the_view_as_found(self):
         before = self.reset()

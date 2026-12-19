@@ -44,6 +44,13 @@ module SUBridge
       [corner.x, corner.y, bounds.width, bounds.height].map { |value| millimetres(value) }
     end
 
+    def world_box(definition, transformation)
+      box = Geom::BoundingBox.new
+      local = definition.bounds
+      8.times { |index| box.add(local.corner(index).transform(transformation)) } unless local.empty?
+      box
+    end
+
     def fetch(args, key)
       value = args[key]
       raise ArgumentError, "missing argument #{key.inspect}" if value.nil? || value == ''

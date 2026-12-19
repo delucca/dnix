@@ -65,13 +65,6 @@ face_materials = Hash.new do |cache, definition|
   cache[definition] = names.uniq
 end
 
-world_box = lambda do |definition, transformation|
-  box = Geom::BoundingBox.new
-  local = definition.bounds
-  8.times { |index| box.add(local.corner(index).transform(transformation)) } unless local.empty?
-  box
-end
-
 overlaps = lambda do |box|
   !box.empty? && box.min.x <= region.max.x && box.max.x >= region.min.x && box.min.y <= region.max.y &&
     box.max.y >= region.min.y && box.min.z <= region.max.z && box.max.z >= region.min.z
@@ -107,7 +100,7 @@ search = lambda do |root|
       placed = transformation * entity.transformation
       name = kit.display_name(entity)
       definition_name = kit.decode_name(definition.name)
-      box = world_box.call(definition, placed)
+      box = kit.world_box(definition, placed)
       own_materials = [entity.material ? entity.material.display_name : nil].compact + face_materials[definition]
       hit = (by_name.nil? || by_name =~ name) &&
             (by_definition.nil? || by_definition =~ definition_name || by_definition =~ definition.description.to_s) &&

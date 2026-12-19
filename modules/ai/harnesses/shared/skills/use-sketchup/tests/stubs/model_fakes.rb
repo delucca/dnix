@@ -19,7 +19,41 @@ module Geom
     end
   end
 
-  class Point3d < Vector3d; end
+  class Point3d < Vector3d
+    def transform(offset)
+      Point3d.new(x + offset.x, y + offset.y, z + offset.z)
+    end
+  end
+
+  class BoundingBox
+    attr_reader :points
+
+    def initialize
+      @points = []
+    end
+
+    def add(point)
+      @points << point
+    end
+
+    def empty?
+      @points.empty?
+    end
+  end
+
+  class FakeBounds
+    def initialize(corners)
+      @corners = corners
+    end
+
+    def empty?
+      @corners.empty?
+    end
+
+    def corner(index)
+      Point3d.new(*@corners.fetch(index))
+    end
+  end
 end
 
 X_AXIS = Geom::Vector3d.new(1, 0, 0) unless defined?(X_AXIS)
