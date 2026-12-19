@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Test proxmox.py against stand-in libraries, with settings in a throwaway ~/.config/ai."""
 
+import atexit
 import contextlib
 import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import types
@@ -15,6 +17,7 @@ from unittest import mock
 
 SHARED = Path(sys.argv.pop(1) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3])
 HOME = tempfile.mkdtemp()
+atexit.register(shutil.rmtree, HOME, ignore_errors=True)
 os.environ["HOME"] = HOME
 
 settings_dir = Path(HOME) / ".config" / "ai" / "settings"
@@ -102,7 +105,8 @@ class Sudo(Base):
             command = argv[2]
             sent.append(command)
             failed = failing in command
-            return types.SimpleNamespace(returncode=code if failed else 0, stdout="", stderr="exists")
+            listing = '"automation@pve" "ClaudeAutomation" "skill"' if " list" in command else ""
+            return types.SimpleNamespace(returncode=code if failed else 0, stdout=listing, stderr="exists")
 
         with mock.patch.object(proxmox.subprocess, "run", side_effect=fake_run), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -113,6 +117,25 @@ class Sudo(Base):
         for failing in ("pveum user add", "pveum user token add"):
             sent = self.run_setup(failing)
             self.assertTrue(any("cat /etc/pve/pve-root-ca.pem" in c for c in sent), failing)
+
+    def test_setup_stops_when_a_step_fails_for_another_reason(self):
+        for code in (1, 127):
+            with self.subTest(code=code):
+                with self.assertRaises(SystemExit):
+                    self.run_setup("pveum", code)
+                self.assertFalse([c for c in self.sent if "role modify" in c or "acl modify" in c or "cat /etc/pve" in c])
+
+    def test_setup_stops_when_the_object_does_not_exist(self):
+        sent = self.sent = []
+
+        def fake_run(argv, **kwargs):
+            sent.append(argv[2])
+            return types.SimpleNamespace(returncode=1 if "user add" in argv[2] else 0, stdout="[]", stderr="")
+
+        with mock.patch.object(proxmox.subprocess, "run", side_effect=fake_run), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            proxmox.cmd_setup_token(types.SimpleNamespace())
+        self.assertFalse([c for c in sent if "role" in c])
 
     def test_setup_stops_when_ssh_loses_the_connection_or_is_killed(self):
         for failing in ("pveum user add", "pveum role add", "pveum user token add"):
@@ -126,7 +149,7 @@ class Sudo(Base):
         sent = self.run_setup()
         self.assertFalse([c for c in sent if "||" in c])
         failed = next(i for i, c in enumerate(sent) if "pveum role add" in c)
-        self.assertTrue(sent[failed + 1].startswith("sudo -S -p '' pveum role modify "))
+        self.assertTrue(sent[failed + 2].startswith("sudo -S -p '' pveum role modify "))
 
     def test_other_commands_reach_sudo_as_before(self):
         sent = []
@@ -212,6 +235,13 @@ class Exec(Base):
             with self.subTest(forms=forms):
                 with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(io.StringIO()):
                     self.run_exec("101", *forms, "uptime")
+                self.assertEqual(e.exception.code, 2)
+
+    def test_exec_host_without_a_value_exits_2(self):
+        for flag in ("--host", "-H"):
+            with self.subTest(flag=flag):
+                with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(io.StringIO()):
+                    self.run_exec("101", flag)
                 self.assertEqual(e.exception.code, 2)
 
     def test_exec_without_a_command_exits_2(self):

@@ -207,6 +207,14 @@ def _ssh_sudo(remote_cmd: str, timeout: int = 180, *, check: bool = True) -> str
     return r.stdout
 
 
+def _add_or_find(add_cmd: str, list_cmd: str, name: str) -> str | None:
+    """Run an add step. If it fails, go on only when the listing shows the object already there."""
+    out = _ssh_sudo(add_cmd, check=False)
+    if out is None and name not in _ssh_sudo(list_cmd):
+        sys.exit(f"`{add_cmd}` failed and {name} does not exist.")
+    return out
+
+
 def _pvesh(verb: str, path: str, params: dict | None = None, timeout: int = 180) -> Any:
     """Run pvesh over SSH and return parsed JSON (or the raw UPID string)."""
     parts = ["pvesh", verb, path]
@@ -623,15 +631,17 @@ def cmd_setup_token(args) -> None:
     """One-time bootstrap: create the automation user/role/token + pin the CA. SSH only."""
     print("# Creating automation identity on the node (idempotent)...")
     privs = shlex.quote(ROLE_PRIVS)
-    _ssh_sudo(f"pveum user add {AUTOMATION_USER} --comment 'Claude use-proxmox skill'", check=False)
-    if _ssh_sudo(f"pveum role add {AUTOMATION_ROLE} --privs {privs}", check=False) is None:
+    _add_or_find(f"pveum user add {AUTOMATION_USER} --comment 'Claude use-proxmox skill'",
+                 "pveum user list --output-format json", AUTOMATION_USER)
+    if _add_or_find(f"pveum role add {AUTOMATION_ROLE} --privs {privs}",
+                    "pveum role list --output-format json", AUTOMATION_ROLE) is None:
         _ssh_sudo(f"pveum role modify {AUTOMATION_ROLE} --privs {privs}")
     for path in ("/vms", "/storage"):
         _ssh_sudo(f"pveum acl modify {path} --user {AUTOMATION_USER} --role {AUTOMATION_ROLE}")
     # Create the token (privsep=1) -- secret is shown exactly once.
-    out = _ssh_sudo(
+    out = _add_or_find(
         f"pveum user token add {AUTOMATION_USER} {AUTOMATION_TOKEN} --privsep 1 --output-format json",
-        check=False,
+        f"pveum user token list {AUTOMATION_USER} --output-format json", AUTOMATION_TOKEN,
     ) or ""
     secret = None
     try:
@@ -733,7 +743,7 @@ def _split_exec(tokens: list[str]) -> tuple[list[str], list[str]]:
         t = tokens[i]
         if t == "--":
             return head, tokens[i + 1:]
-        if t in ("--host", "-H") and i + 1 < len(tokens):
+        if t in ("--host", "-H"):
             head += tokens[i:i + 2]
             i += 2
         elif t.startswith("--host=") or (t.startswith("-H") and len(t) > 2) or t in _EXEC_FLAGS:
