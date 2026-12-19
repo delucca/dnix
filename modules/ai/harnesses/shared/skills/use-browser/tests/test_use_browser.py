@@ -1314,6 +1314,15 @@ class UseBrowserTest(unittest.TestCase):
             self.assertEqual((run(fake, "--signed-in", "--chrome", *argv)[0], fake.calls, self.chrome.made), (2, [], 0), argv)
         for argv in (["record", "start", "--cursor", "/tmp/a.webm"], ["a11y", "--tags", "wcag2a", "https://example.com"]):
             self.assertEqual(run(Fake(), "--signed-in", "--chrome", *argv)[0], 0, argv)
+        made = self.chrome.made
+        for url in (" FiLe:///tmp/a.html", "\tfile:///tmp/a.html", "fi\tle:///tmp/a.html", "fi\nle:///tmp/a.html", "\x01file:///tmp/a.html",
+                    "\x00 file:///tmp/a.html ", "ja\rvascript:1", " \x1fchrome://version"):
+            for name in ("open", "vitals", "a11y"):
+                fake = Fake()
+                self.assertEqual((run(fake, "--signed-in", "--chrome", name, url)[0], fake.calls, self.chrome.made), (2, [], made), (name, url))
+            fake = Fake()
+            self.assertNotEqual(run(fake, "show", url, "--in", "safari")[0], 0, url)
+            self.assertEqual(fake.calls, [], url)
         for argv in (["open", "http://a/"], ["open", "HTTPS://a/"], ["open", "about:blank"], ["open", "localhost:3000"], ["open", "example.com/x?y=1"],
                      ["a11y", "http://a/"], ["vitals", "http://a/"], ["vitals"], ["a11y"], ["record", "start", "/tmp/a.webm", "http://a/"],
                      ["record", "stop"]):

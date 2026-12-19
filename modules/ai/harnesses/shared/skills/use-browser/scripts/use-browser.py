@@ -671,6 +671,8 @@ def page_url(lane, agent):
 
 def non_web(text):
     """Whether `text` starts with a scheme that is not http(s) or about:blank. A scheme is read first, so `file:1/..` is not the host `file` at port 1."""
+    # Read as the WHATWG URL parser does: it drops leading and trailing C0 controls and spaces, and every tab and line break.
+    text = text.translate({9: None, 10: None, 13: None}).strip("".join(map(chr, range(33))))
     scheme = SCHEME.match(text)
     if not scheme or text.lower().startswith(("http://", "https://")) or text.lower() == "about:blank":
         return False
