@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Test use-slack's transport against stand-ins for requests, websocket and the app."""
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -382,6 +384,76 @@ class PageFetchTests(unittest.TestCase):
         elsewhere = self.run_in_node("https://evil.example")
         self.assertEqual(elsewhere["calls"], [])
         self.assertEqual(elsewhere["result"], {"ok": False, "error": "renderer_left_slack"})
+
+
+
+class RawClient:
+    def __init__(self):
+        self.calls = []
+
+    def slack_api(self, path, token, /, **params):
+        self.calls.append((path, token, params))
+        return {"ok": True}
+
+    def close(self):
+        pass
+
+
+class RawTests(unittest.TestCase):
+    def setUp(self):
+        self.client = RawClient()
+        self.connections = 0
+        auth = slack.WorkspaceAuth("T1", "acme", "Acme", "", "xoxc-acme", "cookie")
+
+        def connect():
+            self.connections += 1
+            return [auth], self.client
+
+        slack._connect = connect
+
+    def raw(self, method, args=None, yes=False):
+        namespace = types.SimpleNamespace(method=method, args=args, yes=yes, workspace=None)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return slack.cmd_raw(namespace)
+
+    def test_writes_need_yes(self):
+        for method in ("chat.postMessage", "users.profile.set", "users.setPhoto", "reactions.add",
+                       "conversations.invite", "files.upload"):
+            with self.subTest(method=method):
+                self.assertEqual(self.raw(method), 2)
+        self.assertEqual(self.connections, 0)
+
+    def test_a_read_that_is_not_named_needs_yes(self):
+        for method in ("foo.list", "admin.users.list", "search.modules", "users.foo"):
+            with self.subTest(method=method):
+                self.assertEqual(self.raw(method), 2)
+        self.assertEqual(self.connections, 0)
+
+    def test_a_method_that_is_not_a_name_is_refused_even_with_yes(self):
+        for method in ("chat.postMessage?x=.list", "//evil.example/x.list", "/api/../x", "users.list#a",
+                       "users..list", "users.list.", "users.list\n", "", "/api//users.list"):
+            for yes in (False, True):
+                with self.subTest(method=method, yes=yes):
+                    self.assertEqual(self.raw(method, yes=yes), 2)
+        self.assertEqual(self.connections, 0)
+
+    def test_args_are_read_before_connecting(self):
+        for args in ("{bad", "[1]", '{"token":"x"}'):
+            with self.subTest(args=args):
+                self.assertEqual(self.raw("users.list", args), 2)
+        self.assertEqual(self.connections, 0)
+
+    def test_named_reads_run_without_yes(self):
+        for method in ("conversations.info", "reactions.get", "/api/users.list", "api/users.list"):
+            with self.subTest(method=method):
+                self.client.calls.clear()
+                self.assertEqual(self.raw(method, '{"channel":"C1"}'), 0)
+                name = method.split("api/")[-1]
+                self.assertEqual(self.client.calls, [(f"/api/{name}", "xoxc-acme", {"channel": "C1"})])
+
+    def test_a_write_with_yes_runs(self):
+        self.assertEqual(self.raw("chat.postMessage", '{"channel":"C1","text":"hi"}', yes=True), 0)
+        self.assertEqual(self.client.calls[0][0], "/api/chat.postMessage")
 
 
 if __name__ == "__main__":

@@ -981,24 +981,36 @@ def cmd_send(args: argparse.Namespace) -> int:
     return 0
 
 
-# Read-only Slack methods callable via `raw` without --yes. Anything else —
-# chat.*, reactions.*, conversations.create/invite/kick/archive, files.upload,
-# admin.* — can mutate a workspace, so it requires --yes. Mirrors the proxmox
-# raw gate: the guard lives in code, not just in SKILL.md prose.
-_READONLY_RAW_SUFFIXES = (".list", ".info", ".history", ".replies", ".members")
-_READONLY_RAW_PREFIXES = ("search.", "users.")
-
-
-def _is_readonly_method(method: str) -> bool:
-    m = method.lstrip("/")
-    if m.startswith("api/"):
-        m = m[len("api/"):]
-    return m.endswith(_READONLY_RAW_SUFFIXES) or m.startswith(_READONLY_RAW_PREFIXES)
+RAW_READS = frozenset({
+    "auth.test", "bots.info", "conversations.history", "conversations.info",
+    "conversations.list", "conversations.members", "conversations.replies",
+    "dnd.info", "emoji.list", "files.info", "files.list", "pins.list",
+    "reactions.get", "reactions.list", "search.all", "search.files",
+    "search.messages", "team.info", "usergroups.list", "usergroups.users.list",
+    "users.conversations", "users.getPresence", "users.info", "users.list",
+    "users.lookupByEmail", "users.profile.get",
+})
+_RAW_METHOD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*")
 
 
 def cmd_raw(args: argparse.Namespace) -> int:
-    if not _is_readonly_method(args.method) and not args.yes:
-        print(f"refusing to call '{args.method}' without --yes — raw can hit write "
+    method = re.sub(r"^/?api/", "", args.method, count=1)
+    if not _RAW_METHOD_RE.fullmatch(method):
+        print(f"raw: not a Slack method name: {args.method}", file=sys.stderr)
+        return 2
+    try:
+        params = json.loads(args.args) if args.args else {}
+    except ValueError:
+        print("--args must be valid JSON", file=sys.stderr)
+        return 2
+    if not isinstance(params, dict):
+        print("--args must be a JSON object", file=sys.stderr)
+        return 2
+    if "token" in params:
+        print("--args must not name a token", file=sys.stderr)
+        return 2
+    if method not in RAW_READS and not args.yes:
+        print(f"refusing to call '{method}' without --yes — raw can hit write "
               "methods (chat.postMessage, chat.delete, conversations.invite, ...). "
               "Confirm the exact call with the user first, then pass --yes.",
               file=sys.stderr)
@@ -1006,12 +1018,7 @@ def cmd_raw(args: argparse.Namespace) -> int:
     workspaces, cdp = _connect()
     try:
         auth = _pick_workspace(workspaces, args.workspace)
-        params = json.loads(args.args) if args.args else {}
-        if not isinstance(params, dict):
-            print("--args must be a JSON object", file=sys.stderr)
-            return 2
-        path = args.method if args.method.startswith("/") else f"/api/{args.method}"
-        resp = cdp.slack_api(path, auth.xoxc_token, **params)
+        resp = cdp.slack_api(f"/api/{method}", auth.xoxc_token, **params)
         _emit("raw", json.dumps(resp, indent=2))
     finally:
         cdp.close()

@@ -144,7 +144,7 @@ uv run $SCRIPT list-dms --workspace acme
 
 ### send — post a message (REQUIRES CONFIRMATION)
 
-`send` is the only subcommand that mutates Slack. Before invoking it you MUST:
+`send`, and `raw` with a method that writes, are what change Slack. Before invoking it you MUST:
 
 1. Show the user the **exact** message text.
 2. Show the **destination** (resolved `#channel`/DM and any `--thread-ts`).
@@ -163,8 +163,8 @@ uv run $SCRIPT send '#status' 'Rolled out the fix; metrics back to baseline.' --
 uv run $SCRIPT send C012345 'replying in thread' --thread-ts 1700000000.123456 --yes
 ```
 
-`--yes` is mandatory for the actual send (it does nothing in a non-TTY without
-it). Never pass `--yes` without the human confirmation above.
+`--yes` is mandatory for the actual send: without it the script refuses, in a
+terminal or not. Never pass `--yes` without the human confirmation above.
 
 ### raw — any Slack method
 
@@ -174,7 +174,9 @@ uv run $SCRIPT raw reactions.get --args '{"channel":"C012345","timestamp":"17000
 ```
 
 Escape hatch for endpoints the subcommands don't wrap. `raw` posts to
-`/api/<method>` with your JSON params plus the workspace token.
+`/api/<method>` with your JSON params plus the workspace token. The script
+names the read methods `raw` runs without `--yes`; any other needs `--yes`,
+which stands for the person's approval.
 
 ## Output handling
 
