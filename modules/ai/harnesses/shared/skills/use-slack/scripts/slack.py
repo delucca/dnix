@@ -76,12 +76,7 @@ SLACK_APP_PATH = "/Applications/Slack.app"
 XOXC_RE = re.compile(r"xoxc-[0-9A-Za-z-]{20,}")
 SSB_API_TOKEN_RE = re.compile(r'"api_token"\s*:\s*"(xoxc-[^"]+)"')
 
-API_BASE = "https://slack.com/api"
 CDP_PORT = 9229
-# Policy-blocked workspaces report these from public endpoints. We work around
-# them via CDP (calls from inside the renderer aren't blocked); seeing one of
-# these means CDP wasn't actually used.
-POLICY_BLOCKED_ERRORS = {"enterprise_is_restricted", "not_allowed_token_type"}
 
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -205,7 +200,6 @@ class WorkspaceAuth:
     user_id: str
     xoxc_token: str
     d_cookie: str
-    enterprise_id: str | None = None
 
 
 def _check_slack_installed() -> None:
@@ -350,7 +344,6 @@ def discover_workspaces() -> list[WorkspaceAuth]:
             user_id="",  # populated from client.userBoot.self on demand
             xoxc_token=token,
             d_cookie=d_cookie,
-            enterprise_id=None,
         ))
     return out
 
@@ -382,7 +375,6 @@ class CdpClient:
     def __init__(self) -> None:
         self._mid = 0
         self._ws: websocket.WebSocket | None = None
-        self._target_url = ""
 
     def connect(self) -> None:
         """Locate a Slack page target on the debug port and open a WS."""
@@ -397,7 +389,6 @@ class CdpClient:
         if not pages:
             raise SlackChannelError("no_slack_page_in_cdp")
         target = pages[0]
-        self._target_url = target.get("url", "")
         ws_url = target.get("webSocketDebuggerUrl")
         if not ws_url:
             raise SlackChannelError("cdp_target_missing_ws_url")
@@ -418,10 +409,6 @@ class CdpClient:
             except Exception:
                 pass
             self._ws = None
-
-    @property
-    def target_url(self) -> str:
-        return self._target_url
 
     def _eval(self, expression: str) -> Any:
         """Run JS in the renderer, await promise resolution, return JSON value."""

@@ -13,7 +13,6 @@ import threading
 import unittest
 from email.message import EmailMessage
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 SHARED = Path(sys.argv.pop(1) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3])

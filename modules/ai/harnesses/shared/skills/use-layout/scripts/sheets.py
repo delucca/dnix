@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-DARK, RED, WHITE = [64, 64, 64], [200, 40, 40], [255, 255, 255]
+DARK, WHITE = [64, 64, 64], [255, 255, 255]
 # Width of a character and height of a line of ordinary text, in millimetres per point of size: averages measured
 # on exported sheets.
 CHARACTER_MM_PER_PT = 0.178

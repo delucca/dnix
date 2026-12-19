@@ -458,7 +458,6 @@ module SUBridge
 
     # Adds the items of one page spec: viewports, images, tables, shapes, dimensions, labels and texts, in that order.
     class Builder
-      attr_reader :viewports
 
       def initialize(document, defaults = {})
         @document = document

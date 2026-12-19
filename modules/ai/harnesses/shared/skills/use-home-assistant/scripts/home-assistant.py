@@ -23,13 +23,11 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any
 from urllib.parse import urljoin
 
 
 CONNECT_TIMEOUT = 15       # seconds to wait for SSE endpoint event
 TOOL_TIMEOUT = 15          # seconds per tool call
-INLINE_LIMIT = 4096        # bytes; above this we spill to OUT_DIR
 OUT_DIR = Path.home() / ".cache" / "ha-cm"
 OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)  # per-user 0700; spills may hold sensitive data
 

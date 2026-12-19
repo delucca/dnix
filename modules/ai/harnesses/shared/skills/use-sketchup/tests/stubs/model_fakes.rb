@@ -195,10 +195,6 @@ module Sketchup
       @scenes.size
     end
 
-    def [](name)
-      @scenes.find { |scene| scene.name == name }
-    end
-
     def selected_page=(scene)
       @model.operations << [:select, scene.name]
       @selected_page = scene

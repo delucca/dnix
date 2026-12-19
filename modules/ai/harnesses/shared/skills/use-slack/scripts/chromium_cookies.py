@@ -25,19 +25,6 @@ class CookieDecryptError(Exception):
     """A cookie value could not be decrypted to valid plaintext."""
 
 
-def keychain_password(service: str, account: str | None = None) -> bytes:
-    """Read a "<App> Safe Storage" password from the macOS login keychain."""
-    cmd = ["security", "find-generic-password", "-w", "-s", service]
-    if account:
-        cmd += ["-a", account]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise CookieDecryptError(
-            f"Keychain lookup failed for {service!r}: {result.stderr.strip()}"
-        )
-    return result.stdout.strip().encode("utf-8")
-
-
 def derive_key(password: bytes) -> bytes:
     """PBKDF2-HMAC-SHA1(password, 'saltysalt', 1003) -> the 16-byte AES key."""
     return hashlib.pbkdf2_hmac("sha1", password, _SALT, _ITERATIONS, dklen=_KEYLEN)

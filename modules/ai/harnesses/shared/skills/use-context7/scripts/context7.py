@@ -17,14 +17,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import time
 from pathlib import Path
-from typing import Any
 
 
 MCP_URL = "https://mcp.context7.com/mcp"
 MCP_TIMEOUT = 120          # seconds for tool calls
-INLINE_LIMIT = 4096        # bytes; above this we spill to OUT_DIR
 OUT_DIR = Path.home() / ".cache" / "context7-cm"
 OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)  # per-user 0700; spills may hold sensitive data
 

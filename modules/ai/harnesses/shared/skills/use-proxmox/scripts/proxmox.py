@@ -47,6 +47,7 @@ CONFIG_DIR = Path.home() / ".config" / "proxmox"
 SKILL = "use-proxmox"
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 import credential  # noqa: E402
+from emit import make_emit  # noqa: E402
 
 SETTINGS = credential.settings(SKILL)
 HOSTS: dict[str, dict[str, Any]] = SETTINGS.get("nodes") or {}
@@ -74,15 +75,12 @@ ROLE_PRIVS = ",".join([
     "Sys.Audit",
 ])
 
-INLINE_LIMIT = 4096
 OUT_DIR = Path.home() / ".cache" / "proxmox-cm"
 OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)  # per-user 0700; spills may hold sensitive data
 TASK_TIMEOUT = 600          # seconds to wait for a UPID task
 POLL_INTERVAL = 2
 
-# Storage types that natively support snapshots. Classic "lvm" (not lvmthin)
-# and raw-on-dir cannot snapshot -- we hard-refuse on plain lvm without --force.
-SNAPSHOT_OK = {"zfspool", "rbd", "btrfs", "cephfs", "lvmthin", "zfs"}
+# Classic "lvm" (not lvmthin) and raw-on-dir cannot snapshot; plain lvm is refused without --force.
 SNAPSHOT_NEVER = {"lvm"}
 
 _API_CACHE: Any = None        # connected ProxmoxAPI once resolved
@@ -358,9 +356,6 @@ def _parse_kv(pairs: list[str]) -> dict:
         out[k] = v
     return out
 
-
-sys.path.insert(0, str(Path.home() / ".config" / "ai" / "common" / "lib"))
-from emit import make_emit  # noqa: E402
 
 emit = make_emit(OUT_DIR)
 

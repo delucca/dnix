@@ -1125,7 +1125,7 @@ def cmd_download(args) -> None:
         raise Stop(2, f"{args.out} exists; name a new file")
     body, kind = client.download(args.url)
     if not out:
-        name = slug(urllib.parse.urlparse(args.url).path.rsplit("/", 1)[-1]) or "file"
+        name = slug(urllib.parse.urlparse(args.url).path.rsplit("/", 1)[-1])
         suffix = EXTENSIONS.get(kind.split(";")[0].strip(), "")
         out = emit.secure_cache_dir(client.SKILL) / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}{suffix}"
     out.write_bytes(body)

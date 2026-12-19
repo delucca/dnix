@@ -31,7 +31,6 @@ LD = "{%slayoutdocument}" % NS
 E = "{%sentities}" % NS
 R = "{%sreferences}" % NS
 L = "{%slayout}" % NS
-P = "{%spage}" % NS
 DP = "{http://sketchup.google.com/schemas/1.0/documentproperties}"
 MM = 25.4
 KINDS = {

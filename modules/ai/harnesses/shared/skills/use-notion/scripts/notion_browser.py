@@ -327,10 +327,6 @@ def to_id(ref: str) -> str:
 
 HEADINGS = {"header": "#", "sub_header": "##", "sub_sub_header": "###"}
 
-# Only these nest their children as list items; indenting under anything else
-# would invent a nesting level the document does not have.
-LIST_TYPES = {"bulleted_list", "numbered_list", "to_do", "toggle"}
-
 # Layout-only wrappers that carry no text: emit nothing, recurse at the same level.
 PASSTHROUGH = {"column_list", "column", "transclusion_container", "synced_block"}
 
@@ -403,6 +399,8 @@ def _render(bid: str, blocks: dict, indent: int, seen: set,
     props = block.get("properties") or {}
     text = rich_text(props.get("title"), blocks)
     pad = "  " * indent
+    # Children nest only under the list types below; indenting under anything else
+    # would invent a nesting level the document does not have.
     child_indent = indent
 
     if btype in PASSTHROUGH:

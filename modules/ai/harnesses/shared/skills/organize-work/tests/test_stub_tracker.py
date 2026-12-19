@@ -5,7 +5,6 @@ import sys
 
 sys.dont_write_bytecode = True
 
-import copy  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 from pathlib import Path  # noqa: E402

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Tests for scripts/layout_file.py on a small .layout built here, with invented names, the way LayOut lays one out."""
 
-import importlib.util
 import json
 import subprocess
 import sys
@@ -13,9 +12,6 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 COMMON = (Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3]).resolve()
 SCRIPT = COMMON / "skills/use-layout/scripts/layout_file.py"
-spec = importlib.util.spec_from_file_location("layout_file", SCRIPT)
-layout_file = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(layout_file)
 
 NS = 'xmlns:l="http://sketchup.google.com/schemas/layout/1.0/layout" ' \
      'xmlns:ld="http://sketchup.google.com/schemas/layout/1.0/layoutdocument" ' \

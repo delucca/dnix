@@ -149,10 +149,6 @@ module Sketchup
       @values = {}
     end
 
-    def keys
-      values.keys
-    end
-
     def [](key)
       values[key]
     end

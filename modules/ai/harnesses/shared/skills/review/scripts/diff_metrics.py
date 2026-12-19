@@ -183,10 +183,6 @@ LINT_LOC_RE = re.compile(r"^(.+?):(\d+)(?::\d+)?(?::|\s)")
 ESCAPES = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, "\\": 92, '"': 34}
 
 
-class Usage(Exception):
-    pass
-
-
 def die(msg):
     sys.stderr.write("diff-metrics: %s\n" % msg)
     sys.exit(2)
