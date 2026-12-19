@@ -80,7 +80,6 @@ OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)  # per-user 0700; spills 
 TASK_TIMEOUT = 600          # seconds to wait for a UPID task
 POLL_INTERVAL = 2
 
-# Classic "lvm" (not lvmthin) and raw-on-dir cannot snapshot; plain lvm is refused without --force.
 SNAPSHOT_NEVER = {"lvm"}
 
 _API_CACHE: Any = None        # connected ProxmoxAPI once resolved
@@ -208,7 +207,7 @@ def _pvesh(verb: str, path: str, params: dict | None = None, timeout: int = 180)
     try:
         return json.loads(out)
     except json.JSONDecodeError:
-        # pvesh mutations can emit status lines before the UPID JSON (old bug).
+        # pvesh mutations can emit status lines before the UPID JSON.
         for line in out.splitlines():
             line = line.strip().strip('"')
             if line.startswith("UPID:"):

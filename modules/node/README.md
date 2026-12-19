@@ -63,7 +63,7 @@ Only one thing should own the shutdown, so disable any other automation that pow
 
 - the count of "Hardware Unit Hang" kernel warnings of this boot, whichever interface they name;
 - a problem status whose attributes carry that count and the `health.nic` name, which labels the status and does not filter the count;
-- the time of the last hang, and the boot time;
+- the boot time and, if a hang occurred this boot, the time of the last hang;
 - a heartbeat.
 
 Only the heartbeat and the storage sensors expire after `health.expireAfter` (1200 seconds by default). The NIC and boot-time sensors keep their last value, so alert on the heartbeat going `unavailable` to catch a report that stopped.

@@ -183,7 +183,6 @@ def cmd_lookup(client: Context7Client, args) -> None:
     resolve_result = client.call_tool("resolve-library-id", resolve_args)
     resolve_text = extract_text(resolve_result)
 
-    # Parse the resolve output to find the best library ID.
     # The resolve tool returns a text table. The first library ID is the best match.
     # Library IDs look like: /org/repo (start with /)
     library_id: str | None = None

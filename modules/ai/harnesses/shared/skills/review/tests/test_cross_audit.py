@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 SCRIPTS = os.path.abspath(sys.argv[1])
 del sys.argv[1:]
@@ -610,6 +611,30 @@ class Harness(unittest.TestCase):
         self.assertEqual(self.under("sh", False), "unknown")
 
 
+class ChildEnv(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, SCRIPTS)
+        import cross_audit
+        self.ca = cross_audit
+
+    def test_a_direct_launch_never_gets_the_agent_socket_even_if_a_wrapper_appears_later(self):
+        with mock.patch.dict(os.environ, {"SSH_AUTH_SOCK": "/tmp/agent.sock"}), \
+                mock.patch.object(self.ca, "harness_wrapper", return_value=[]), mock.patch.object(self.ca.shutil, "which", return_value="/bin/x"):
+            argv, wrapped = self.ca.launcher("claude", [])
+        self.assertEqual((argv, wrapped), (["claude"], False))
+        with mock.patch.dict(os.environ, {"SSH_AUTH_SOCK": "/tmp/agent.sock"}), \
+                mock.patch.object(self.ca, "harness_wrapper", return_value=["harness-wrap"]):
+            self.assertNotIn("SSH_AUTH_SOCK", self.ca.child_env(wrapped, "/tmp"))
+            self.assertEqual(self.ca.child_env(True, "/tmp")["SSH_AUTH_SOCK"], "/tmp/agent.sock")
+
+    def test_a_wrapped_launch_without_the_socket_asks_launchd(self):
+        done = mock.Mock(stdout="/tmp/launchd.sock\n")
+        env = dict((k, v) for k, v in os.environ.items() if k != "SSH_AUTH_SOCK")
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(self.ca.subprocess, "run", return_value=done):
+            self.assertEqual(self.ca.child_env(True, "/tmp")["SSH_AUTH_SOCK"], "/tmp/launchd.sock")
+            self.assertNotIn("SSH_AUTH_SOCK", self.ca.child_env(False, "/tmp"))
+
+
 class Spawn(unittest.TestCase):
     def test_codex_runs_with_astra_high(self):
         e = Env()
@@ -627,6 +652,20 @@ class Spawn(unittest.TestCase):
         self.assertEqual(argv[argv.index("-C") + 1], work)
         self.assertEqual(read(out), "AUDIT-OK from codex")
         self.assertEqual(read(out + ".status").strip(), "ok")
+
+    def test_a_wrapped_spawn_passes_the_agent_socket(self):
+        e = Env(wrapper=True)
+        e.extra["SSH_AUTH_SOCK"] = "/tmp/agent.sock"
+        prompt = os.path.join(TMP, "lens-%d.md" % time.time_ns())
+        with open(prompt, "w") as fh:
+            fh.write("Review this.\n")
+        out = os.path.join(tempfile.mkdtemp(dir=TMP), "lens.md")
+        p = subprocess.run([PY, "-I", CA, "spawn", "--harness", "codex", "--prompt", prompt, "--out", out, "--workdir", tempfile.mkdtemp(dir=TMP)],
+                           env=e.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        call = e.calls()[0]
+        self.assertEqual(call["via"], "wrapper")
+        self.assertIn("SSH_AUTH_SOCK", call["env"])
 
 
 if __name__ == "__main__":

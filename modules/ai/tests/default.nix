@@ -221,6 +221,10 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-email/tests/test_mail.py ${shared} 2>&1 | tee $out
   '';
 
+  ai-fetch-youtube-transcript = pkgs.runCommand "ai-fetch-youtube-transcript" { nativeBuildInputs = [ pkgs.bash pkgs.jq ]; } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/fetch-youtube-transcript/tests/test_fetch.py ${shared} 2>&1 | tee $out
+  '';
+
   ai-use-home-assistant = pkgs.runCommand "ai-use-home-assistant" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-home-assistant/tests/test_home_assistant.py ${shared} 2>&1 | tee $out
   '';

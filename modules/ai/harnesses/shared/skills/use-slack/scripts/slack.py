@@ -1022,7 +1022,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true",
                    help="Print the resolved destination + text without sending")
     p.add_argument("--yes", action="store_true",
-                   help="Confirm send (always required)")
+                   help="Required to send, except with --dry-run")
     _ws(p)
     p.set_defaults(func=cmd_send)
 

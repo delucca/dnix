@@ -33,9 +33,10 @@ def secure_cache_dir(name: str, *, max_age_days: int = CACHE_MAX_AGE_DAYS) -> Pa
     The directory sits under the user's home because a fixed ``/tmp/<name>-cm``
     lets any local user read spilled output or pre-create the path to
     intercept it. A shared ``~/.cache`` is still checked rather than trusted:
-    the directory must be owned by the caller, and its mode is reset to 0700
-    if it drifted. macOS never reaps ``~/.cache``, so every call also prunes
-    files older than ``max_age_days`` from this directory only.
+    the directory must be owned by the caller, and any group or other
+    permission resets its mode to 0700. macOS never reaps ``~/.cache``, so every
+    call also prunes, best effort, files older than ``max_age_days`` from this
+    directory only.
     """
     base = Path.home() / ".cache" / f"{name}-cm"
     base.mkdir(mode=0o700, parents=True, exist_ok=True)

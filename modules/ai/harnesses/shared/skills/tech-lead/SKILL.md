@@ -114,6 +114,6 @@ After all tasks are complete (or blocked):
 
 **Verify intent, not just completion.** After each developer returns, assess whether the implementation matches the plan's intent. Read key files directly if the summary is unclear.
 
-**Escalate on repeated failures.** If a task fails review twice, the issue likely requires human judgment. Continuing retries wastes tokens and delays the project. Stop and report with full context.
+**Escalate on repeated failures.** If a task has used its 3 attempts, the issue likely requires human judgment. Continuing retries wastes tokens and delays the project. Stop and report with full context.
 
 If an unexpected situation arises that is not covered by the workflow above, read `{baseDir}/references/troubleshooting.md` for escalation guidance.

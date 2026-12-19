@@ -24,7 +24,6 @@ from pathlib import Path
 
 NIA_API_URL = "https://apigcp.trynia.ai/"
 
-# Pinned so `uvx` does not float nia-mcp-server to whatever is newest on PyPI.
 NIA_MCP_VERSION = "1.1.2"
 
 OUT_DIR = Path.home() / ".cache" / "nia-cm"

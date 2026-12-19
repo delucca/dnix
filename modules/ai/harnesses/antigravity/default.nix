@@ -1,8 +1,6 @@
 # agy has no managed layer and rewrites its settings.json sparsely, so every
 # switch merges dnix.ai.antigravity.settings in rather than owning the file. It
-# deletes a key set to its default, so enableTerminalSandbox is never set. agy
-# walks rules only up to the repo root, so instructions kept above it ride in
-# the global file through extraInstructions.
+# deletes a key set to its default, so enableTerminalSandbox is never set.
 { config, lib, pkgs, ... }:
 
 let

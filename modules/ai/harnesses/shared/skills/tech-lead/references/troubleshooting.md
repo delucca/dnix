@@ -9,7 +9,7 @@
 | User rejects task decomposition | Revise based on feedback and re-present |
 | Developer fails to complete | Retry with more specific instructions (max 2 retries total per task), then escalate to user |
 | Reviewer finds issues | Re-spawn developer with the reviewer's findings (counts toward the 2-retry limit) |
-| Same task fails review twice | Stop. Report all findings and reviewer feedback to the user. |
+| Same task still fails after its 3 attempts | Stop. Report all findings and reviewer feedback to the user. |
 | Worktree creation fails | Report error. Check if the branch already exists or the repo state is bad (detached HEAD, dirty index). |
 | Integration conflict between tasks | Stop. Report the conflicting changes. Ask the user how to resolve. |
 | Developer returns vague summary | Read key files in the worktree directly to assess before proceeding to review |

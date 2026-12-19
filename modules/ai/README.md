@@ -2,7 +2,7 @@
 
 One set of skills, agents and instructions for Claude Code, Codex and Antigravity CLI (`agy`). The Home Manager module renders each client's files and installs [dsession](dsession/README.md) for sessions spanning several directories. It can also keep the settings and instructions of [Linear's coding worker](harnesses/linear-worker/README.md), and install [dwork](dwork/README.md), which starts a session from a Linear issue.
 
-The shipped skills live in `harnesses/shared/skills/`, each with a `SKILL.md` whose front matter says what it is for. The agents live in `harnesses/shared/agents/` and the instruction sections in `harnesses/shared/instructions/`.
+The shipped skills live in `harnesses/shared/skills/`, each with a `SKILL.md` whose front matter says what it is for. The agents live in `harnesses/shared/agents/` and most instruction sections in `harnesses/shared/instructions/`. The dependency and secrets sections come from `dependency-sources.md` and `op-agent/`.
 
 ## Enable it
 

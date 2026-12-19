@@ -124,11 +124,11 @@ def allowed_env_name(name, extra=()):
     return name in extra and not name.endswith(SECRET_SUFFIXES)
 
 
-def child_env(harness, cwd, needles=(), untrusted=False):
+def child_env(wrapped, cwd, needles=(), untrusted=False):
     """The auditor's environment: an allowlist, PWD set to its own cwd, and no value naming the repository."""
     extra = () if untrusted else tuple(x for x in os.environ.get("CROSS_AUDIT_PASS_ENV", "").split(",") if x)
     env = dict((k, v) for k, v in os.environ.items() if allowed_env_name(k, extra))
-    if harness != "agy" and harness_wrapper():
+    if wrapped:
         sock = os.environ.get("SSH_AUTH_SOCK", "")
         if not sock:
             try:
@@ -254,13 +254,13 @@ def refuse_fable(values):
 
 
 def launcher(name, args):
-    """argv for the harness NAME, through the configured wrapper when there is one; None when it cannot start."""
+    """(argv, wrapped) for the harness NAME, through the configured wrapper when there is one; argv is None when it cannot start."""
     if name == "agy":
-        return ["agy"] + args if shutil.which("agy") else None
+        return (["agy"] + args if shutil.which("agy") else None), False
     wrapper = harness_wrapper()
     if wrapper:
-        return wrapper + [name] + args
-    return [name] + args if shutil.which(name) else None
+        return wrapper + [name] + args, True
+    return ([name] + args if shutil.which(name) else None), False
 
 
 def codex_policy_note():
@@ -460,7 +460,7 @@ def cmd_run(args):
             die("the rendered prompt names the real repository")
         with open(os.path.join(d, "prompt.md"), "w", encoding="utf-8") as fh:
             fh.write(prompt)
-        argv = launcher(h, audit_args(h, prompt, copy, d, own_clone, models))
+        argv, wrapped = launcher(h, audit_args(h, prompt, copy, d, own_clone, models))
         if argv is None:
             entry["status"] = "unavailable (%s not installed)" % h
             write_status(d, entry["status"])
@@ -468,7 +468,7 @@ def cmd_run(args):
         if any(n in a for a in argv for n in needles):
             die("a command line names the real repository")
         entry["command"] = [a if a != prompt else "<prompt.md>" for a in argv]
-        plans.append((h, short, d, copy, own_clone, argv, entry))
+        plans.append((h, short, d, copy, own_clone, argv, entry, wrapped))
 
     def state():
         return {"repo": fingerprint(repo) if in_repo else "no repository", "clone": clone_state(clone) if clone else None,
@@ -483,7 +483,7 @@ def cmd_run(args):
     procs = []
     try:
         for p in plans:
-            procs.append((p, start(p[5], p[3], p[2], args.timeout, child_env(p[0], p[3], needles, args.untrusted))))
+            procs.append((p, start(p[5], p[3], p[2], args.timeout, child_env(p[7], p[3], needles, args.untrusted))))
         for p, proc in procs:
             codes[p[1]] = proc.wait()
             p[6]["seconds"] = round(time.time() - t0, 1)
@@ -506,7 +506,7 @@ def cmd_run(args):
                      [st["repo"], st["clone"] if clone else 0] + list(st["copies"].values()))
     repo_changed = before["repo"] != after["repo"]
     clone_changed = bool(clone) and before["clone"] != after["clone"]
-    for h, short, d, copy, own_clone, argv, entry in plans:
+    for h, short, d, copy, own_clone, argv, entry, _ in plans:
         status = classify(h, codes.get(short, 1), d, note)
         if interrupted:
             status = "interrupted (signal %d)" % interrupted
@@ -548,7 +548,7 @@ def cmd_spawn(args):
         prompt = fh.read()
     out = os.path.abspath(args.out)
     work = os.path.abspath(args.workdir)
-    argv = launcher("codex", codex_args(out, work, model) + [prompt])
+    argv, wrapped = launcher("codex", codex_args(out, work, model) + [prompt])
     status_file = out + ".status"
     d = os.path.dirname(out)
     os.makedirs(d, exist_ok=True)
@@ -558,7 +558,7 @@ def cmd_spawn(args):
         logs = os.path.join(d, os.path.basename(out) + ".logs")
         os.makedirs(logs, exist_ok=True)
         catch_termination()
-        proc = start(argv, work, logs, args.timeout, child_env("codex", work))
+        proc = start(argv, work, logs, args.timeout, child_env(wrapped, work))
         try:
             rc = proc.wait()
             status = classify_spawn(rc, logs, out)

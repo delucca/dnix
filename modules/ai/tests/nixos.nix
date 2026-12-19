@@ -33,7 +33,7 @@ let
   home = c: c.home-manager.users.worker;
   secrets = c: (home c).dnix.ai.instructions.secrets.text;
   evaluates = c: lib.isString (builtins.unsafeDiscardStringContext c.system.build.toplevel.drvPath);
-  told = guest { antigravity = { enable = true; extraInstructions = lib.mkMerge [ (lib.mkBefore "## One") "## Two\n" ]; }; };
+  told = guest { antigravity = { enable = true; extraInstructions = lib.mkMerge [ "## One" (lib.mkBefore "## Two\n") ]; }; };
   bare = guest { antigravity = { enable = true; extraInstructions = "## Tree"; }; };
   agyFile = c: (home c).home.file.".gemini/AGENTS.md".text;
 
@@ -78,7 +78,7 @@ let
     "agy's global file is the shared instructions alone by default" =
       agyFile open == (home open).dnix.ai.instructionsText;
     "agy's extra instructions follow the shared ones after one newline, merged in order and otherwise as given" =
-      agyFile told == (home told).dnix.ai.instructionsText + "\n## One\n## Two\n"
+      agyFile told == (home told).dnix.ai.instructionsText + "\n## Two\n\n## One"
       && agyFile bare == (home bare).dnix.ai.instructionsText + "\n## Tree";
   };
   failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);

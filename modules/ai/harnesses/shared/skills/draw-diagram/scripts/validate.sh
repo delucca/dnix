@@ -33,7 +33,6 @@ if [ -z "$input" ] || [ ! -f "$input" ]; then
   exit 1
 fi
 
-# Resolve a renderer. Prefer an installed mmdc.
 # npx may fetch the package, so it runs only with MERMAID_USE_NPX=1.
 if command -v mmdc >/dev/null 2>&1; then
   runner=(mmdc)
@@ -57,7 +56,7 @@ args=(-q --puppeteerConfigFile "$puppet_cfg" -i "$input" -o "$out")
 
 if "${runner[@]}" "${args[@]}" 2>"$err"; then
   status=0
-  if [ -n "$png_out" ]; then echo "valid — PNG written to $png_out"; else echo "valid"; rm -f "$out"; fi
+  if [ -n "$png_out" ]; then echo "valid — PNG written to $png_out"; else echo "valid"; fi
 else
   status=1
   echo "INVALID — mermaid failed to parse/render:" >&2
@@ -65,6 +64,5 @@ else
 fi
 
 rm -f "$puppet_cfg" "$err"
-# A validate-only run renders to a throwaway SVG, which the failure branch above leaves behind.
 [ -z "$png_out" ] && rm -f "$out"
 exit "$status"

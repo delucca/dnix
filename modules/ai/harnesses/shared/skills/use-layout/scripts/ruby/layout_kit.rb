@@ -456,7 +456,6 @@ module SUBridge
       result
     end
 
-    # Adds the items of one page spec: viewports, images, tables, shapes, dimensions, labels and texts, in that order.
     class Builder
 
       def initialize(document, defaults = {})
