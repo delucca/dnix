@@ -3,6 +3,7 @@
 
 from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+import contextlib
 import io
 import json
 from pathlib import Path
@@ -27,6 +28,17 @@ spec.loader.exec_module(ub)
 
 CLIENT = {"CLAUDE_CODE_SESSION_ID": "claude-1"}
 REAL_FLOCK = ub.fcntl.flock
+
+
+REFUSED_FLAGS = (
+    "--action-policy", "--allow-file-access", "--allowed-domains", "--args", "--auto-connect", "--ca-cert", "--capture", "--cdp",
+    "--cdp-headers", "--color-scheme", "--config", "--confirm-actions", "--confirm-interactive", "--debug", "--device", "--download-path",
+    "--enable", "--engine", "--executable-path", "--extension", "--fix", "--headed", "--headers", "--hide-scrollbars", "--idle-timeout",
+    "--ignore-https-errors", "--init-script", "--input-mode", "--model", "--namespace", "--no-auto-connect", "--no-auto-dialog",
+    "--no-ca-cert", "--no-pin-tab", "--no-webmcp", "--offline", "--pin-tab", "--profile", "--provider", "--proxy", "--proxy-bypass",
+    "--quick", "--quiet", "--relaunch", "--restore", "--restore-check-fn", "--restore-check-text", "--restore-check-url", "--restore-save",
+    "--session", "--session-name", "--state", "--use-system-ca", "--user-agent", "--verbose", "--version", "--webgpu", "-V", "-p", "-q", "-v",
+)
 
 
 class Fake:
@@ -102,7 +114,7 @@ class Rebinding(Fake):
         return done
 
     def acted_on(self, target):
-        return [line for line, bound in self.seen if bound == target and line.split()[0] not in ("close", "tab")]
+        return [line for line, bound in self.seen if bound == target and line.split()[0] != "tab"]
 
 
 class Batching(Fake):
@@ -180,11 +192,15 @@ class DebugChrome:
     """Stands in for the debug Chrome's tabs: id to the id of the tab that opened it."""
 
     def __init__(self, **tabs):
-        self.tabs, self.made, self.where = tabs, 0, []
+        self.tabs, self.made, self.where, self.after_targets = tabs, 0, [], []
 
     def call(self, method, port=None, **params):
         if method == "Target.getTargets":
-            return {"targetInfos": [{"type": "page", "targetId": t, "url": f"http://{t}/", **({"openerId": o} if o else {})} for t, o in self.tabs.items()]}
+            listed = {"targetInfos": [{"type": "page", "targetId": t, "url": f"http://{t}/", **({"openerId": o} if o else {})} for t, o in self.tabs.items()]}
+            hook = self.after_targets.pop(0) if self.after_targets else None
+            if hook:
+                hook()
+            return listed
         assert method == "Target.createTarget"
         self.where.append({k: v for k, v in params.items() if k != "url"})
         self.made += 1
@@ -193,6 +209,27 @@ class DebugChrome:
 
     def http(self, path, port=None):
         self.tabs.pop(path.removeprefix("close/"))
+
+
+class Saturated:
+    """What a Linux listener with a full queue does: a blocking connect waits for the daemon, a non-blocking one says so."""
+
+    def __init__(self, *args):
+        self.blocking = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def setblocking(self, flag):
+        self.blocking = flag
+
+    def connect(self, path):
+        if self.blocking:
+            raise AssertionError("a blocking connect would wait for the daemon")
+        raise BlockingIOError(11, "Resource temporarily unavailable")
 
 
 class UseBrowserTest(unittest.TestCase):
@@ -560,11 +597,12 @@ class UseBrowserTest(unittest.TestCase):
             for spelled in (f"{flag}=x", f"{flag}=true"):
                 fake = Fake()
                 self.assertEqual((run(fake, "get", "url", spelled)[0], fake.calls), (2, []), spelled)
-        for flag in ("--headed", "--debug", "--session", "--profile", "--cdp", "--proxy", "--engine", "--config", "--auto-connect", "--state", "--restore",
-                     "--executable-path", "--args", "--extension", "--allow-file-access", "-p", "-v", "--verbose", "--offline", "--model"):
-            for tail in ([], ["x"], [f"{flag}=x"][:0] + ["--json"]):
+        self.assertEqual(len(REFUSED_FLAGS), 61)
+        self.assertEqual(set(REFUSED_FLAGS), ub.GLOBAL_FLAGS - set(shaping) - {"--help", "-h"})
+        for flag in REFUSED_FLAGS:
+            for tail in ([flag], [flag, "x"], [f"{flag}=x"]):
                 fake = Fake()
-                self.assertEqual((run(fake, "open", "http://a/", flag, *tail)[0], fake.calls), (2, []), (flag, tail))
+                self.assertEqual((run(fake, "open", "http://a/", *tail)[0], fake.calls), (2, []), tail)
         for argv in (["get", "url", "--max-output"], ["get", "url", "--max-output", "--json"], ["get", "url", "--version"], ["get", "url", "-V"],
                      ["get", "url", "--restore=x"]):
             fake = Fake()
@@ -781,7 +819,8 @@ class UseBrowserTest(unittest.TestCase):
     def test_batch_items_are_checked_like_single_commands(self):
         refused = ("state clear --all", "connect 9222", "close --all", "quit --all", "exit", "inspect", "get cdp-url", "get url --json",
                    "get url --help", "get url -h", "get url --version", "get url -V", "open http://a/ --profile Default",
-                   "open http://a/ -p ios", "batch 'get url'", "close", "switch", "show", "open 'http://a/", "", "'' x")
+                   "open http://a/ -p ios", "get url -- --profile Default", "get url -- --help", "get url -- -h", "get url -- --version",
+                   "get url -- -V", "get url -- --json", "batch 'get url'", "close", "switch", "show", "open 'http://a/", "", "'' x")
         for flags in ([], ["--chrome"]):
             for item in refused:
                 fake = Fake()
@@ -835,7 +874,7 @@ class UseBrowserTest(unittest.TestCase):
             child = Competitor(path)
             self.addCleanup(child.stop)
             fake = Fake()
-            with patch.object(ub, "TURN_WAIT", 0):
+            with patch.object(ub, "TURN_WAIT", 0, create=True):
                 code, _, err = run(fake, *flags, "get", "url")
             self.assertEqual((code, fake.calls), (1, []), flags)
             self.assertIn("another command is using this browser", err)
@@ -849,7 +888,7 @@ class UseBrowserTest(unittest.TestCase):
             timer = threading.Timer(0.3, child.release)
             timer.start()
             self.addCleanup(timer.cancel)
-            with patch.object(ub, "TURN_WAIT", 5):
+            with patch.object(ub, "TURN_WAIT", 5, create=True):
                 self.assertEqual(run(fake, *flags, "get", "url")[0], 0, flags)
             self.assertGreaterEqual(fake.at, child.released)
 
@@ -974,26 +1013,6 @@ class UseBrowserTest(unittest.TestCase):
     def test_linux_cleanup_never_waits_on_a_saturated_daemon(self):
         files = self.dead_session()
 
-        class Saturated:
-            """What a Linux listener with a full queue does: a blocking connect waits for the daemon, a non-blocking one says so."""
-
-            def __init__(self, *args):
-                self.blocking = True
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
-            def setblocking(self, flag):
-                self.blocking = flag
-
-            def connect(self, path):
-                if self.blocking:
-                    raise AssertionError("a blocking connect would wait for the daemon")
-                raise BlockingIOError(11, "Resource temporarily unavailable")
-
         stand_in = types.SimpleNamespace(socket=Saturated, AF_UNIX=socket.AF_UNIX, create_connection=socket.create_connection)
         with patch.object(ub, "socket", stand_in):
             ub.clear_dead_daemons()
@@ -1116,6 +1135,152 @@ class UseBrowserTest(unittest.TestCase):
         with patch.object(ub.sys, "platform", "darwin"):
             self.assertEqual(run(fake, "show", "http://a/", "--in", "safari")[0], 0)
         self.assertEqual(fake.calls, [("open", ["-a", "Safari", "http://a/"])])
+
+
+    def test_a_binding_rewritten_while_the_tabs_are_listed_is_not_acted_on(self):
+        for argv in (["click", "@e1"], ["show"]):
+            fake = Rebinding()
+            run(fake, "--signed-in", "--chrome", "open", "http://a/")
+            session, sent = fake.commands[0][2], len(fake.calls)
+            hooks = [lambda: fake.bind(session, "users")] if argv == ["show"] else [None, lambda: fake.bind(session, "users")]
+            self.chrome.after_targets = hooks
+            code, _, _ = run(fake, "--signed-in", "--chrome", *argv)
+            self.assertEqual((code, fake.acted_on("users"), len(fake.calls)), (1, [], sent), argv)
+            self.assertIn("users", self.chrome.tabs)
+            for path in ub.SOCKETS.iterdir():
+                path.unlink()
+            self.chrome.tabs = {"users": None}
+
+    def test_a_hung_tab_is_closed_by_the_id_that_was_checked(self):
+        fake = Rebinding()
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        reads = iter(["users"])
+        with patch.object(ub.subprocess, "run", fake), patch.object(ub, "debug_chrome_up", lambda port=None: True), \
+             patch.object(ub.sys, "platform", "darwin"), patch.dict(ub.os.environ, CLIENT, clear=True):
+            tab = ub.SignedTab(ub.Browser("debug", ""))
+            tab.bound = lambda: next(reads, "made1")
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                tab.reopen()
+        self.assertEqual(set(self.chrome.tabs), {"users", "made1"})
+        self.assertEqual(fake.acted_on("users"), [])
+
+    def test_every_refusal_comes_before_anything_is_armed_or_built(self):
+        def built(*args):
+            raise AssertionError("a browser was built")
+
+        for flags in ([], ["--signed-in"]):
+            for argv in (["check", "--", "--auto-connect"], ["uncheck", "--", "--auto-connect"], ["check", "--", "--profile=Default"],
+                         ["screenshot", "/tmp/a.png"], ["pdf", "/tmp/a.pdf"]):
+                fake = Fake()
+                with patch.object(ub, "Browser", built):
+                    self.assertEqual((run(fake, *flags, "--yes", *argv)[0], fake.calls), (2, []), (flags, argv))
+
+    def test_a_close_that_did_not_disconnect_replaces_nothing(self):
+        session = self.session_of("--signed-in", "--chrome")
+        listed, made = {"session_list": {"sessions": [session]}}, self.chrome.made
+        for binds in (False, True):
+            self.chrome.tabs = {"users": None}
+            fake = Rebinding(close=(1, "denied"), **listed)
+            if binds:
+                fake.bind(session, "users")
+            code, _, err = run(fake, "--signed-in", "--chrome", "open", "http://a/")
+            self.assertEqual((code, self.chrome.made), (1, made), binds)
+            self.assertIn("attached", err)
+            self.assertNotIn("tab keep live", fake.sent("debug"))
+            self.assertEqual(fake.acted_on("users"), [])
+            self.assertEqual(list(ub.SOCKETS.glob("*.target")), [])
+            for path in ub.SOCKETS.iterdir():
+                path.unlink()
+        fake = Fake(close=(1, "no such session"))
+        self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "http://a/")[0], 0)
+        self.assertIn("tab keep live", fake.sent("debug"))
+
+    def test_help_before_the_cut_is_forwarded_and_closes_nothing(self):
+        for name in ("quit", "exit", "close"):
+            for tail in (["--help"], ["-h"]):
+                fake = Fake()
+                run(fake, "--signed-in", "--chrome", "open", "http://a/")
+                code, _, _ = run(fake, "--signed-in", "--chrome", name, *tail)
+                self.assertEqual((code, fake.sent("debug")[-1], set(self.chrome.tabs)), (0, f"{name} {tail[0]}", {"users", f"made{self.chrome.made}"}), (name, tail))
+                self.assertTrue(list(ub.SOCKETS.glob("*.target")))
+                self.chrome.tabs = {"users": None}
+                for path in ub.SOCKETS.iterdir():
+                    path.unlink()
+
+    def test_a_saturated_service_is_busy_and_nothing_is_started(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        service = socket.socket(socket.AF_UNIX)
+        self.addCleanup(service.close)
+        service.bind(str(Path(folder.name) / "daemons.sock"))
+        asked = []
+        env = {"USE_BROWSER_DAEMONS_SOCKET": service.getsockname()}
+        stand_in = types.SimpleNamespace(socket=Saturated, AF_UNIX=socket.AF_UNIX, create_connection=socket.create_connection)
+        with patch.object(ub, "start_outside", lambda sock, session: asked.append(session)), patch.object(ub, "socket", stand_in):
+            for argv in (["open", "http://a/"], ["close"]):
+                (code, _, err), fake, _, _ = self.linux("--signed-in", "--chrome", *argv, env=env)
+                self.assertEqual((code, fake.calls, asked), (1, [], []), argv)
+                self.assertIn("another command is using this browser", err)
+
+    @unittest.skipUnless(sys.platform == "linux", "a full unix listener queue refuses a non-blocking connect with EAGAIN on Linux only")
+    def test_a_real_listener_with_a_full_queue_is_busy_and_is_not_deleted(self):
+        listener = socket.socket(socket.AF_UNIX)
+        self.addCleanup(listener.close)
+        path = ub.SOCKETS / "ub-full-debug.sock"
+        listener.bind(str(path))
+        listener.listen(0)
+        waiting = []
+        self.addCleanup(lambda: [c.close() for c in waiting])
+        for _ in range(3):
+            client = socket.socket(socket.AF_UNIX)
+            client.setblocking(False)
+            waiting.append(client)
+            with contextlib.suppress(BlockingIOError):
+                client.connect(str(path))
+        old = ub.time.time() - 3600
+        ub.os.utime(path, (old, old), follow_symlinks=False)
+        with self.assertRaises(SystemExit):
+            with redirect_stderr(io.StringIO()):
+                ub.listening(path)
+        self.assertFalse(ub.abandoned(path))
+        ub.clear_dead_daemons()
+        self.assertTrue(path.exists())
+
+    def test_a_tab_listing_follows_the_last_explicit_json(self):
+        run(Fake(), "--signed-in", "--chrome", "open", "http://a/")
+        for argv, as_json in ((["--json"], True), (["--json", "false"], False), (["--json", "false", "--json"], True),
+                              (["--json", "--json", "false"], False), (["--json", "true"], True)):
+            _, out, _ = run(Fake(), "--signed-in", "--chrome", "tab", *argv)
+            self.assertEqual(out.startswith("{"), as_json, argv)
+
+    def test_show_opens_only_an_address_a_browser_would_load(self):
+        for url in ("https://", "http://host:bad/", "http:///x", "http://a b/", "http://a/\nb", "file://", "file://host/x", "http://a:99999/"):
+            for how in ("given", "implicit"):
+                fake = Fake(get_url={"url": url})
+                code = run(fake, "show", *([url] if how == "given" else []))[0]
+                self.assertEqual((code != 0, [c for c in fake.calls if c[0] == "open"]), (True, []), (url, how))
+        fake = Fake(get_url={"url": "http://localhost:3000/a?b#c"})
+        self.assertEqual(run(fake, "show")[0], 0)
+        self.assertEqual(fake.calls[-1], ("open", ["http://localhost:3000/a?b#c"]))
+
+    def test_show_opens_a_file_only_in_a_browser_it_names(self):
+        fake = Fake()
+        self.assertEqual((run(fake, "show", "file:///tmp/a.command")[0], fake.calls), (2, []))
+        for where in ("safari", "chrome"):
+            fake = Fake()
+            with patch.object(ub.subprocess, "Popen", lambda cmd, **kw: fake.calls.append(("popen", cmd))):
+                self.assertEqual(run(fake, "show", "file:///tmp/a.html", "--in", where)[0], 0)
+            self.assertTrue(fake.calls, where)
+
+    def test_the_debug_chrome_opens_only_web_pages(self):
+        for url in ("file:///etc/passwd", "chrome://settings", "chrome-extension://x/y.html", "javascript:alert(1)", "data:text/html,x",
+                    "view-source:http://a/", "FILE:///etc/passwd", "ftp://a/"):
+            for verb in ("open", "goto", "navigate"):
+                fake = Fake()
+                self.assertEqual((run(fake, "--signed-in", "--chrome", verb, url)[0], fake.calls, self.chrome.made), (2, [], 0), (verb, url))
+        for url in ("http://a/", "https://a/", "about:blank", "localhost:3000", "example.com/x?y=1"):
+            self.assertEqual(run(Fake(), "--signed-in", "--chrome", "open", url)[0], 0, url)
+        self.assertEqual(run(Fake(), "--chrome", "open", "file:///tmp/a.html")[0], 0)
 
 
 if __name__ == "__main__":

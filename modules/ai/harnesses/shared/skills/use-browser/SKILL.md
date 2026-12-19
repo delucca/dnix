@@ -57,7 +57,7 @@ Open the saved picture with `Read`.
 - **Move:** `open <url>`, `back`, `reload`, `tab new <url>`, `tab`, `frame '#id'`, `frame main`
 - **Several at once, without sign-ins:** `batch "open <url>" "snapshot -i"`. Each item is checked like a command of its own; `batch`, `close`, `switch` and `show` cannot be items.
 
-The script runs the commands that act on the page and refuses the rest, among them `cookies`, `storage`, `network`, `set`, `state` and `inspect`. Of agent-browser's own flags it passes on only those that shape a command's output, such as `--json` and `--max-output`. With `--signed-in --chrome`, `tab` lists your own tabs, and no command may open or pick another.
+The script runs the commands that act on the page and refuses the rest, among them `cookies`, `storage`, `network`, `set`, `state` and `inspect`. Of agent-browser's own flags it passes on only those that shape a command's output, such as `--json` and `--max-output`. With `--signed-in --chrome`, `tab` lists your own tabs, and no command may open or pick another. `open` there takes only http, https and `about:blank` addresses.
 
 `agent-browser <command> --help` has the flags and the rest. When a link opens a new tab, read it with `get attr <ref> href` and `open` that: the new tab is out of your reach, and in the debug Chrome it takes the user's screen.
 
@@ -97,7 +97,7 @@ The Linux Chrome is yours: you decide which accounts it is signed in to, and you
 
 ## Show the user something
 
-`show` opens the current page, or a URL, in the user's own browser. It takes over their screen, so use it when they ask to see something or when a result is ready for them to look at. They see the page with their own sign-ins, not yours.
+`show` opens the current page, or a URL, in the user's own browser. It takes over their screen, so use it when they ask to see something or when a result is ready for them to look at. They see the page with their own sign-ins, not yours. The address must be a valid http or https one; a `file://` address needs `--in safari` or `--in chrome`.
 
 ```bash
 python3 {baseDir}/scripts/use-browser.py show
