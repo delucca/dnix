@@ -28,3 +28,7 @@ Setting both fails evaluation. See [the option definitions](default.nix) for pro
 - Credentials in a leftover `~/.aws/credentials` profile take precedence over `credential_process`. Check for old entries when migrating.
 - The AWS CLI does not cache external process credentials between commands. Each invocation can require another 1Password read and, with desktop integration, an approval. Arrange authentication for the environment running the command.
 - `settings` overrides generated section keys, including `region`, `output` and `credential_process`. Use it for SSO, role settings or an intentional override.
+
+## Checks
+
+`nix build .#checks.aarch64-darwin.aws` renders four profiles and runs the 1Password helper against a stand-in `op`, through `sh` and through `shlex`.

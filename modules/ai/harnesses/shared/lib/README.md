@@ -15,6 +15,8 @@ The helpers are not an installed Python package. Skill scripts add this director
 
 Keep a helper in its skill's `scripts/` directory when only that skill needs it. A helper belongs here when at least two skills need the same adapter and at least one ships with this module. Each module owns one transport, credential source or output adapter; avoid a general-purpose utility collection.
 
+The three SketchUp skills (`use-sketchup`, `use-layout` and `use-enscape`) are copied to another machine together and without this folder, so they import nothing from here.
+
 ## Checks
 
 From the repository root on `aarch64-darwin`:

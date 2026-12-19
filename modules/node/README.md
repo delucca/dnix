@@ -57,6 +57,17 @@ Every run writes `/run/pve-idle/state`, readable by anyone, with all current rea
 
 Only one thing should own the shutdown, so disable any other automation that powers the node off. A Proxmox task started from the web UI with no session, such as a restore, is not a reason yet.
 
+## Health
+
+`health.enable` needs `health.nic`. Every five minutes, with the first run two minutes after boot, the report publishes:
+
+- the count of "Hardware Unit Hang" kernel warnings of this boot, whichever interface they name;
+- a problem status whose attributes carry that count and the `health.nic` name, which labels the status and does not filter the count;
+- the time of the last hang, and the boot time;
+- a heartbeat.
+
+Only the heartbeat and the storage sensors expire after `health.expireAfter` (1200 seconds by default). The NIC and boot-time sensors keep their last value, so alert on the heartbeat going `unavailable` to catch a report that stopped.
+
 ## Storage
 
 `trim.enable` runs `pct fstrim` on every running container on `trim.calendar` (default Monday 02:00), after the guests have started. A thin volume keeps the blocks a container frees until the host trims it, and the container cannot do that itself. The trim takes each container's lock while it runs, so keep the calendar clear of the backup jobs; a missed run is not caught up, since after an outage it would land among the backups' own catch-up runs. A container that cannot be locked, or whose trim prints no `trimmed` line, fails the unit and the others still run. A run stopped mid-trim releases the lock of the container in flight; a lock named `fstrim` found after a crash is cleared with `pct unlock <vmid>`.
@@ -70,3 +81,7 @@ With `health.enable`, the report also publishes the root filesystem's free GiB. 
 The hook refuses a start while another listed VM is active. A handoff from a different listed VM schedules a full stop and start after 90 seconds, forcing a stop if graceful shutdown does not finish within 45 seconds. VM configurations record the last holder; manually assigning the card outside the list bypasses that record. See the [allocation hook](gpu/allocate.pl) and [restart helper](gpu/reprime).
 
 `power.enable` runs powertop autotuning and selects the powersave governor; NIC and USB disk exceptions are configurable. Changes to `modprobe` files rebuild the initramfs and mark `/run/reboot-required`.
+
+## Checks
+
+`nix build .#checks.aarch64-darwin.node` runs the GPU hook, idle check, trim and health report scripts against stand-ins.

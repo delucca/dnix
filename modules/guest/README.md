@@ -33,3 +33,5 @@ The module imports nixpkgs' `proxmox-lxc` base, manages the hostname, and reques
 The store is the container's own, so the module runs Nix's GC weekly (Monday 00:00, keeping 14 days) and store optimisation on Monday at 01:00, which nixpkgs' container profile leaves off for a store shared with the host. A plain `nix.optimise.automatic = false` turns it off. On a node with [`trim.enable`](../node/README.md#storage), the trim that follows hands what both freed back to the thin pool.
 
 See [the option definitions](default.nix) for the metadata fields, default sizing, Nix settings and container configuration.
+
+The `ai-nixos` check evaluates this module together with the AI module.

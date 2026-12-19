@@ -1,6 +1,8 @@
 # ai
 
-One set of skills, agents and instructions for Claude Code, Codex and Antigravity CLI (`agy`). The Home Manager module renders each client's files and installs [dsession](dsession/README.md) for sessions spanning several directories. It can also keep the settings and instructions of [Linear's coding worker](harnesses/linear-worker/README.md).
+One set of skills, agents and instructions for Claude Code, Codex and Antigravity CLI (`agy`). The Home Manager module renders each client's files and installs [dsession](dsession/README.md) for sessions spanning several directories. It can also keep the settings and instructions of [Linear's coding worker](harnesses/linear-worker/README.md), and install [dwork](dwork/README.md), which starts a session from a Linear issue.
+
+The shipped skills live in `harnesses/shared/skills/`, each with a `SKILL.md` whose front matter says what it is for. The agents live in `harnesses/shared/agents/` and the instruction sections in `harnesses/shared/instructions/`.
 
 ## Enable it
 
@@ -19,7 +21,7 @@ Add this module to a Home Manager configuration that receives `inputs` through `
 
 `skipPermissions.enable` defaults to `true`: Claude uses `bypassPermissions`, Codex uses `approval_policy = "never"` with `danger-full-access`, and agy uses `always-proceed`. It covers those three clients and not Linear's worker. The example disables that default. Claude and Codex configuration are enabled by default; enable agy with `dnix.ai.antigravity.enable = true`.
 
-On macOS, also import `dnix.darwinModules.ai` into the nix-darwin configuration. It installs policy files outside the home directory using the primary user's Home Manager options. On NixOS, import `dnix.nixosModules.ai` beside Home Manager's NixOS module and set `dnix.ai.user` to the user whose options they come from. The consumer supplies the client executables; Claude's optional installer is configured in [its module](harnesses/claude/default.nix).
+On macOS, also import `dnix.darwinModules.ai` into the nix-darwin configuration. It installs policy files outside the home directory using the primary user's Home Manager options. On NixOS, import `dnix.nixosModules.ai` beside Home Manager's NixOS module and set `dnix.ai.user` to the user whose options they come from. The consumer supplies the client executables. Claude's installer, `dnix.ai.claude.install.enable`, is off by default. It runs the vendor's install script at switch time when no `claude` is on `PATH`, so what it installs is not pinned. `dnix.ai.claude.patchModeBadge.enable` is also off by default and rewrites the installed binary. Both are in [the Claude module](harnesses/claude/default.nix).
 
 ## Protect a plan login
 
@@ -41,7 +43,7 @@ Add or override `dnix.ai.skills.<name>` and `dnix.ai.agents.<name>` with `source
 
 Skills with a `secrets.nix` or `requires.nix` are disabled by default. Enable them after supplying their required settings. Secret-reading skills also need `dnix.ai.secrets.readCommand`, or [op-agent](op-agent/default.nix); the [credential helper](harnesses/shared/lib/credential.py) reads references at use time. A skill whose `settings.readCommand` is set reads its own secrets with that command instead, for secrets kept where the shared reader cannot see them. With `opAgent.tokenFile` the SECRETS instruction names op-agent as the only way to a secret, and `opAgent.write` adds how to create and edit items.
 
-Global instructions are ordered sections in `dnix.ai.instructions`, or `NN-name.md` files supplied through `instructionDirs`. Disable a shipped section by its name without the numeric prefix. Client-specific settings and hooks live under `dnix.ai.claude`, `dnix.ai.codex` and `dnix.ai.antigravity`.
+Global instructions are ordered sections in `dnix.ai.instructions`, or `NN-name.md` files supplied through `instructionDirs`. Disable a shipped section by its name without the numeric prefix. Client-specific settings and hooks live under `dnix.ai.claude`, `dnix.ai.codex` and `dnix.ai.antigravity`. `dnix.ai.antigravity.extraInstructions` appends text to agy's global file, for rules kept above a repository root, which agy does not read. `dnix.ai.reviewLenses` adds lens briefs for the review skill under `~/.config/ai/review-lenses/`.
 
 Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live `harnesses/shared` checkout for skill and helper edits without a switch. Agents are rendered per client and still come from the store. The shared instructions and `docs-researcher` agent expect the consumer to install bilbo separately.
 
@@ -59,6 +61,8 @@ Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live 
 | Sessions from a Linear issue | [dwork](dwork/README.md) |
 | Linear worker configuration | [harnesses/linear-worker](harnesses/linear-worker/README.md) |
 | Helpers shared by skill scripts | [shared/lib](harnesses/shared/lib/README.md) |
+| 1Password service-account wrapper | [op-agent](op-agent/default.nix) |
+| Pinned-versions hook, wired for Claude Code and agy | [check-pinned-versions.sh](harnesses/shared/hooks/check-pinned-versions.sh) |
 
 ## Check changes
 

@@ -2,6 +2,13 @@
 
 Start a client session in a Linear issue's own folder, with the issue as its first message, or resume the one that began there.
 
+- [Use it](#use-it)
+- [Options](#options)
+- [What a reader provides](#what-a-reader-provides)
+- [What it does](#what-it-does)
+- [After a rename or a move in Linear](#after-a-rename-or-a-move-in-linear)
+- [Checks](#checks)
+
 ## Use it
 
 Enable it beside the [use-linear](../harnesses/shared/skills/use-linear/SKILL.md) skill, whose script and settings it uses, or set `reader` to another command (see [What a reader provides](#what-a-reader-provides)):
@@ -33,7 +40,7 @@ dwork ENG-12 --where
 - `reader`: null, which is the use-linear script, or a non-empty list of words that starts a command reading issues and commenting on them. `config.json` keeps it under `linear`.
 - `launch.claude`, `launch.codex`, `launch.agy`: the words that start that client, `[ "<harness>" ]` by default. They are used for a new session and for both resumes, and the first word must be on `PATH`. A list other than the default must end in the harness's name and be one of `dnix.ai.dsession.wrappers`, or evaluation fails. A wrapper of one word, or one that ends in another name, fails evaluation too: dsession would ignore its whole config file because of it. dwork reads the clients' stores, so a wrapper that moves one must set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` for dwork too.
 - `cwd`: null, or a folder under the home, typed like `root`. Set, every session starts there instead of in its issue's folder, which Claude's memory and resume key on. It must exist; dwork checks it before it reads the issue. agy is refused with it: evaluation fails when it is the default harness, and `--harness agy` exits 1.
-- `issuesUnder`: one folder name, `[A-Za-z0-9_-]*`, empty by default. `work` puts the issue at `<project>/work/<issue>/`. The project folder stays where it was: `dirs` is read there and the project is the folder linked. With it set, dwork and narya no longer give one issue the same folder; `cwd` alone does not change the folder.
+- `issuesUnder`: one folder name, `[A-Za-z0-9_-]*`, empty by default. `work` puts the issue at `<project>/work/<issue>/`. The project folder stays where it was: `dirs` is read there and the project is the folder linked. With it set, dwork and narya, a separate agent runner that is not part of this repository and whose folder naming dwork must match, no longer give one issue the same folder; `cwd` alone does not change the folder.
 - `instructions`: the file installed as `<root>/AGENTS.md`, the shipped [AGENTS.md](AGENTS.md) by default. dwork stays the only writer of that file. The shipped text sends a session to its own issue's folder, so evaluation fails when `cwd` or `issuesUnder` is set and `instructions` is not.
 - `startComment`: true by default. Off, a new session makes no comment on the issue, and the lock and the record are kept as before. Turn it off when the reader signs as a person: the comment carries a host name and a local path.
 
@@ -78,7 +85,7 @@ From reading the record to writing it, dwork holds an exclusive lock on `.dwork.
 
 With `enable`, Home Manager writes `<root>/AGENTS.md` from `instructions`, by default the shipped [AGENTS.md](AGENTS.md). That one asks a session to write only in its issue's folder. It also tells a session that began elsewhere to ask `--where` for the folder, which only prints it, and to make the folder itself when it is missing. Nothing enforces that: on a Mac the clients may write in every linked folder, the root included.
 
-With `cwd` set, the first message names the project folder and the issue folder from `~`, after the header lines, because the session no longer starts in them. The issue folder is not linked, on purpose: Codex gets one overlay home per list of linked folders, and each overlay signs in once, and again after the temp folder is cleared. Linking the issue folder would make that once per issue instead of once per project. dwork creates only the folders on the way to the issue folder, team, project, `issuesUnder` and issue, and never `assets/`, `spec/`, the project's `AGENTS.md` or its `dirs`, which are the person's.
+With `cwd` set, the first message names the project folder and the issue folder from `~`, after the header lines, because the session no longer starts in them. The issue folder is not linked, on purpose: Codex gets one overlay home per list of linked folders, and each overlay signs in once, and again after the temp folder is cleared. Linking the issue folder would make that once per issue instead of once per project. dwork creates only the folders on the way to the issue folder, team, project, `issuesUnder` and issue, and nothing else inside the project folder, such as its `AGENTS.md` or `dirs`, which are the person's.
 
 ### Codex with `cwd`
 

@@ -44,3 +44,7 @@ Retained state survives a stopped publisher. Use a heartbeat with `--expire-afte
 Call reporting best effort, for example `ha-mqtt ... || true` or a `-` prefix on a systemd command, when reporting failure must not fail the service itself.
 
 The password is read from its file on each invocation, then passed on `mosquitto_pub`'s command line. Local users able to inspect that process can see it while publication runs. The wrapper does not configure MQTT TLS.
+
+## Checks
+
+`nix build .#checks.aarch64-darwin.observability` runs the CLI against a local mosquitto broker.

@@ -20,7 +20,7 @@ The module installs Ghostty's app bundle on Darwin. On other platforms it writes
 ## Desktop behavior
 
 - [App copying](mac-apps.nix) installs `dnix.macApps.apps` bundles into `/Applications`. That directory must be writable by the user; otherwise activation warns and skips the bundle. Ghostty's self-updater is disabled, so update it through the consumer's flake lock.
-- [Home folder settings](home-folders.nix) create directories, hide them in Finder or link them into iCloud Drive. Existing real directories are left in place with a warning.
+- [Home folder settings](home-folders.nix) create directories (`dnix.homeFolders.create`), hide them in Finder (`dnix.homeFolders.hidden`) or link them into iCloud Drive (`dnix.homeFolders.icloudLinks`). Existing real directories are left in place with a warning.
 - [Chrome](chrome.nix) uses a separate `~/.chrome-debug-profile` with DevTools on port 9222. `chrome_up [url]` starts it and waits for readiness; `chrome_down` stops that profile. Chrome itself is an external prerequisite.
 - [The Caps Lock layer](karabiner.nix) is opt-in through `dnix.desktop.capsLayer.enable` and needs Karabiner-Elements installed by the consumer. Holding Caps Lock turns on a layer and tapping it toggles Caps Lock. In the layer, `arrows` keys send plain arrows with no modifiers, `bindings` maps a key to Karabiner `to` events, and every other key is sent with Shift, Control, Option and Command. The module writes `~/.config/karabiner/karabiner.json` as a regular file on each switch, because Karabiner does not reload a symlinked configuration, and sets the virtual keyboard type from `keyboardType`.
 

@@ -24,6 +24,7 @@ This minimal flake exports a Home Manager module with dnix's shell enabled:
 Import that module into your Home Manager configuration and keep the consumer's `flake.lock` in version control.
 The module README examples use an `inputs` argument: pass it through Home Manager's `extraSpecialArgs`, or your system configuration's `specialArgs`.
 Your consumer owns host definitions, credentials and activation or deployment commands.
+The modules are evaluated with your nixpkgs and Home Manager and are written against the 26.05 releases. dnix's own inputs build only its packages and checks.
 
 ## Modules
 
@@ -51,6 +52,8 @@ The Darwin `nix` module uses `dnix.nix.enable = true`. The guest and node module
 `packages.aarch64-darwin.setup-s3` prepares an offsite backup domain; see the [node README](modules/node/README.md#backups).
 `checks.aarch64-darwin` covers the agent tools, AWS, node helpers and observability.
 These package and check outputs are exported only for `aarch64-darwin`; that does not describe the platform support of every module.
+
+Run all checks from the repository root with `nix flake check`, or one with `nix build .#checks.aarch64-darwin.<name>`. [AGENTS.md](AGENTS.md) has the rules for contributors.
 
 ## Project policies
 
