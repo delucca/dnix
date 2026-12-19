@@ -16,7 +16,7 @@ Land all current work on the target branch and leave the repo in its cleanest po
 - **Opening a PR rather than merging directly** — use `open-pull-request` instead; this skill lands work on main, it does not create a pull request.
 - **Closing out the whole session**, landing the work *and* recording what it decided or taught - use `wrap-up` instead; it calls this skill and then `bilbo:note`.
 
-**Target branch**: `$1` if provided, otherwise `main`. If neither exists locally nor on origin, resolve the default branch from `origin/HEAD` (`git symbolic-ref refs/remotes/origin/HEAD`), use it, and mention the substitution in the final report. Call it **TARGET** below.
+**Target branch**: `$0` if provided, otherwise `main`. If neither exists locally nor on origin, resolve the default branch from `origin/HEAD` (`git symbolic-ref refs/remotes/origin/HEAD`), use it, and mention the substitution in the final report. Call it **TARGET** below.
 
 This skill is a pipeline — each phase gates the next. If a phase fails or needs user input, stop there; never skip ahead to cleanup with work not yet landed, because cleanup deletes the branches that still hold that work.
 

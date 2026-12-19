@@ -24,8 +24,8 @@ refuses an unborn HEAD or unmerged paths: that refusal is `BLOCKED`, with its me
 | T_comments | after the comment pass; equal to T_gates when it edited nothing |
 | T_review | the tree `review` sees: the last gate run's tree; it differs from T_comments only when the gate re-run after the comment pass needed a fix round |
 | T1, T2 | around the fix round; T1 equals T_review |
-| T_final | the last of these |
-| T_end | after the decisions step |
+| T_final | after the decisions step: the tree the handoff shows |
+| T_end | just before the commit set is written: after the handoff approval, or straight after T_final when the status is `PASSED`; it must equal T_final |
 
 ALL_DIRTY at T0 is written by `diff-metrics dirty --repo <toplevel> --out RUN/dirty`: every dirty path,
 renames reported as a deletion plus an addition so both paths appear. The base tree is

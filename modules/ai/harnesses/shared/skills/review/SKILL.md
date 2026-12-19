@@ -318,8 +318,8 @@ Spawn rules:
   boxes, so a reader can multiply by a gate's retries.
 - Spawn every lens in **one turn**, the harness's way (Step 1's table): `Agent` with `model: opus` on
   Claude Code; `spawn_agent` with `gpt-6-astra` and high effort on Codex when it takes a model, else
-  one `cross-audit spawn --harness codex --workdir <toplevel>` per lens run in parallel from Bash,
-  each lens's prompt in a file and its findings in the `-o` file; `invoke_subagent` with model `pro` on agy. Then wait for
+  one `cross-audit spawn --harness codex --prompt <file> --out <file> --workdir <toplevel>` per lens run in parallel from Bash,
+  each lens's prompt in a file and its findings in the `--out` file; `invoke_subagent` with model `pro` on agy. Then wait for
   all of them before aggregating.
 - Lenses stay **independent**: no lens sees another's output, and there is no cross-lens debate.
   Debate correlates errors; independent reports then aggregated is what buys the coverage.

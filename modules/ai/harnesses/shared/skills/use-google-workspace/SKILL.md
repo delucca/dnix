@@ -15,7 +15,7 @@ context stays clean.
 
 ## When NOT to use this skill
 
-- **Reference notes** - use recall.
+- **Reference notes** - use `bilbo:recall`.
 - **Local files** — use the built-in `Read`/`Write`/`Edit` tools.
 - **A work Google account** — this skill authenticates with personal OAuth credentials; work docs need the work account's own tooling.
 - **Non-Google documents** — anything not a Docs/Sheets/Drive file or a Calendar event is out of scope.
@@ -83,7 +83,7 @@ the terminal wraps it, and the copied line breaks arrive as spaces inside the
 `scope` parameter -- Google splits two scopes into four fragments and fails the
 flow with `Error 400: invalid_scope` (`invalid=[ht, https://w, ...]` in the
 message is the tell). `auth` therefore stages the URL to
-`~/.google_workspace_mcp/credentials/auth_url.txt` and prints a short command
+`~/.cache/google-workspace-cm/auth_url.txt` and prints a short command
 that opens it from there; run that, don't reconstruct the URL by hand.
 
 If a command later fails with an auth/credential error, just run `auth` again.

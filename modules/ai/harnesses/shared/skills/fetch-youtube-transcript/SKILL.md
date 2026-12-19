@@ -13,7 +13,7 @@ Turn a YouTube URL into a clean plain-text transcript, printed to stdout with a 
 
 Not for non-YouTube sources — use `fetch-transcript`, which routes by source type. Not for downloading video or audio files. Not for summarizing the video — fetch first, then summarize in conversation.
 
-**Dependency:** `yt-dlp` (from dnix's `modules/ai`, which ships it beside `ffmpeg-full`) and `jq`. The script checks both and fails with the install command if missing.
+**Dependency:** `yt-dlp`, which this skill's `packages.nix` installs, and `jq`. The script checks both.
 
 ## Usage
 

@@ -15,7 +15,7 @@ which is identical under Claude Code, Codex, agy and devpods:
 python3 -I ~/.config/ai/common/skills/review/scripts/diff_metrics.py <verb> ...
 ```
 
-The script needs Python 3.9+. lizard and scc come from `skill.nix`, so an unswitched machine or a
+The script needs Python 3.9+. lizard and scc come from `diff-metrics.nix`, so an unswitched machine or a
 devpod measures less and says so: a check whose tool is missing is `unmeasured` with the reason.
 
 ## Verbs

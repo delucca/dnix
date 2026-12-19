@@ -44,7 +44,7 @@ Distilled from "Agent Skills Best Practices" research. Use this to evaluate a ge
 - [ ] If the skill bundles scripts, dependencies are documented with install commands
 - [ ] If the skill uses MCP tools, they are listed in `allowed-tools`
 - [ ] `argument-hint` is set if the skill accepts arguments
-- [ ] `$ARGUMENTS` or `$1`/`$2` placeholders are used for dynamic input
+- [ ] `$ARGUMENTS` or `$0`/`$1` placeholders are used for dynamic input
 
 ## Context Efficiency
 

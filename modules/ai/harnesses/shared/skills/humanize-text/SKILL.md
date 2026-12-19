@@ -9,7 +9,7 @@ allowed-tools: Bash(cat *), Bash(wc *), Bash(grep *), Bash(file *), Bash(ls *), 
 
 Take text that was produced with LLM help and rewrite it so a reader cannot tell a model was involved. Preserve the user's intent, argument, and information. Strip the signatures that RLHF bakes into every frontier model.
 
-This skill is grounded in corpus research on editing AI-assisted text so it reads as human. Run `bilbo:recall` for that topic if you need depth on any rule below.
+This skill is grounded in corpus research on editing AI-assisted text so it reads as human.
 
 ## When NOT to use this skill
 

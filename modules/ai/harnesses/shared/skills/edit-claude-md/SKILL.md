@@ -76,7 +76,7 @@ Read every file found. Don't skip — coherence audits depend on it.
 For every loaded file, report:
 
 - **Line count** vs targets (≤ 200 Anthropic official, ≤ 100 Boris Cherny's own setup, ≤ 60 ideal practitioner consensus)
-- **Approximate tokens** — heuristic: `wc -w FILE` (word count ≈ token count × 1.3), or `wc -c FILE / 4`
+- **Approximate tokens** — heuristic: tokens ≈ `wc -w FILE` × 1.3, or `wc -c FILE` / 4
 - **Instruction density** — count actionable rules (commands, constraints, conventions) vs filler (explanations, tutorials, commentary). Target: ≥ 70% actionable
 - **Anti-pattern hits** — scan for each pattern in [Anti-patterns](#anti-patterns-to-scan-for) and quote the offending lines
 - **Positional check** — are the most critical rules at the top or bottom? (primacy/recency bias: middle rules get less attention)

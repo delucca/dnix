@@ -18,7 +18,7 @@
 
 ## Retry counting
 
-Track retries per task, not globally. Each task gets a maximum of 2 implementation attempts (initial + 1 retry, or initial + reviewer-driven fix). The retry counter increments on:
+Track retries per task, not globally. Each task gets a maximum of 3 implementation attempts (the initial one plus 2 retries). The retry counter increments on:
 - Developer failing to complete
 - Reviewer finding issues that require re-implementation
 

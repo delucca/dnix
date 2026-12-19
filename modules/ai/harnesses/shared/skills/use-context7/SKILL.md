@@ -17,7 +17,7 @@ script speaks JSON-RPC 2.0 over HTTP (streamable-http transport) directly to
 - **Indexed external repos, docs sites, or papers** — use `use-nia`; Context7 only covers published library/framework documentation.
 - **General web search or research** — use `/use-bright-data` for scraping/search, or `/research` for orchestrated multi-source research.
 - **Codebase-specific questions** — use `grep`/`Read` on the actual repo.
-- **Reference notes** - use recall.
+- **Reference notes** - use `bilbo:recall`.
 
 ## Why this design
 

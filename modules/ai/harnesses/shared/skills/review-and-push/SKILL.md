@@ -97,8 +97,8 @@ template named below.
    entry) or anything remains (confirmed findings, comment candidates): the report, the full loop
    diff, then the question. Commit (Continue in `--gate-only`) gives `FIXED_APPROVED`; Stop, or no
    user, gives `FIXED_DECLINED` and the run goes to step 10 without committing. Otherwise the status
-   is `PASSED` and no question is asked. After an approval, snapshot T_end; if it differs from
-   T_final something changed after approval: `BLOCKED`. The gate runs stay those of T_review or T2:
+   is `PASSED` and no question is asked. After an approval, or on `PASSED`, snapshot T_end; if it differs from
+   T_final something changed after T_final: `BLOCKED`. The gate runs stay those of T_review or T2:
    the decision entry touches only `docs/decisions.md`, and the final block prints it.
 9. **Commit.** After `PASSED` or `FIXED_APPROVED`, in every mode: write the commit set file with
    `diff-metrics commit-set` and print its `Commit set:` line (skipped on a reused pass); then, unless

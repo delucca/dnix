@@ -16,7 +16,7 @@ clean.
 ## When NOT to use this skill
 
 - **Published library/framework documentation** — use `use-context7`; it is faster and purpose-built for that.
-- **Reference notes** - use recall.
+- **Reference notes** - use `bilbo:recall`.
 - **Local codebase search** — use `grep`/`find`/`Read` directly on files already in the working tree.
 - **Plain web search with no indexing need** — use `/use-bright-data`.
 
@@ -87,8 +87,8 @@ Options: `--type repo/docs/paper` (auto-detected from URL), `--branch main`
 
 ```bash
 uv run $SCRIPT grep "useChat" --type repository --repo vercel/ai-sdk
-uv run $SCRIPT grep "TODO|FIXME" --repo vercel/ai-sdk --exhaustive
-uv run $SCRIPT grep "class.*Error" --repo vercel/ai-sdk --case-sensitive
+uv run $SCRIPT grep "TODO|FIXME" --type repository --repo vercel/ai-sdk --exhaustive
+uv run $SCRIPT grep "class.*Error" --type repository --repo vercel/ai-sdk --case-sensitive
 ```
 
 Options: `--type repository`, `--repo owner/repo`, `--exhaustive`, `--case-sensitive`
@@ -213,6 +213,5 @@ and terminates. No state leaks between calls.
 install of exactly the pinned version -- no dependency conflicts with other
 tools, and no floating to whatever is newest on PyPI at call time.
 
-**180s tool timeout.** Research and indexing operations can be slow. The default
-60s timeout from other skills would cause false timeouts here. The 60s startup
+**180s tool timeout.** Research and indexing operations can be slow. The 60s startup
 timeout accounts for uvx needing to install the package on a cold cache.

@@ -13,7 +13,7 @@ Scrape web pages and run search engine queries through Bright Data's proxy netwo
 
 - **Library or framework documentation** — use `use-context7`; it is faster and purpose-built for that.
 - **Indexed repos, docs sites, or papers already in Nia** — use `use-nia` for full-source search instead of a fresh scrape.
-- **Reference notes** - use recall.
+- **Reference notes** - use `bilbo:recall`.
 - **Orchestrated multi-source research** — use `/research`, which fans out across these sources for you.
 - **Simple, unprotected URL fetching** — use `WebFetch`; reserve this skill for CAPTCHA/bot-protected pages.
 
@@ -98,7 +98,7 @@ Full tool list: `discover`, `scrape_as_markdown`, `scrape_batch`, `search_engine
 ## Output handling
 
 - Short results (up to 4 KB of text) print to stdout inline.
-- Larger results spill to `~/.cache/bright-data-cm/<timestamp>-<label>.md` (or `.txt`). The script prints the file path and the first 1500 characters.
+- Larger results spill to `~/.cache/bright-data-cm/<timestamp>-<label>.md` (or `.html`). The script prints the file path and the first 1500 characters.
 - Read the spilled file path with the `Read` tool when you need the full content.
 
 ## When to use this vs WebFetch

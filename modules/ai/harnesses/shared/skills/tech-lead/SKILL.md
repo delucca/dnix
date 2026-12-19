@@ -14,7 +14,7 @@ Orchestrate plan implementation across multiple subagents. Break a plan into dis
 ## When NOT to use this skill
 
 - Single-task implementation — just ask directly.
-- Code review only — use `review-and-push`.
+- Code review only — use `review`.
 - Purely external research — use `research`.
 
 ## Workflow
