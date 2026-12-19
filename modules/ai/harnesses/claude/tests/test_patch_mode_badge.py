@@ -84,7 +84,7 @@ class PatchModeBadgeTests(unittest.TestCase):
         self.assertIn('o.Zm?J(K,{children:" "}):null', text)
 
     def test_a_guard_that_only_ends_like_a_name_is_left_alone(self):
-        guards = ('\u03c0Zi', 'o.#Zi', 'o.abc0', 'o. Zi', 'o. 0', 'o.\nZi')
+        guards = ('\u03c0Zi', 'o.#Zi', 'o.abc0', 'o. Zi', '! Zi', 'o. 0', 'o.\nZi')
         extra = "".join(f'function x{i}(){{return {g}?J(K,{{children:" "}}):null}}' for i, g in enumerate(guards))
         self.bin.write_bytes(fake_binary(SITES + extra))
         self.assertEqual(self.run_script().returncode, 0)
