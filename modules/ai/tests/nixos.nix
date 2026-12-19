@@ -29,6 +29,7 @@ let
   protected = guest { protectLogin = { enable = true; writable = [ "~/Developer" ]; }; };
   reads = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; }; };
   writes = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; write = true; }; };
+  worker = guest { linearWorker = { enable = true; settings.permissionMode = "auto"; instructions = ../README.md; }; };
   home = c: c.home-manager.users.worker;
   secrets = c: (home c).dnix.ai.instructions.secrets.text;
   evaluates = c: lib.isString (builtins.unsafeDiscardStringContext c.system.build.toplevel.drvPath);
@@ -52,6 +53,12 @@ let
   cases = {
     "a guest evaluates" = evaluates open;
     "a guest that protects the login evaluates" = evaluates protected;
+    "a guest with the Linear worker evaluates, installs its instructions and looks for the worker under XDG_DATA_HOME or the share folder" =
+      evaluates worker
+      && (home worker).home.file ? ".linear/AGENTS.md"
+      && lib.hasInfix "/home/worker/.local/share" (builtins.unsafeDiscardStringContext (home worker).home.activation.linearWorkerSettings.data)
+      && lib.hasInfix "XDG_DATA_HOME" (builtins.unsafeDiscardStringContext (home worker).home.activation.linearWorkerSettings.data)
+      && lib.hasInfix "linear-coding-worker/linear-local-coding-worker" (builtins.unsafeDiscardStringContext (home worker).home.activation.linearWorkerSettings.data);
     "the work user has no sudo" = !(lib.elem "wheel" open.users.users.worker.extraGroups);
     "the work user lingers" = open.users.users.worker.linger;
     "Claude's policy file is the work user's" =

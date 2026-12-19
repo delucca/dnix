@@ -1,6 +1,6 @@
 # ai
 
-One set of skills, agents and instructions for Claude Code, Codex and Antigravity CLI (`agy`). The Home Manager module renders each client's files and installs [dsession](dsession/README.md) for sessions spanning several directories.
+One set of skills, agents and instructions for Claude Code, Codex and Antigravity CLI (`agy`). The Home Manager module renders each client's files and installs [dsession](dsession/README.md) for sessions spanning several directories. It can also keep the settings and instructions of [Linear's coding worker](harnesses/linear-worker/README.md).
 
 ## Enable it
 
@@ -17,7 +17,7 @@ Add this module to a Home Manager configuration that receives `inputs` through `
 }
 ```
 
-`skipPermissions.enable` defaults to `true`: Claude uses `bypassPermissions`, Codex uses `approval_policy = "never"` with `danger-full-access`, and agy uses `always-proceed`. The example disables that default. Claude and Codex configuration are enabled by default; enable agy with `dnix.ai.antigravity.enable = true`.
+`skipPermissions.enable` defaults to `true`: Claude uses `bypassPermissions`, Codex uses `approval_policy = "never"` with `danger-full-access`, and agy uses `always-proceed`. It covers those three clients and not Linear's worker. The example disables that default. Claude and Codex configuration are enabled by default; enable agy with `dnix.ai.antigravity.enable = true`.
 
 On macOS, also import `dnix.darwinModules.ai` into the nix-darwin configuration. It installs policy files outside the home directory using the primary user's Home Manager options. On NixOS, import `dnix.nixosModules.ai` beside Home Manager's NixOS module and set `dnix.ai.user` to the user whose options they come from. The consumer supplies the client executables; Claude's optional installer is configured in [its module](harnesses/claude/default.nix).
 
@@ -57,6 +57,7 @@ Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live 
 | NixOS policy installation | [nixos.nix](nixos.nix) |
 | Linked-directory sessions | [dsession](dsession/README.md) |
 | Sessions from a Linear issue | [dwork](dwork/README.md) |
+| Linear worker configuration | [harnesses/linear-worker](harnesses/linear-worker/README.md) |
 | Helpers shared by skill scripts | [shared/lib](harnesses/shared/lib/README.md) |
 
 ## Check changes

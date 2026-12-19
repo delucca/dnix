@@ -8,6 +8,17 @@ let
   craft = test: pkgs.runCommand "ai-${test}" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-${test}/tests/test_${test}.py ${shared} 2>&1 | tee $out
   '';
+  evaluateIn = homeDirectory: ai: (home-manager.lib.homeManagerConfiguration {
+    inherit pkgs;
+    modules = [
+      ../default.nix
+      {
+        home = { username = "person"; inherit homeDirectory; stateVersion = "26.05"; };
+        dnix.ai = pkgs.lib.recursiveUpdate { enable = true; secrets.readCommand = [ "reader" ]; } ai;
+      }
+    ];
+  }).config;
+  evaluate = evaluateIn "/Users/person";
 in
 {
   ai-dsession = pkgs.runCommand "ai-dsession" { } ''
@@ -17,16 +28,6 @@ in
   ai-dwork =
     let
       lib = pkgs.lib;
-      evaluate = ai: (home-manager.lib.homeManagerConfiguration {
-        inherit pkgs;
-        modules = [
-          ../default.nix
-          {
-            home = { username = "person"; homeDirectory = "/Users/person"; stateVersion = "26.05"; };
-            dnix.ai = lib.recursiveUpdate { enable = true; secrets.readCommand = [ "reader" ]; } ai;
-          }
-        ];
-      }).config;
       linear = { enable = true; settings.scopes = [ "read" "write" ]; };
       off = evaluate { skills.use-linear = linear; };
       on = evaluate { dwork.enable = true; skills.use-linear = linear; };
@@ -75,6 +76,73 @@ in
       else ''
         echo ${lib.escapeShellArg "${toString (lib.length (lib.attrNames cases))} module cases"} | tee $out
         DWORK_AGENTS=${../dwork/AGENTS.md} ${pkgs.python3}/bin/python3 ${../dwork/tests/test_dwork.py} ${lib.head (dwork on)}/bin/dwork ${shared}/lib 2>&1 | tee -a $out
+      ''
+    );
+
+  ai-linear-worker =
+    let
+      lib = pkgs.lib;
+      declared = settings: builtins.unsafeDiscardStringContext (toString ((pkgs.formats.json { }).generate "linear-worker-settings.json" settings));
+      merge = c: builtins.unsafeDiscardStringContext c.home.activation.linearWorkerSettings.data;
+      spaced = evaluateIn "/Users/person dir" { linearWorker = { enable = true; settings = keys; }; };
+      activation = pkgs.writeText "linear-worker-activation.sh" spaced.home.activation.linearWorkerSettings.data;
+      onLinux = (home-manager.lib.homeManagerConfiguration {
+        pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        modules = [
+          ../default.nix
+          {
+            home = { username = "worker"; homeDirectory = "/home/worker"; stateVersion = "26.05"; };
+            dnix.ai = { enable = true; linearWorker = { enable = true; settings = keys; }; };
+          }
+        ];
+      }).config;
+      linuxPython = builtins.unsafeDiscardStringContext "${nixpkgs.legacyPackages.x86_64-linux.python3}/bin/python3";
+      linuxPrelude = pkgs.writeText "linear-worker-linux-prelude.sh"
+        (builtins.head (lib.splitString "run env" (builtins.unsafeDiscardStringContext onLinux.home.activation.linearWorkerSettings.data)));
+      names = c: lib.filter (n: lib.hasPrefix ".linear/" n || lib.hasPrefix ".agents/" n) (lib.attrNames c.home.file);
+      keys = { permissionMode = "auto"; locations.folders = [ "/Users/person/Work" ]; };
+      off = evaluate { };
+      bare = evaluate { linearWorker.enable = true; };
+      on = evaluate { linearWorker = { enable = true; settings = keys; }; };
+      text = evaluate { linearWorker = { enable = true; instructions = ../README.md; }; };
+      both = evaluate { linearWorker = { enable = true; settings = keys; instructions = ../README.md; }; };
+      guarded = evaluate { protectLogin.enable = true; linearWorker.enable = true; };
+      forced = c: (builtins.tryEval (builtins.deepSeq [ (merge c) (toString c.home.file.".linear/AGENTS.md".source) (builtins.length c.home.packages) ] true)).success;
+      cases = {
+        "with the worker off nothing of it is installed" =
+          names off == [ ] && !(off.home.activation ? linearWorkerSettings);
+        "with the worker on and nothing declared, no file is written and no merge runs" =
+          names bare == [ ] && !(bare.home.activation ? linearWorkerSettings);
+        "the declared settings are the ones the merge is given" =
+          lib.hasInfix (declared keys) (merge on) && !(lib.hasInfix (declared { }) (merge on));
+        "the module declares no folder, mode or tunnel of its own" =
+          bare.dnix.ai.linearWorker.settings == { }
+          && lib.hasInfix (declared { a = 1; }) (merge (evaluate { linearWorker = { enable = true; settings.a = 1; }; }));
+        "instructions installs the file given" =
+          builtins.readFile text.home.file.".linear/AGENTS.md".source == builtins.readFile ../README.md;
+        "with instructions and no settings only the file is installed" =
+          names text == [ ".linear/AGENTS.md" ] && !(text.home.activation ? linearWorkerSettings);
+        "no skill is linked under ~/.linear or ~/.agents" =
+          names both == [ ".linear/AGENTS.md" ];
+        "the merge and its file render with dwork off, and dwork's options stay at their defaults" =
+          !both.dnix.ai.dwork.enable && forced both;
+        "the merge finds the worker under Applications, merges into ~/.linear and uses the packaged flock" =
+          lib.hasInfix "/Users/person/Applications/Linear Coding Worker.app/Contents/MacOS/linear-local-coding-worker" (merge on)
+          && lib.hasInfix "/Users/person/.linear/local-coding-worker/config.json" (merge on)
+          && lib.hasInfix (builtins.unsafeDiscardStringContext "${pkgs.flock}/bin/flock") (merge on)
+          && lib.hasInfix (builtins.unsafeDiscardStringContext "${pkgs.coreutils}/bin/timeout 20 ${pkgs.python3}/bin/python3") (merge on);
+        "the merge runs after the files are linked" =
+          lib.all (d: lib.elem d on.home.activation.linearWorkerSettings.after) [ "writeBoundary" "linkGeneration" ];
+        "protectLogin with the worker warns" =
+          lib.any (lib.hasInfix "protectLogin") guarded.warnings && !(lib.any (lib.hasInfix "linearWorker") bare.warnings);
+      };
+      failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
+    in
+    pkgs.runCommand "ai-linear-worker" { nativeBuildInputs = [ pkgs.jq ]; } (
+      if failed != [ ] then "echo ${lib.escapeShellArg "failed: ${lib.concatStringsSep "; " failed}"} >&2; exit 1"
+      else ''
+        echo ${lib.escapeShellArg "${toString (lib.length (lib.attrNames cases))} module cases"} | tee $out
+        sh ${../harnesses/linear-worker/tests/merge-settings-test.sh} ${../harnesses/linear-worker/merge-settings.sh} ${pkgs.coreutils}/bin/timeout ${pkgs.python3}/bin/python3 ${pkgs.flock}/bin/flock ${activation} ${linuxPrelude} ${linuxPython} 2>&1 | tee -a $out
       ''
     );
 
