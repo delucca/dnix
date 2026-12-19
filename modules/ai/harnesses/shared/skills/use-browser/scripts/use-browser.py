@@ -81,6 +81,7 @@ DAEMON_FILES = ("sock", "port", "pid", "version", "config", "stream", "engine", 
 # Seconds a new daemon may take between making its socket and listening on it.
 DAEMON_START = 60
 HUNG = "tab is not responding"
+NOT_OURS = "the tab this session was bound to is not one it opened, so nothing was done in it. Open the page again with `open`."
 # Read as the caller wrote the word, so `key` and `goto` keep the take-back they had.
 CAN_ASK = POINTER | {"open", "goto", "navigate", "press", "select", "fill", "type", "find", "eval", "batch", "reload", "keyboard", "mouse"}
 
@@ -437,9 +438,13 @@ class SignedTab:
 
     def ready(self, command):
         bound = self.bound()
-        if bound in {tab["targetId"] for tab in self.tabs()}:
+        if bound in self.ours():
             return
-        if bound and command.name not in OPEN:
+        if bound in {tab["targetId"] for tab in self.tabs()}:
+            self.binding.unlink()
+            if command.name not in OPEN:
+                fail(NOT_OURS, 1)
+        elif bound and command.name not in OPEN:
             fail("your tab was closed. Open the page again with `open`.", 1)
         self.browser.run("close", capture=True)
         # The tab may be gone while the first one and its popups are not, and nothing else would close them.
@@ -457,13 +462,25 @@ class SignedTab:
     def reopen(self):
         """Closes a tab that stopped answering and opens its page in a new one. Returns the page's address."""
         bound = self.bound()
+        self.guard()
         url = next((tab["url"] for tab in self.tabs() if tab["targetId"] == bound), "about:blank")
         with contextlib.suppress(OSError):
             debug_chrome(f"close/{bound}", self.browser.port)
         self.binding.unlink(missing_ok=True)
         self.ready(Command(["open"], "open", [], [], []))
+        self.guard()
         self.browser.must("open", url)
         return url
+
+    def guard(self):
+        """Called right before each command to the page: the binding is a file agent-browser writes too, and it may have changed since."""
+        if self.bound() not in self.ours():
+            self.binding.unlink(missing_ok=True)
+            fail(NOT_OURS, 1)
+
+    def act(self, *tokens, capture=False):
+        self.guard()
+        return self.browser.run(*tokens, capture=capture)
 
     def tabs(self):
         return [target for target in chrome_call("Target.getTargets", self.browser.port)["targetInfos"] if target["type"] == "page"]
@@ -504,7 +521,7 @@ def run_chrome(browser, command, yes):
     if browser.lane == "debug":
         tab = SignedTab(browser)
         tab.ready(command)
-        done = browser.run(*command.tokens, capture=True)
+        done = tab.act(*command.tokens, capture=True)
         sys.stdout.write(done.stdout)
         sys.stderr.write(done.stderr)
         if HUNG in done.stdout + done.stderr:
@@ -512,7 +529,7 @@ def run_chrome(browser, command, yes):
             if command.name not in OPEN:
                 fail(f"the tab stopped answering, so it was closed and {url} opened in a new one. "
                      "Take a new snapshot and repeat the command.", 1)
-            done = browser.run(*command.tokens)
+            done = tab.act(*command.tokens)
         code = done.returncode
     else:
         code = browser.run(*command.tokens).returncode
@@ -542,7 +559,28 @@ def switch(agent):
     return 0
 
 
-def show(browser_of, args):
+def page_url(lane, agent):
+    """The address of the session's page. A reply that failed may still carry the address of an earlier page."""
+    if lane == "signed":
+        fail("with --signed-in, give `show` the address.")
+    browser = Browser(lane, agent)
+    if lane == "debug":
+        tab = SignedTab(browser)
+        if tab.bound() not in tab.ours():
+            fail("no page of yours is open here. Give `show` the address.", 1)
+    done = browser.run("get", "url", "--json", capture=True, stdin=subprocess.DEVNULL)
+    try:
+        reply = json.loads(done.stdout)
+    except ValueError:
+        reply = None
+    if done.returncode or not isinstance(reply, dict) or reply.get("success") is not True:
+        fail("agent-browser did not give the page's address. Give `show` the address.", 1)
+    data = reply.get("data")
+    url = data.get("url") if isinstance(data, dict) else None
+    return url if isinstance(url, str) else ""
+
+
+def show(address, args):
     where = None
     if "--in" in args:
         at = args.index("--in")
@@ -550,7 +588,7 @@ def show(browser_of, args):
         if where not in ("safari", "chrome"):
             fail("--in takes safari or chrome.")
         args = args[:at] + args[at + 2:]
-    url = args[0] if args else browser_of().ask("get", "url").get("url", "")
+    url = args[0] if args else address()
     if not url.startswith(("http://", "https://", "file://")):
         fail("show needs an http, https or file URL.")
     if sys.platform != "darwin":
@@ -619,7 +657,7 @@ def main():
             fail("`switch` moves a page without sign-ins. For a signed-in one, open its address with --signed-in --chrome.")
         sys.exit(switch(agent))
     if command.name == "show":
-        sys.exit(show(lambda: fail("with --signed-in, give `show` the address.") if lane == "signed" else Browser(lane, agent), args[1:]))
+        sys.exit(show(lambda: page_url(lane, agent), args[1:]))
     if lane == "signed" and command.name in SIGN_IN_VERBS:
         fail(f"`{command.name}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in.")
     if lane == "debug" and sys.platform != "darwin":

@@ -66,6 +66,40 @@ def run(fake, *argv, env=CLIENT, debug_up=True, platform="darwin"):
             return stop.code, out.getvalue(), err.getvalue()
 
 
+class Rebinding(Fake):
+    """Binds the session to the user's tab after the calls `when` names, and keeps the target the binding named at every call."""
+
+    def __init__(self, when=(), hang=(), **replies):
+        super().__init__(**replies)
+        self.when, self.hang, self.seen = list(when), list(hang), []
+        self.armed = True
+
+    def binding(self, session):
+        try:
+            return json.loads((ub.SOCKETS / f"{session}.target").read_text())["targetId"]
+        except (OSError, ValueError):
+            return None
+
+    def bind(self, session, target):
+        (ub.SOCKETS / f"{session}.target").write_text(json.dumps({"targetId": target, "url": "about:blank", "pinned": True}))
+
+    def __call__(self, command, **kw):
+        if command[0] != "agent-browser":
+            return super().__call__(command, **kw)
+        before = self.binding(command[2])
+        done = super().__call__(command, **kw)
+        line = " ".join(self.calls[-1][1])
+        self.seen.append((line, before))
+        if self.armed and any(line.startswith(w) for w in self.when):
+            self.bind(command[2], "users")
+        if any(line.startswith(h) for h in self.hang):
+            done.returncode, done.stderr = 1, "tab is not responding and did not recover after activation"
+        return done
+
+    def acted_on(self, target):
+        return [line for line, bound in self.seen if bound == target and line.split()[0] not in ("close", "tab")]
+
+
 class DebugChrome:
     """Stands in for the debug Chrome's tabs: id to the id of the tab that opened it."""
 
@@ -504,6 +538,99 @@ class UseBrowserTest(unittest.TestCase):
         pin = (SCRIPT.parent.parent / "agent-browser.nix").read_text()
         self.assertIn('version = "0.45.0";', pin, "agent-browser moved: read its flags.rs and commands.rs again and bring the flag tables, "
                       "the other names of commands and the allowed commands of use-browser.py up to date")
+
+    def test_the_debug_chrome_acts_only_on_a_tab_this_session_opened(self):
+        for how in ("binding", "first"):
+            self.chrome.tabs = {"users": None}
+            fake = Rebinding()
+            run(fake, "--signed-in", "--chrome", "open", "http://a/")
+            if how == "binding":
+                fake.bind(fake.commands[0][2], "users")
+            else:
+                next(ub.SOCKETS.glob("*.first")).unlink()
+            sent = len(fake.calls)
+            code, _, err = run(fake, "--signed-in", "--chrome", "click", "@e1")
+            self.assertEqual((code, len(fake.calls)), (1, sent), how)
+            self.assertIn("open", err)
+            self.assertIn("users", self.chrome.tabs)
+            self.assertEqual(list(ub.SOCKETS.glob("*.target")), [], how)
+            fake.bind(fake.commands[0][2], "users")
+            made = self.chrome.made
+            self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "http://b/")[0], 0, how)
+            self.assertEqual(self.chrome.made, made + 1)
+            self.assertIn("users", self.chrome.tabs)
+            self.assertEqual(fake.acted_on("users"), [], how)
+            self.assertNotIn("open http://users/", fake.sent("debug"))
+            self.assertEqual(json.loads(next(ub.SOCKETS.glob("*.target")).read_text())["targetId"], f"made{made + 1}")
+            for path in ub.SOCKETS.iterdir():
+                path.unlink()
+
+    def test_a_hung_tab_that_is_not_ours_is_not_closed(self):
+        fake = Rebinding(when=["click"], hang=["click"])
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        code, _, _ = run(fake, "--signed-in", "--chrome", "click", "hang")
+        self.assertEqual((code, self.chrome.made), (1, 1))
+        self.assertIn("users", self.chrome.tabs)
+
+    def test_a_tab_rebound_while_the_script_works_is_not_acted_on(self):
+        fake = Rebinding(when=["tab keep live"])
+        code, _, _ = run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        self.assertEqual(code, 1)
+        self.assertEqual([s for s in fake.sent("debug") if s.startswith("open")], [])
+        self.assertIn("users", self.chrome.tabs)
+        self.assertEqual(list(ub.SOCKETS.glob("*.target")), [])
+        fake = Rebinding(hang=["click"])
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        fake.when, self.chrome.tabs["users"] = ["tab keep live"], None
+        code, _, _ = run(fake, "--signed-in", "--chrome", "click", "hang")
+        self.assertEqual(code, 1)
+        self.assertEqual([s for s in fake.sent("debug") if s.startswith("open http://made1/")], [])
+        self.assertEqual(fake.acted_on("users"), [])
+
+    def test_a_retry_is_not_sent_to_a_tab_rebound_during_the_recovery(self):
+        fake = Rebinding(hang=["open hang"])
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        fake.when = ["open http://made1/"]
+        code, _, _ = run(fake, "--signed-in", "--chrome", "open", "hang")
+        self.assertEqual(code, 1)
+        self.assertEqual(fake.sent("debug").count("open hang"), 1)
+        self.assertEqual(fake.acted_on("users"), [])
+
+    def test_show_reads_only_a_page_this_session_opened(self):
+        fake = Rebinding()
+        code, _, _ = run(fake, "--signed-in", "--chrome", "show")
+        self.assertEqual((code, fake.calls, self.chrome.made), (1, [], 0))
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        fake.bind(fake.commands[0][2], "users")
+        calls = len(fake.calls)
+        self.assertEqual((run(fake, "--signed-in", "--chrome", "show")[0], len(fake.calls)), (1, calls))
+        fake.bind(fake.commands[0][2], "made1")
+        fake.replies["get url"] = {"url": "http://a/"}
+        self.assertEqual(run(fake, "--signed-in", "--chrome", "show")[0], 0)
+        self.assertEqual(fake.calls[calls:], [("debug", ["get", "url", "--json"]), ("open", ["http://a/"])])
+
+    def test_show_needs_a_good_answer_before_it_opens_anything(self):
+        class Answering(Fake):
+            def __init__(self, code, reply):
+                super().__init__()
+                self.code, self.reply = code, reply
+
+            def __call__(self, command, **kw):
+                done = super().__call__(command, **kw)
+                if command[0] == "agent-browser":
+                    done.returncode, done.stdout = self.code, self.reply
+                return done
+
+        stale = {"url": "http://stale/"}
+        for code, reply in ((1, {"success": False, "data": stale}), (0, {"success": False, "data": stale}), (0, {"success": "yes", "data": stale}),
+                            (1, {"success": True, "data": stale}), (0, {"success": True, "data": {"url": "javascript:1"}}),
+                            (0, {"success": True, "data": {}}), (0, {"success": True, "data": {"url": 5}}), (0, {"success": True})):
+            fake = Answering(code, json.dumps(reply))
+            self.assertNotEqual(run(fake, "show")[0], 0, (code, reply))
+            self.assertEqual([c for c in fake.calls if c[0] == "open"], [], (code, reply))
+        fake = Answering(0, "not json")
+        self.assertNotEqual(run(fake, "show")[0], 0)
+        self.assertEqual([c for c in fake.calls if c[0] == "open"], [])
 
     def test_signed_in_chrome_needs_the_debug_chrome(self):
         fake = Fake()
