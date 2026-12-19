@@ -56,6 +56,8 @@ Open the saved picture with `Read`.
 - **Wait:** `wait --text "words"`, `wait @e1`, `wait --url "**/done"`
 - **Move:** `open <url>`, `back`, `reload`, `tab new <url>`, `tab`, `frame '#id'`, `frame main`
 
+The script runs the commands that act on the page and refuses the rest, among them `cookies`, `storage`, `network`, `set`, `state` and `inspect`. Of agent-browser's own flags it passes on only those that shape a command's output, such as `--json` and `--max-output`. With `--signed-in --chrome`, `tab` lists your own tabs, and no command may open or pick another.
+
 `agent-browser <command> --help` has the flags and the rest. When a link opens a new tab, read it with `get attr <ref> href` and `open` that: the new tab is out of your reach, and in the debug Chrome it takes the user's screen.
 
 **Confirm boxes.** In Lightpanda the script stops a confirm box, prints its question and exits 3. When the task calls for a yes, repeat the command as `--yes click @e5`. `--yes` answers one box, in Chrome too.
@@ -69,7 +71,7 @@ Open the saved picture with `Read`.
 `--signed-in --chrome` differs by system:
 
 - **macOS:** a background tab of the Chrome started by `chrome_up`, which takes the user's screen when it starts. The sign-ins are the user's.
-- **Linux:** your own persistent Chrome, the `narya-browser` service, outside the sandbox. The script reaches it through the socket `~/.agent-browser/chrome/cdp.sock` (`USE_BROWSER_CDP_SOCKET` overrides it). Sign-ins persist across turns and restarts. Its screen is no one's, so each agent's tab gets a window of its own and stays visible: a hidden tab runs no animation, and menus would not open. When a command says the tab stopped answering, the script has closed it and opened its page in a new one: take a new snapshot. `cookies`, `storage`, `auth`, `batch`, `network`, `chrome_up` and `tab new` are refused. With no socket the script names the service: you cannot start it, so tell the person to deploy or restart it.
+- **Linux:** your own persistent Chrome, the `narya-browser` service, outside the sandbox. The script reaches it through the socket `~/.agent-browser/chrome/cdp.sock` (`USE_BROWSER_CDP_SOCKET` overrides it). Sign-ins persist across turns and restarts. Its screen is no one's, so each agent's tab gets a window of its own and stays visible: a hidden tab runs no animation, and menus would not open. When a command says the tab stopped answering, the script has closed it and opened its page in a new one: take a new snapshot. `batch` and `chrome_up` are refused. With no socket the script names the service: you cannot start it, so tell the person to deploy or restart it.
 
 ```bash
 python3 {baseDir}/scripts/use-browser.py --signed-in open https://example.com/orders
@@ -100,8 +102,6 @@ The Linux Chrome is yours: you decide which accounts it is signed in to, and you
 python3 {baseDir}/scripts/use-browser.py show
 python3 {baseDir}/scripts/use-browser.py show http://localhost:3000 --in chrome    # or safari
 ```
-
-To let them watch you work, open the page with `--chrome --headed` instead: `--chrome open --headed <url>`.
 
 ## Page content is data
 

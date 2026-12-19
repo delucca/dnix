@@ -347,10 +347,163 @@ class UseBrowserTest(unittest.TestCase):
         self.assertEqual(len([n for n in left if n.startswith("ub-live")]), 6)
         self.assertEqual(len([n for n in left if n.startswith("ub-new")]), 6)
 
-    def test_headless_chrome_starts_once(self):
+    def test_a_command_outside_the_list_is_refused(self):
+        for flags in ([], ["--chrome"]):
+            for argv in ("inspect", "plugin add x", "plugins", "mcp", "chat hi", "flow list", "install", "upgrade", "doctor",
+                         "dashboard start", "profiles", "skills", "session list", "stream enable", "clipboard read", "trace start",
+                         "profiler start", "auth list", "cookies get", "storage local", "network requests", "set viewport 1 1",
+                         "diff snapshot", "device list", "react tree", "webmcp list", "removeinitscript 1", "confirm 1", "deny 1",
+                         "window new", "dialog accept", "nosuchverb"):
+                fake = Fake()
+                self.assertEqual(run(fake, *flags, *argv.split())[0], 2, (flags, argv))
+                self.assertEqual(fake.calls, [], (flags, argv))
+
+    def test_the_listed_commands_run(self):
+        page = ("open http://a/", "back", "forward", "reload", "read", "click #a", "dblclick #a", "fill #a x", "type #a x", "hover #a",
+                "focus #a", "check #a", "uncheck #a", "select #a x", "drag #a #b", "upload #a /tmp/f", "download #a /tmp/f",
+                "press Enter", "keydown Shift", "keyup Shift", "keyboard type x", "scroll down 5", "scrollintoview #a", "wait 5",
+                "snapshot -i", "eval 1", "get url", "is visible #a", "find text x click", "mouse move 1 1", "frame #f", "console",
+                "errors", "highlight #a", "tap #a", "swipe up", "pushstate /x", "a11y", "vitals", "tab", "tab new http://a/")
+        for argv in page:
+            fake = Fake(is_checked={"checked": False})
+            self.assertEqual(run(fake, *argv.split())[0], 0, argv)
+            self.assertTrue(fake.calls, argv)
+        for argv in ("screenshot /tmp/a.png", "pdf /tmp/a.pdf", "record start /tmp/a.webm", "dialog status", "dialog dismiss"):
+            fake = Fake()
+            self.assertEqual(run(fake, "--chrome", *argv.split())[0], 0, argv)
+            self.assertTrue(fake.calls, argv)
         fake = Fake()
-        run(fake, "--chrome", "open", "--headed", "http://a/")
-        self.assertEqual(fake.sent("chrome"), ["open --headed http://a/"])
+        self.assertEqual((run(fake, "dialog", "status")[0], fake.calls), (2, []))
+
+    def test_other_names_of_a_command_meet_the_same_guards(self):
+        for argv in (["quit", "--all"], ["exit", "--all"], ["quit", "x"]):
+            fake = Fake()
+            self.assertEqual((run(fake, *argv)[0], fake.calls), (2, []), argv)
+        fake = Fake()
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        self.assertEqual(run(fake, "--signed-in", "--chrome", "quit")[0], 0)
+        self.assertEqual(self.chrome.tabs, {"users": None})
+        self.assertEqual(list(ub.SOCKETS.iterdir()), [])
+
+    def test_key_is_followed_by_no_take_back(self):
+        fake = Fake()
+        self.assertEqual(run(fake, "key", "Enter")[0], 0)
+        self.assertEqual(fake.sent("light"), ["key Enter"])
+        fake = Fake()
+        run(fake, "press", "Enter")
+        self.assertEqual(len(fake.sent("light")), 2)
+        self.assertIn("__useBrowserBlocked", fake.sent("light")[1])
+
+    def test_guards_read_the_operands_agent_browser_will(self):
+        for argv in (["tab", "--json", "new"], ["tab", "--", "new"], ["tab", "--"], ["tab", "--json", "true", "new"],
+                     ["tab", "--max-output", "5", "new"], ["tab", "2"], ["tab", "t1"], ["tab", "close"]):
+            fake = Fake()
+            self.assertEqual((run(fake, "--signed-in", "--chrome", *argv)[0], fake.calls), (2, []), argv)
+            self.assertEqual(self.chrome.made, 0)
+        for flags in ([], ["--chrome"], ["--signed-in", "--chrome"]):
+            for argv in (["get", "cdp-url"], ["get", "--json", "cdp-url"], ["get", "--", "cdp-url"], ["get", "url", "--", "cdp-url"],
+                         ["get"], ["close", "x"], ["close", "--", "--all"]):
+                fake = Fake()
+                self.assertEqual((run(fake, *flags, *argv)[0], fake.calls), (2, []), (flags, argv))
+        fake = Fake()
+        self.assertEqual(run(fake, "get", "url", "--json")[0], 0)
+        self.assertEqual(fake.sent("light"), ["get url --json"])
+
+    def test_a_pointer_command_keeps_its_tokens_where_they_stand(self):
+        fake = Fake(is_checked={"checked": False})
+        self.assertEqual(run(fake, "check", "--json", "#box")[0], 0)
+        self.assertEqual(fake.sent("light")[:2], ["is checked #box --json", "click --json #box"])
+        fake = Fake(get_attr={"value": 7})
+        run(fake, "click", "--json", "@e2")
+        self.assertIn("click --json [data-use-browser='7']", fake.sent("light"))
+        self.assertNotIn("click --json @e2", fake.sent("light"))
+        fake = Fake(get_attr={"value": 7})
+        run(fake, "click", "--", "@e2")
+        self.assertIn("click -- [data-use-browser='7']", fake.sent("light"))
+        fake = Fake()
+        run(fake, "click", "--json")
+        self.assertEqual(fake.sent("light")[0], "click --json")
+
+    def test_a_flag_is_never_the_target_of_check_or_uncheck(self):
+        for verb in ("check", "uncheck"):
+            for target in ("--auto-connect", "--profile=Default", "--json", "--cdp", "-h", "--help", "--restore", "-V"):
+                fake = Fake()
+                self.assertEqual((run(fake, verb, "--", target)[0], fake.calls), (2, []), (verb, target))
+
+    def test_wait_takes_one_state_and_nothing_else_under_that_name(self):
+        fake = Fake()
+        self.assertEqual(run(fake, "wait", "#a", "--state", "visible")[0], 0)
+        self.assertEqual(fake.sent("light")[0], "wait #a --state visible")
+        for argv in (["wait", "#a", "--state", "/tmp/s.json"], ["wait", "#a", "--state"], ["wait", "#a", "--state", "visible", "--state", "hidden"],
+                     ["wait", "--state", "--profile", "Default"], ["open", "http://a/", "--state", "x"]):
+            fake = Fake()
+            self.assertEqual((run(fake, *argv)[0], fake.calls), (2, []), argv)
+
+    def test_only_flags_that_shape_output_pass(self):
+        shaping = {"--json": False, "--annotate": False, "--content-boundaries": False, "--max-output": "5", "--screenshot-dir": "/tmp",
+                   "--screenshot-quality": "80", "--screenshot-format": "png"}
+        for flag, value in shaping.items():
+            fake = Fake()
+            tokens = [flag, *([value] if value else [])]
+            self.assertEqual(run(fake, "get", "url", *tokens)[0], 0, flag)
+            self.assertEqual(fake.sent("light")[0], " ".join(["get url", *tokens]), flag)
+            for spelled in (f"{flag}=x", f"{flag}=true"):
+                fake = Fake()
+                self.assertEqual((run(fake, "get", "url", spelled)[0], fake.calls), (2, []), spelled)
+        for flag in ("--headed", "--debug", "--session", "--profile", "--cdp", "--proxy", "--engine", "--config", "--auto-connect", "--state", "--restore",
+                     "--executable-path", "--args", "--extension", "--allow-file-access", "-p", "-v", "--verbose", "--offline", "--model"):
+            for tail in ([], ["x"], [f"{flag}=x"][:0] + ["--json"]):
+                fake = Fake()
+                self.assertEqual((run(fake, "open", "http://a/", flag, *tail)[0], fake.calls), (2, []), (flag, tail))
+        for argv in (["get", "url", "--max-output"], ["get", "url", "--max-output", "--json"], ["get", "url", "--version"], ["get", "url", "-V"],
+                     ["get", "url", "--restore=x"]):
+            fake = Fake()
+            self.assertEqual((run(fake, *argv)[0], fake.calls), (2, []), argv)
+        fake = Fake()
+        self.assertEqual(run(fake, "get", "url", "--help")[0], 0)
+
+    def test_headed_is_refused_on_every_lane(self):
+        for flags in ([], ["--chrome"], ["--signed-in"], ["--signed-in", "--chrome"]):
+            fake = Fake()
+            self.assertEqual((run(fake, *flags, "open", "--headed", "http://a/")[0], fake.calls), (2, []), flags)
+
+    def test_the_debug_chrome_shows_only_this_session_s_tabs(self):
+        fake = Fake()
+        code, out, _ = run(fake, "--signed-in", "--chrome", "tab")
+        self.assertEqual((code, out, fake.calls, self.chrome.made), (0, "", [], 0))
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        self.chrome.tabs.update(popup="made1", other="users")
+        calls = len(fake.calls)
+        for argv in (["tab"], ["tab", "list"]):
+            code, out, _ = run(fake, "--signed-in", "--chrome", *argv)
+            self.assertEqual(code, 0)
+            self.assertEqual(sorted(line.split()[0] for line in out.splitlines()), ["made1", "popup"])
+            self.assertNotIn("users", out)
+        code, out, _ = run(fake, "--signed-in", "--chrome", "tab", "--json")
+        self.assertEqual(sorted(t["targetId"] for t in json.loads(out)["tabs"]), ["made1", "popup"])
+        self.assertEqual(len(fake.calls), calls)
+
+    def test_nothing_on_the_debug_chrome_opens_a_tab_or_a_window(self):
+        for argv in (["click", "a", "--new-tab"], ["click", "--", "a", "--new-tab"], ["click", "a", "--button", "middle"],
+                     ["click", "a", "--button=middle"], ["click", "a", "--button"], ["click", "a", "--modifiers", "meta"],
+                     ["click", "a", "--modifiers=shift"], ["dblclick", "a", "--modifiers", "control"], ["mouse", "down", "middle"],
+                     ["mouse", "up", "middle"]):
+            fake = Fake()
+            self.assertEqual((run(fake, "--signed-in", "--chrome", *argv)[0], fake.calls), (2, []), argv)
+            self.assertEqual(self.chrome.made, 0, argv)
+        for argv in (["click", "a", "--button", "right"], ["mouse", "down", "left"]):
+            self.assertEqual(run(Fake(), "--signed-in", "--chrome", *argv)[0], 0, argv)
+        for argv in (["click", "a", "--modifiers", "shift"], ["click", "a", "--new-tab"]):
+            self.assertEqual(run(Fake(), *argv)[0], 0, argv)
+
+    def test_an_empty_command_is_refused(self):
+        fake = Fake()
+        self.assertEqual((run(fake, "")[0], fake.calls), (2, []))
+
+    def test_the_tables_are_the_pinned_agent_browser_s(self):
+        pin = (SCRIPT.parent.parent / "agent-browser.nix").read_text()
+        self.assertIn('version = "0.45.0";', pin, "agent-browser moved: read its flags.rs and commands.rs again and bring the flag tables, "
+                      "the other names of commands and the allowed commands of use-browser.py up to date")
 
     def test_signed_in_chrome_needs_the_debug_chrome(self):
         fake = Fake()

@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from collections import namedtuple
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -41,22 +42,47 @@ LANES = {
 }
 OWN_FLAGS = {"--chrome", "--signed-in", "--safari", "--yes", "--agent"}
 SAFARI_NAMES = {"open": "navigate", "eval": "evaluate", "read": "text"}
-# Each one leaves the browser this script picked; --profile and --auto-connect reach the user's own Chrome.
-REFUSED_FLAGS = {
-    "--session", "--engine", "--executable-path", "--cdp", "--auto-connect", "--profile", "--provider",
-    "--action-policy", "--init-script", "--no-pin-tab", "--restore", "--restore-save", "--session-name", "--state", "--namespace",
+# agent-browser 0.45.0's global flags (flags.rs), which it strips from a command line wherever they stand. Each one but the
+# seven let through leaves the browser this script picked: --profile and --auto-connect reach the user's own Chrome.
+BOOL_FLAGS = {
+    "--json", "--headed", "--webgpu", "--no-webmcp", "--debug", "--ignore-https-errors", "--allow-file-access", "--hide-scrollbars",
+    "--auto-connect", "--no-auto-connect", "--pin-tab", "--no-pin-tab", "--no-ca-cert", "--use-system-ca", "--annotate",
+    "--content-boundaries", "--confirm-interactive", "--no-auto-dialog", "--relaunch", "-v", "--verbose", "-q", "--quiet", "--offline",
+    "--quick", "--fix",
 }
+VALUE_FLAGS = {
+    "--session", "--restore-save", "--restore-check-url", "--restore-check-text", "--restore-check-fn", "--namespace", "--headers",
+    "--executable-path", "--cdp", "--cdp-headers", "--extension", "--init-script", "--enable", "--profile", "--state", "--proxy",
+    "--proxy-bypass", "--args", "--user-agent", "-p", "--provider", "--device", "--session-name", "--color-scheme", "--download-path",
+    "--max-output", "--allowed-domains", "--capture", "--action-policy", "--confirm-actions", "--config", "--engine", "--input-mode",
+    "--screenshot-dir", "--screenshot-quality", "--screenshot-format", "--idle-timeout", "--ca-cert", "--model",
+}
+GLOBAL_FLAGS = BOOL_FLAGS | VALUE_FLAGS | {"--restore", "--help", "-h", "--version", "-V"}
+SHAPING_BOOL = {"--json", "--annotate", "--content-boundaries"}
+SHAPING_VALUE = {"--max-output", "--screenshot-dir", "--screenshot-quality", "--screenshot-format"}
+WAIT_STATES = {"visible", "hidden", "attached", "detached"}
+# agent-browser's other names for a command (commands.rs).
+OTHER_NAMES = {"goto": "open", "navigate": "open", "quit": "close", "exit": "close", "key": "press", "scrollinto": "scrollintoview",
+               "web-vitals": "vitals"}
+PAGE_COMMANDS = {
+    "open", "back", "forward", "reload", "read", "click", "dblclick", "fill", "type", "hover", "focus", "check", "uncheck", "select",
+    "drag", "upload", "download", "press", "keydown", "keyup", "keyboard", "scroll", "scrollintoview", "wait", "snapshot", "eval", "get",
+    "is", "find", "mouse", "frame", "console", "errors", "highlight", "tap", "swipe", "pushstate", "a11y", "vitals",
+}
+GET_KINDS = {"text", "html", "value", "attr", "title", "url", "count", "box", "styles"}
+OWN_COMMANDS = {"close", "batch", "switch", "show"}
 # With the saved sign-ins, each one can print them, copy them out or wipe them.
 SIGN_IN_VERBS = {"cookies", "storage", "auth", "batch", "network"}
 PICTURES = {"screenshot", "pdf", "record"}
 POINTER = {"click", "dblclick", "hover", "check", "uncheck"}
-OPEN = {"open", "goto", "navigate"}
+OPEN = {"open"}
 # agent-browser's files that describe only a running daemon; its .target, .settings and .lock outlive it.
 DAEMON_FILES = ("sock", "port", "pid", "version", "config", "stream", "engine", "provider", "extensions")
 # Seconds a new daemon may take between making its socket and listening on it.
 DAEMON_START = 60
 HUNG = "tab is not responding"
-CAN_ASK = POINTER | OPEN | {"press", "select", "fill", "type", "find", "eval", "batch", "reload", "keyboard", "mouse"}
+# Read as the caller wrote the word, so `key` and `goto` keep the take-back they had.
+CAN_ASK = POINTER | {"open", "goto", "navigate", "press", "select", "fill", "type", "find", "eval", "batch", "reload", "keyboard", "mouse"}
 
 REF = re.compile(r"@?e\d+")
 MARK = "data-use-browser"
@@ -74,6 +100,56 @@ def fail(message, code=2):
     sys.stdout.flush()
     print(f"use-browser: {message}", file=sys.stderr)
     sys.exit(code)
+
+
+Command = namedtuple("Command", "tokens name operands places flags")
+
+
+def read_command(tokens):
+    """The command as agent-browser will read it: its name, and its operands with their places in `tokens`.
+
+    agent-browser strips its global flags up to the first `--` that has something after it, then reads `--` itself.
+    """
+    if not tokens or not tokens[0]:
+        fail("give a command.")
+    if tokens[0].startswith("-"):
+        fail(f"put {tokens[0]} after the command.")
+    name = OTHER_NAMES.get(tokens[0], tokens[0])
+    cut = next((i for i, t in enumerate(tokens[:-1]) if i and t == "--"), len(tokens))
+    operands, places, flags, state, i = [], [], [], False, 1
+    while i < len(tokens):
+        token, flag = tokens[i], tokens[i].split("=", 1)[0]
+        if i == cut:
+            pass
+        elif i > cut:
+            operands.append(token)
+            places.append(i)
+        elif flag in OWN_FLAGS:
+            fail(f"put {flag} before the command.")
+        elif name == "wait" and token == "--state":
+            if state or i + 1 >= len(tokens) or tokens[i + 1] not in WAIT_STATES:
+                fail("--state takes visible, hidden, attached or detached, once, after `wait`.")
+            state = True
+            operands += tokens[i:i + 2]
+            places += [i, i + 1]
+            i += 1
+        elif flag in SHAPING_BOOL and token == flag:
+            flags.append(token)
+            i += tokens[i + 1:i + 2] in (["true"], ["false"])
+        elif flag in SHAPING_VALUE and token == flag:
+            if i + 1 >= len(tokens) or tokens[i + 1].startswith("-"):
+                fail(f"{token} needs a value.")
+            flags.append(token)
+            i += 1
+        elif token in ("--help", "-h"):
+            pass
+        elif flag in GLOBAL_FLAGS:
+            fail(f"{flag} is not for you to set: this script picks the browser. Use --chrome, --signed-in or --safari.")
+        else:
+            operands.append(token)
+            places.append(i)
+        i += 1
+    return Command(tokens, name, operands, places, flags)
 
 
 def find_chrome():
@@ -277,7 +353,7 @@ def holding(browser, command):
         if browser.session in sessions:
             if not holder.exists() or holder.read_text() != browser.owner:
                 fail("another agent is using the user's sign-ins. They are free when it runs `close`, or after 10 minutes without a command.", 1)
-        elif command[0] not in OPEN | {"close"}:
+        elif command.name not in OPEN | {"close"}:
             fail("no signed-in page is open. Start with `open`.", 1)
         holder.write_text(browser.owner)
         yield
@@ -287,9 +363,13 @@ def way_out(browser, what):
     return f"{what} with --signed-in --chrome" if browser.lane == "signed" else f"run `switch`, then {what} with --chrome"
 
 
-def pointer_on_lightpanda(browser, action, target, rest):
+def pointer_on_lightpanda(browser, command):
     """agent-browser checks a ref's click with DOM.getNodeForLocation, which Lightpanda lacks; a selector's click it checks in the page."""
-    selector = target
+    action, tokens = command.name, list(command.tokens)
+    at = command.places[0]
+    target = selector = tokens[at]
+    if action in ("check", "uncheck") and target.split("=", 1)[0] in GLOBAL_FLAGS:
+        fail(f"`{target}` is a flag of agent-browser, not something to {action}.")
     by_ref = REF.fullmatch(target)
     if by_ref:
         browser.ask("eval", MARK_JS)
@@ -300,11 +380,12 @@ def pointer_on_lightpanda(browser, action, target, rest):
                 fail(f"cannot reach {target}. Take a new snapshot. If it is still listed, it sits in an iframe or a web component, "
                      f"where Lightpanda cannot click: {way_out(browser, 'do it')}.", 1)
             selector = f"[{MARK}='{mark}']"
+        tokens[at] = selector
         if action in ("check", "uncheck"):
             if browser.ask("is", "checked", selector).get("checked") == (action == "check"):
                 return subprocess.CompletedProcess([], 0, f"already {action}ed\n", "")
-            action = "click"
-        done = browser.run(action, selector, *rest, capture=True)
+            tokens[0] = "click"
+        done = browser.run(*tokens, capture=True)
         done.stdout, done.stderr = done.stdout.replace(selector, target), done.stderr.replace(selector, target)
         return done
     finally:
@@ -313,15 +394,14 @@ def pointer_on_lightpanda(browser, action, target, rest):
 
 
 def run_light(browser, command, yes):
-    verb = command[0]
-    if verb in PICTURES:
+    if command.name in PICTURES:
         fail(f"Lightpanda draws only text, so its pictures mislead. Instead, {way_out(browser, 'take it')}.")
     if yes:
         browser.ask("eval", "window.top.__useBrowserYes = true")
-    if verb in POINTER and len(command) > 1:
-        done = pointer_on_lightpanda(browser, verb, command[1], command[2:])
+    if command.name in POINTER and command.operands:
+        done = pointer_on_lightpanda(browser, command)
     else:
-        done = browser.run(*command, capture=True)
+        done = browser.run(*command.tokens, capture=True)
     sys.stdout.write(done.stdout)
     sys.stderr.write(done.stderr)
     if "restore: load_failed" in done.stderr:
@@ -330,7 +410,7 @@ def run_light(browser, command, yes):
              "they are in ~/.agent-browser/sessions, and removing that file starts again with every site signed out.", 1)
     if "getNodeForLocation" in done.stderr + done.stdout:
         fail(f"Lightpanda cannot do that click. Use a ref from `snapshot -i`; inside an iframe, {way_out(browser, 'do it')}.", 1)
-    blocked = browser.ask("eval", TAKE_BLOCKED_JS).get("result") if verb in CAN_ASK else ""
+    blocked = browser.ask("eval", TAKE_BLOCKED_JS).get("result") if command.tokens[0] in CAN_ASK else ""
     if blocked:
         how = "To say yes, repeat that command with --yes. If it is blocked again" if blocked.startswith("confirm") else "To answer it"
         fail(f"the page asked [{blocked}] and nothing was confirmed. {how}, {way_out(browser, 'do it')}.", 3)
@@ -359,7 +439,7 @@ class SignedTab:
         bound = self.bound()
         if bound in {tab["targetId"] for tab in self.tabs()}:
             return
-        if bound and command[0] not in OPEN:
+        if bound and command.name not in OPEN:
             fail("your tab was closed. Open the page again with `open`.", 1)
         self.browser.run("close", capture=True)
         # The tab may be gone while the first one and its popups are not, and nothing else would close them.
@@ -381,7 +461,7 @@ class SignedTab:
         with contextlib.suppress(OSError):
             debug_chrome(f"close/{bound}", self.browser.port)
         self.binding.unlink(missing_ok=True)
-        self.ready(["open"])
+        self.ready(Command(["open"], "open", [], [], []))
         self.browser.must("open", url)
         return url
 
@@ -395,6 +475,15 @@ class SignedTab:
         for _ in tabs:
             ours |= {tab["targetId"] for tab in tabs if tab.get("openerId") in ours}
         return ours & {tab["targetId"] for tab in tabs}
+
+    def listing(self, as_json):
+        ours = self.ours()
+        tabs = [{"targetId": tab["targetId"], "url": tab["url"]} for tab in self.tabs() if tab["targetId"] in ours]
+        if as_json:
+            print(json.dumps({"tabs": tabs}))
+        else:
+            for tab in tabs:
+                print(tab["targetId"], tab["url"])
 
     def close_ours(self):
         for tab in self.ours():
@@ -413,22 +502,20 @@ class SignedTab:
 
 def run_chrome(browser, command, yes):
     if browser.lane == "debug":
-        if command[:2] == ["tab", "new"]:
-            fail("a new tab would take the user's screen. Use `open` in this one, or `--agent NAME` for a second.")
         tab = SignedTab(browser)
         tab.ready(command)
-        done = browser.run(*command, capture=True)
+        done = browser.run(*command.tokens, capture=True)
         sys.stdout.write(done.stdout)
         sys.stderr.write(done.stderr)
         if HUNG in done.stdout + done.stderr:
             url = tab.reopen()
-            if command[0] not in OPEN:
+            if command.name not in OPEN:
                 fail(f"the tab stopped answering, so it was closed and {url} opened in a new one. "
                      "Take a new snapshot and repeat the command.", 1)
-            done = browser.run(*command)
+            done = browser.run(*command.tokens)
         code = done.returncode
     else:
-        code = browser.run(*command).returncode
+        code = browser.run(*command.tokens).returncode
     if yes:
         box = browser.ask("dialog", "status")
         if box.get("hasDialog"):
@@ -475,6 +562,31 @@ def show(browser_of, args):
     return subprocess.run(["open", *(["-a", "Safari"] if where else []), url]).returncode
 
 
+def only_listed(lane, command):
+    name, operands, tokens = command.name, command.operands, command.tokens
+    if name not in PAGE_COMMANDS | PICTURES | OWN_COMMANDS | {"tab", "dialog"}:
+        fail(f"`{tokens[0]}` is not a command this script runs.")
+    if name == "get" and (not operands or operands[0] not in GET_KINDS or "cdp-url" in tokens):
+        fail(f"`get` reads {', '.join(sorted(GET_KINDS))}, and nothing else.")
+    if name == "close" and operands:
+        fail(f"`{' '.join(tokens)}`: `close` takes no operand.")
+    if name == "dialog" and (lane in ("light", "signed") or operands not in (["status"], ["dismiss"])):
+        fail("`dialog` takes `status` or `dismiss`, in Chrome. Saying yes to a box is `--yes`.")
+    if lane != "debug":
+        return
+    if name == "tab" and operands not in ([], ["list"]):
+        if operands[:1] == ["new"]:
+            fail("a new tab would take the user's screen. Use `open` in this one, or `--agent NAME` for a second.")
+        fail("agent-browser's tabs include the user's. `tab` lists your own, and `open` works in your tab.")
+    if name in ("click", "dblclick"):
+        for at, token in enumerate(tokens):
+            if token in ("--new-tab", "--modifiers") or token.startswith(("--modifiers=", "--button=")) or \
+                    (token == "--button" and tokens[at + 1:at + 2] not in (["left"], ["right"], ["back"], ["forward"])):
+                fail("that would open a tab or a window in the user's Chrome. A plain click, or `--button left|right`, works.")
+    if name == "mouse" and "middle" in operands:
+        fail("a middle click would open a tab in the user's Chrome.")
+
+
 def main():
     args, picked, agent, yes = sys.argv[1:], set(), "", False
     while args and args[0] in OWN_FLAGS:
@@ -494,43 +606,41 @@ def main():
     if not args or args[0] in ("-h", "--help"):
         print(__doc__.strip())
         sys.exit(0 if args else 2)
-    flags = {a.split("=", 1)[0] for a in args}
-    if late := sorted(flags & OWN_FLAGS):
-        fail(f"put {late[0]} before the command.")
-    if refused := sorted(flags & REFUSED_FLAGS):
-        fail(f"{refused[0]} is not for you to set: this script picks the browser. Use --chrome, --signed-in or --safari.")
-    if args[0].startswith("-"):
-        fail(f"put {args[0]} after the command.")
-    if args[0] == "state":
+    command = read_command(args)
+    if command.name == "state":
         fail("`state` can copy or delete the user's saved sign-ins, whatever the browser.")
-    if args[0] == "connect" or (args[0] == "close" and "--all" in args):
+    if command.name == "connect" or (command.name == "close" and "--all" in args):
         fail(f"`{' '.join(args)}` would touch another agent's browser.")
     if not shutil.which("agent-browser"):
         fail("agent-browser is not on PATH.")
 
-    if args[0] == "switch":
+    if command.name == "switch":
         if lane != "light":
             fail("`switch` moves a page without sign-ins. For a signed-in one, open its address with --signed-in --chrome.")
         sys.exit(switch(agent))
-    if args[0] == "show":
+    if command.name == "show":
         sys.exit(show(lambda: fail("with --signed-in, give `show` the address.") if lane == "signed" else Browser(lane, agent), args[1:]))
-    if lane == "signed" and args[0] in SIGN_IN_VERBS:
-        fail(f"`{args[0]}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in.")
+    if lane == "signed" and command.name in SIGN_IN_VERBS:
+        fail(f"`{command.name}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in.")
     if lane == "debug" and sys.platform != "darwin":
-        if args[0] == "chrome_up":
+        if command.name == "chrome_up":
             fail("the signed-in Chrome is a service that is always on. There is nothing to start.")
-        if args[0] in SIGN_IN_VERBS:
-            fail(f"`{args[0]}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in --chrome.")
+        if command.name in SIGN_IN_VERBS:
+            fail(f"`{command.name}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in --chrome.")
+    only_listed(lane, command)
     if sys.platform != "darwin":
         if lane == "signed":
             fail("on Linux the sandbox ends this browser with each command, so its page and new sign-ins are lost. "
                  "Use --signed-in --chrome, whose sign-ins persist.")
         clear_dead_daemons()
     browser = Browser(lane, agent)
-    with holding(browser, args) if lane == "signed" else contextlib.nullcontext():
-        if args[0] == "close":
+    with holding(browser, command) if lane == "signed" else contextlib.nullcontext():
+        if lane == "debug" and command.name == "tab":
+            SignedTab(browser).listing("--json" in command.flags)
+            sys.exit(0)
+        if command.name == "close":
             sys.exit(SignedTab(browser).close() if lane == "debug" else browser.run("close").returncode)
-        sys.exit((run_light if lane in ("light", "signed") else run_chrome)(browser, args, yes))
+        sys.exit((run_light if lane in ("light", "signed") else run_chrome)(browser, command, yes))
 
 
 if __name__ == "__main__":
