@@ -47,5 +47,14 @@ class MissingUvxTests(unittest.TestCase):
         self.assertIn("uv", err.getvalue())
 
 
+class ResultTextTests(unittest.TestCase):
+    def test_a_result_prints_its_text_items_on_separate_lines(self):
+        result = {"content": [{"type": "text", "text": "one"}, {"type": "image", "data": "x"},
+                              {"type": "text", "text": "two"}]}
+        with mock.patch.object(gw, "emit_text") as emit:
+            gw.emit_result("docs", result)
+        emit.assert_called_once_with("docs", "one\ntwo")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

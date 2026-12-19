@@ -103,7 +103,7 @@ def emit_to(
     path = out_dir / f"{stamp}-{_safe_label(label)}.json"
     path.write_text(body, encoding="utf-8")
     head = body[:PREVIEW_CHARS]
-    print(f"# {label}: {len(body)} bytes, saved to {path}")
+    print(f"# {label}: {len(body.encode())} bytes, saved to {path}")
     print("# first 1500 chars below; read the file for the rest\n")
     print(head)
     if not head.endswith("\n"):

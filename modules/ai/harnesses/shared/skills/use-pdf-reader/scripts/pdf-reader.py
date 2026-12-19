@@ -33,7 +33,7 @@ MCP_STARTUP_TIMEOUT = 30  # seconds to wait for the initialize response
 MCP_CALL_TIMEOUT = 120    # seconds per tool call (PDFs can be large)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
-from mcp_stdio import MCPClient  # noqa: E402
+from mcp_stdio import MCPClient, result_text  # noqa: E402
 
 
 def find_server() -> list[str]:
@@ -75,16 +75,6 @@ def emit_text(label: str, text: str) -> None:
 
 def emit_json(label: str, data: dict | list) -> None:
     emit_text(label, json.dumps(data, indent=2, ensure_ascii=False))
-
-
-def extract_text_content(result: dict) -> str:
-    """Extract all text items from a tools/call result, concatenated."""
-    content = result.get("content", [])
-    parts: list[str] = []
-    for item in content:
-        if item.get("type") == "text":
-            parts.append(item.get("text", ""))
-    return "\n".join(parts)
 
 
 def is_url(value: str) -> bool:
@@ -154,7 +144,7 @@ def cmd_read(client: MCPClient, args) -> None:
         tool_args["include_page_count"] = True
 
     result = client.call_tool("read_pdf", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("read", text)
     else:
@@ -168,7 +158,7 @@ def cmd_raw(client: MCPClient, args) -> None:
     except json.JSONDecodeError as e:
         sys.exit(f"--args must be valid JSON: {e}")
     result = client.call_tool(args.tool, tool_args if tool_args else None)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text(f"raw-{args.tool}", text)
     else:

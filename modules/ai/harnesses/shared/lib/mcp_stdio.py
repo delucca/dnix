@@ -44,6 +44,11 @@ _STDERR_TAIL_CHUNKS = 64
 _STDERR_CHUNK = 4096
 
 
+def result_text(result: dict) -> str:
+    """The text items of a tools/call result, joined by newlines."""
+    return "\n".join(item.get("text", "") for item in result.get("content", []) if item.get("type") == "text")
+
+
 class MCPClient:
     """Minimal JSON-RPC 2.0 stdio client. One instance per skill invocation.
 
@@ -216,8 +221,7 @@ class MCPClient:
         params: dict = {"name": name, "arguments": arguments or {}}
         result = self._request("tools/call", params=params, timeout=timeout)
         if raise_on_error and result.get("isError"):
-            text = "\n".join(item.get("text", "") for item in result.get("content", []) if item.get("type") == "text")
-            raise RuntimeError(text or json.dumps(result))
+            raise RuntimeError(result_text(result) or json.dumps(result))
         return result
 
     def close(self) -> None:

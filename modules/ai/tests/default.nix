@@ -184,6 +184,10 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/lib/tests/test_credential.py ${shared}/lib 2>&1 | tee $out
   '';
 
+  ai-emit = pkgs.runCommand "ai-emit" { } ''
+    ${pkgs.python3}/bin/python3 ${shared}/lib/tests/test_emit.py ${shared}/lib 2>&1 | tee $out
+  '';
+
   ai-mcp-stdio = pkgs.runCommand "ai-mcp-stdio" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/lib/tests/test_mcp_stdio.py ${shared}/lib 2>&1 | tee $out
   '';

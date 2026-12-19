@@ -35,7 +35,7 @@ MCP_CALL_TIMEOUT = 180     # seconds per tool call (research/indexing are slow)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 import credential  # noqa: E402
-from mcp_stdio import MCPClient  # noqa: E402
+from mcp_stdio import MCPClient, result_text  # noqa: E402
 
 
 def find_uvx() -> str:
@@ -82,16 +82,6 @@ def emit_text(label: str, text: str) -> None:
 
 def emit_json(label: str, data: dict | list) -> None:
     emit_text(label, json.dumps(data, indent=2, ensure_ascii=False))
-
-
-def extract_text_content(result: dict) -> str:
-    """Extract all text items from a tools/call result, concatenated."""
-    content = result.get("content", [])
-    parts: list[str] = []
-    for item in content:
-        if item.get("type") == "text":
-            parts.append(item.get("text", ""))
-    return "\n".join(parts)
 
 
 RESOURCE_TYPES = {"repo": "repository", "docs": "documentation", "paper": "research_paper"}
@@ -141,7 +131,7 @@ def cmd_index(client: MCPClient, args) -> None:
     if args.branch:
         tool_args["branch"] = args.branch
     result = client.call_tool("index", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("index", text)
     else:
@@ -160,7 +150,7 @@ def cmd_search(client: MCPClient, args) -> None:
     if args.mode:
         tool_args["search_mode"] = args.mode
     result = client.call_tool("search", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("search", text)
     else:
@@ -181,7 +171,7 @@ def cmd_manage(client: MCPClient, args) -> None:
     if args.limit:
         tool_args["limit"] = args.limit
     result = client.call_tool("manage_resource", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("manage", text)
     else:
@@ -198,7 +188,7 @@ def cmd_read(client: MCPClient, args) -> None:
     if args.end:
         tool_args["end_line"] = args.end
     result = client.call_tool("nia_read", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("read", text)
     else:
@@ -220,7 +210,7 @@ def cmd_grep(client: MCPClient, args) -> None:
     if args.case_sensitive:
         tool_args["case_sensitive"] = True
     result = client.call_tool("nia_grep", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("grep", text)
     else:
@@ -239,7 +229,7 @@ def cmd_explore(client: MCPClient, args) -> None:
     if args.path:
         tool_args["path"] = args.path
     result = client.call_tool("nia_explore", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("explore", text)
     else:
@@ -260,7 +250,7 @@ def cmd_research(client: MCPClient, args) -> None:
     if sources:
         tool_args["data_sources"] = sources
     result = client.call_tool("nia_research", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("research", text)
     else:
@@ -282,7 +272,7 @@ def cmd_context(client: MCPClient, args) -> None:
     if tags:
         tool_args["tags"] = tags
     result = client.call_tool("context", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("context", text)
     else:
@@ -299,7 +289,7 @@ def cmd_advisor(client: MCPClient, args) -> None:
     if args.format:
         tool_args["output_format"] = args.format
     result = client.call_tool("nia_advisor", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("advisor", text)
     else:
@@ -317,7 +307,7 @@ def cmd_tracer(client: MCPClient, args) -> None:
     if repos:
         tool_args["repositories"] = repos
     result = client.call_tool("tracer", tool_args)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text("tracer", text)
     else:
@@ -331,7 +321,7 @@ def cmd_raw(client: MCPClient, args) -> None:
     except json.JSONDecodeError as e:
         sys.exit(f"--args must be valid JSON: {e}")
     result = client.call_tool(args.tool, tool_args if tool_args else None)
-    text = extract_text_content(result)
+    text = result_text(result)
     if text:
         emit_text(f"raw-{args.tool}", text)
     else:

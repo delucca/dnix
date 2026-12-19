@@ -146,5 +146,15 @@ class CommandTests(unittest.TestCase):
         self.assertNotIn("| sh", err.getvalue())
 
 
+class ResultTextTests(unittest.TestCase):
+    def test_a_result_prints_its_text_items_on_separate_lines(self):
+        result = {"content": [{"type": "text", "text": "one"}, {"type": "image", "data": "x"},
+                              {"type": "text", "text": "two"}]}
+        with mock.patch.object(Recorder.Client, "call_tool", return_value=result), \
+                mock.patch.object(nia, "emit_text") as emit:
+            run("index", "https://example.com/a", "--type", "repo")
+        emit.assert_called_once_with("index", "one\ntwo")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

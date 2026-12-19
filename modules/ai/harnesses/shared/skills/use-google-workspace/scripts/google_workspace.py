@@ -53,7 +53,7 @@ MCP_AUTH_TIMEOUT = int(os.environ.get("GW_AUTH_TIMEOUT", "600"))  # first-run co
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 import credential  # noqa: E402
-from mcp_stdio import MCPClient  # noqa: E402
+from mcp_stdio import MCPClient, result_text  # noqa: E402
 
 
 def find_uvx() -> str:
@@ -132,15 +132,6 @@ def emit_json(label: str, data) -> None:
     emit_text(label, json.dumps(data, indent=2, ensure_ascii=False))
 
 
-def extract_text_content(result: dict) -> str:
-    """Concatenate all text items from a tools/call result."""
-    parts: list[str] = []
-    for item in result.get("content", []):
-        if item.get("type") == "text":
-            parts.append(item.get("text", ""))
-    return "\n".join(parts)
-
-
 # workspace-mcp answers an expired token with a normal (non-error) text result:
 # this block, carrying the authorization URL.
 AUTH_PROMPT_MARKER = "ACTION REQUIRED"
@@ -159,7 +150,7 @@ def exit_needs_auth() -> None:
 
 
 def emit_result(label: str, result: dict) -> None:
-    text = extract_text_content(result)
+    text = result_text(result)
     if text and is_auth_prompt(text):
         exit_needs_auth()
     if text:
@@ -367,7 +358,7 @@ def cmd_auth(args) -> None:
         for tool, tool_args in AUTH_PROBES:
             try:
                 result = client.call_tool(tool, with_email(tool_args), timeout=MCP_AUTH_TIMEOUT)
-                payload = extract_text_content(result)
+                payload = result_text(result)
             except RuntimeError as e:
                 payload = str(e)
             url = find_auth_url(payload)
