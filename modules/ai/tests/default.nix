@@ -233,6 +233,10 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-proxmox/tests/test_proxmox.py ${shared} 2>&1 | tee $out
   '';
 
+  ai-use-notion = pkgs.runCommand "ai-use-notion" { } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-notion/tests/test_notion.py ${shared} 2>&1 | tee $out
+  '';
+
   ai-use-whatsapp = pkgs.runCommand "ai-use-whatsapp" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-whatsapp/tests/test_whatsapp.py ${shared} 2>&1 | tee $out
   '';

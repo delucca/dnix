@@ -2,7 +2,7 @@
 name: use-notion
 description: Reads and writes Notion pages, databases and comments across several workspaces. Use for a Notion page or URL, searching a workspace, querying a database, drafting a page. NOT for the library (bilbo:reference) or Google Docs (use-google-workspace).
 allowed-tools: Bash(uv run *), Read
-argument-hint: "[accounts|search|read|db|query|create|update|comment|raw] [args]"
+argument-hint: "[accounts|search|read|export|db|query|create|update|comment|raw] [args]"
 ---
 
 # use-notion — Notion across several workspaces, on demand
@@ -43,7 +43,7 @@ same either way; the transport is a property of the profile, not of the command.
 | `transport` | Auth | Covers | Use when |
 |---|---|---|---|
 | `local` (default) | integration token | everything, read + write | you can create an integration and connect it |
-| `browser` | your logged-in Chrome session | `search`, `read` only | Notion permits no token for your role |
+| `browser` | your logged-in Chrome session | `search`, `read`, `export` | Notion permits no token for your role |
 | `auto` | local, falling back to browser | per whichever answers | a profile that may have a token later |
 
 **Why a second transport exists.** Notion gates its integration platform by role
@@ -125,6 +125,22 @@ uv run $SCRIPT read abc123... --transcript
 Returns Notion-flavored Markdown, which is far cheaper in tokens than block JSON
 and is the same text `update --edit` matches against. `--transcript` expands
 meeting-note transcripts, which are otherwise a placeholder link.
+
+### export — a page and its subpages as Markdown files
+
+```bash
+uv run $SCRIPT export <root> --out <folder> [--depth 3] [--assets]
+```
+
+Writes one `.md` file per page into `--out`, following child pages down `--depth`
+levels (default 3), and prints a summary: pages written, total size, how many carry
+a `[[truncated: ...]]` note, assets, and every page or asset that was skipped. A page
+that cannot be read is skipped and listed; an unreadable root is an error. `--assets`
+saves `file.notion.com` files under `assets/` and points the page at them.
+
+On `local`, child pages directly under a page are followed; one inside a toggle or a
+column is not, and links between pages stay Notion links. On `browser`, links between
+exported pages become file links.
 
 ### db and query — databases
 
@@ -259,14 +275,15 @@ reader finds it.
   `next_cursor` up to `--limit`.
 - **Output over 4 KB spills** to `~/.cache/notion-cm/` and prints the path plus
   the first 1500 characters. Read the file if the rest matters.
-- **`search` and `read` are the whole browser transport.** `db`, `query`, `props`,
+- **`search`, `read` and `export` are the whole browser transport.** `db`, `query`, `props`,
   `comments`, `users` and every write need `transport = "local"`; on a browser
   profile they exit with that message rather than failing obscurely.
 - **A browser profile needs no token at all.** Its settings entry is just
   `accounts.<name>.transport = "browser"`.
 - **Notion may sunset the local server** in favor of the hosted one. If the pinned
   version stops working, the fallback is the hosted OAuth server — a transport
-  change inside `notion.py`, not a rewrite of this skill.
+  change inside `notion.py`, not a rewrite of this skill. `scripts/notion_oauth.py` is a
+  standalone sign-in client for it; nothing here uses its tokens yet.
 
 ## Dependencies
 

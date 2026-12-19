@@ -6,9 +6,9 @@
 """
 notion_oauth.py -- OAuth client for Notion's hosted MCP (https://mcp.notion.com/mcp).
 
-The fallback transport for a workspace where an admin has disabled member-created
-integrations, which is what blocks the local server's NOTION_TOKEN path. OAuth
-authorizes the USER rather than an integration, so no integration has to exist.
+A standalone sign-in client for Notion's hosted server; no transport of notion.py reads
+its tokens. OAuth authorizes the USER rather than an integration, so no integration
+has to exist.
 
 Notion's authorization server advertises dynamic client registration (RFC 7591)
 and refresh_token grants, so this registers itself once, runs one browser consent,

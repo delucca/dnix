@@ -130,6 +130,9 @@ def load_browser_transport():
     return mod
 
 
+TRUNCATED_NOTE = "[[truncated: Notion cut this page at its block limit; "
+
+
 class LocalTransport:
     """The supported path: integration token through the local MCP server."""
 
@@ -155,7 +158,21 @@ class LocalTransport:
             sys.exit(f"Notion error: {extract_text(r)}")
         payload = result_payload(r)
         raise_if_notion_error(payload)
+        if isinstance(payload, dict) and isinstance(payload.get("markdown"), str):
+            md = payload["markdown"]
+            if payload.get("truncated"):
+                missing = len(payload.get("unknown_block_ids") or [])
+                md = (f"{md.rstrip()}\n\n{TRUNCATED_NOTE}{missing} block(s) not rendered]]\n")
+            return md
         return payload if isinstance(payload, str) else json.dumps(payload, indent=2)
+
+    def child_pages(self, page_id: str) -> list[str]:
+        """Ids of the child_page blocks directly under a page."""
+        blocks = paginate(self._n, "API-get-block-children",
+                          {"block_id": to_id(page_id), "page_size": 100}, "children", None)
+        if not isinstance(blocks, list):
+            return []
+        return [b["id"].lower() for b in blocks if b.get("type") == "child_page" and b.get("id")]
 
     def search(self, query: str, limit: int = 25, obj_type: str | None = None,
                oldest_first: bool = False) -> list[dict]:
@@ -353,7 +370,7 @@ def with_client(fn):
             client.close()
             sys.exit(f"`{args.cmd}` is not available on the {client.name} transport "
                      f"for account {name!r}.\n"
-                     "That transport covers `search` and `read` only; the rest needs an "
+                     "That transport covers `search`, `read` and `export` only; the rest needs an "
                      "integration token (transport = \"local\").")
         try:
             return fn(client, args)
@@ -797,12 +814,10 @@ def cmd_raw(args) -> None:
     write_command(lambda a: (action or f"call {a.tool}", run))(args)
 
 
-# The renderer emits page/database references as a stable machine-readable
+# The browser renderer emits page/database references as a machine-readable
 # sentinel, `[[page]] Title `<dashed-uuid>``, both as whole-line child markers
-# and inline mentions. Discovering children and rewriting cross-links both key
-# off this sentinel -- NOT off prose -- so the walk stays robust and works on any
-# transport whose read_markdown emits it. (The ideal is a transport child_pages()
-# method; until every transport has one, the sentinel is the portable contract.)
+# and inline mentions. A transport without child_pages() has its children found,
+# and every transport has its cross-links rewritten, off this sentinel.
 PAGE_TOKEN = re.compile(
     r"\[\[(page|database)\]\]\s*(.*?)\s*`([0-9a-fA-F][0-9a-fA-F-]{30,36})`")
 
@@ -898,20 +913,25 @@ def _asset_name(url: str, data: bytes) -> str:
 def _download_assets(pages: dict, transport, out_dir: Path) -> dict:
     """Download every file.notion.com asset once, rewrite links to assets/<name>.
 
-    Returns a summary {downloaded, failed, urls_failed}. A failed download leaves
+    Returns a summary {downloaded, failed, urls_failed}, the last a list of (url, reason). A failed download leaves
     the original URL in place (never a truncated file, never a silent drop).
     """
-    fetch = getattr(transport, "fetch_asset", None)  # transport may own auth'd fetch
+    fetch = getattr(transport, "fetch_asset", None)  # a transport that owns the auth'd fetch is the only fetcher
     assets_dir = out_dir / "assets"
     urls = {u for p in pages.values() for u in ASSET_URL.findall(p["markdown"])}
     resolved: dict = {}
     failed: list = []
     for url in sorted(urls):
-        data = fetch(url) if callable(fetch) else None
-        if data is None:
+        if callable(fetch):
+            try:
+                data = fetch(url)
+            except Exception as e:
+                failed.append((url, (str(e).splitlines() or [type(e).__name__])[0]))
+                continue
+        else:
             data = _http_download(url)
         if not data:
-            failed.append(url)
+            failed.append((url, "no data"))
             continue
         assets_dir.mkdir(parents=True, exist_ok=True)
         name = _asset_name(url, data)
@@ -926,6 +946,18 @@ def _download_assets(pages: dict, transport, out_dir: Path) -> dict:
     return {"downloaded": len(resolved), "failed": len(failed), "urls_failed": failed}
 
 
+def _children(transport, page_id: str, md: str, skipped: list) -> list[str]:
+    """The page's child ids; a listing that fails is recorded and the page is kept."""
+    lister = getattr(transport, "child_pages", None)
+    if not callable(lister):
+        return _child_ids(md)
+    try:
+        return lister(page_id)
+    except (SystemExit, Exception) as e:
+        skipped.append((f"{page_id} (children)", (str(e).splitlines() or [type(e).__name__])[0][:120]))
+        return []
+
+
 def cmd_export(args) -> None:
     """Walk a page subtree and write one Markdown file per page, links rewired local."""
     out_dir = Path(args.out).expanduser().resolve()
@@ -934,6 +966,7 @@ def cmd_export(args) -> None:
 
     pages: dict = {}       # id -> {id, title, markdown, children}
     skipped: list = []     # (id, reason)
+    asset_summary = {"downloaded": 0, "failed": 0, "urls_failed": []}
     try:
         root_id = to_id(args.root)
         queue = [(root_id, 0)]
@@ -946,8 +979,11 @@ def cmd_export(args) -> None:
                 try:
                     md = t.read_markdown(pid)
                     break
-                except SystemExit:
-                    raise
+                except SystemExit as e:
+                    if pid == root_id:
+                        raise
+                    skipped.append((pid, (str(e).splitlines() or ["exited"])[0][:120]))
+                    break
                 except Exception as e:
                     msg = str(e).splitlines()[0]
                     # A 429 is transient: a big walk trips Notion's rate limit, and
@@ -961,17 +997,15 @@ def cmd_export(args) -> None:
             if md is None:
                 continue
             title = _title_from_md(md, pid)
-            children = _child_ids(md)
+            children = _children(t, pid, md, skipped) if d < depth else []
             pages[pid] = {"id": pid, "title": title, "markdown": md, "children": children}
-            if d < depth:
-                for cid in children:
-                    if cid not in pages:
-                        queue.append((cid, d + 1))
-    finally:
+            for cid in children:
+                if cid not in pages:
+                    queue.append((cid, d + 1))
         # Assets need the transport's auth, so download before closing it.
-        asset_summary = {"downloaded": 0, "failed": 0, "urls_failed": []}
         if args.assets and pages:
             asset_summary = _download_assets(pages, t, out_dir)
+    finally:
         t.close()
 
     if not pages:
@@ -1008,11 +1042,14 @@ def cmd_export(args) -> None:
     lines = [f"export of {args.root!r} via {t.name} -> {out_dir}",
              f"  pages written: {len(pages)}",
              f"  total size:    {total_bytes:,} bytes"]
+    truncated = sum(1 for p in pages.values() if TRUNCATED_NOTE in p["markdown"])
+    if truncated:
+        lines.append(f"  truncated:     {truncated}")
     if args.assets:
         lines.append(f"  assets:        {asset_summary['downloaded']} downloaded, "
                      f"{asset_summary['failed']} failed")
-        for u in asset_summary["urls_failed"][:5]:
-            lines.append(f"    ! {u[:90]}")
+        for u, reason in asset_summary["urls_failed"][:5]:
+            lines.append(f"    ! {u[:90]}: {reason}")
     if skipped:
         lines.append(f"  skipped:       {len(skipped)}")
         for sid, reason in skipped[:10]:
