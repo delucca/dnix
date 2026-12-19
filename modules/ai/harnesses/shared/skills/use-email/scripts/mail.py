@@ -108,7 +108,7 @@ def tls_context() -> ssl.SSLContext:
     """Checks the server's certificate and name. A trust the person set is used as it is; only the build's default
     capath, when it finds no CA, is filled in by a distribution bundle."""
     context = ssl.create_default_context()
-    if os.environ.get("SSL_CERT_DIR") or os.environ.get("SSL_CERT_FILE"):
+    if any(v in os.environ for v in ("SSL_CERT_DIR", "SSL_CERT_FILE", "NIX_SSL_CERT_FILE")):
         return context
     if context.cert_store_stats()["x509_ca"] == 0 and not _has_hashed_certs(ssl.get_default_verify_paths().capath):
         bundle = next((b for b in CA_BUNDLES if os.path.isfile(b)), None)

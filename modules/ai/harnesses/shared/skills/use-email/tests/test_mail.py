@@ -410,7 +410,7 @@ class Handshake(unittest.TestCase):
             shutil.copy(self.dir / f"{ca}.pem", path / name)
         return path
 
-    def sign_in_by_default(self, capath, bundle, ca="ca1"):
+    def sign_in_by_default(self, capath, bundle, ca="ca1", env=None):
         """No SSL_CERT_* set: the build's own default capath is `capath` and finds no CA beyond it."""
         bare = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         bare.check_hostname = True
@@ -422,6 +422,7 @@ class Handshake(unittest.TestCase):
             os.environ.pop("SSL_CERT_FILE", None)
             os.environ.pop("SSL_CERT_DIR", None)
             os.environ.pop("NIX_SSL_CERT_FILE", None)
+            os.environ.update(env or {})
             return self.sign_in(cert_host="localhost", ca=None, bundles=(str(self.dir / f"{bundle}.pem"),), bare=True)
 
     def test_a_default_capath_of_unhashed_files_does_not_hide_the_bundle(self):
@@ -440,6 +441,13 @@ class Handshake(unittest.TestCase):
         code, err = self.sign_in_by_default(self.cert_dir(), "ca2")
         self.assertEqual(code, 1)
         self.assertIn("certificate", err)
+
+    def test_each_trust_variable_alone_stops_the_fallback_even_when_empty(self):
+        for name in ("SSL_CERT_DIR", "SSL_CERT_FILE", "NIX_SSL_CERT_FILE"):
+            for value in ("", "/dev/null"):
+                with self.subTest(name=name, value=value):
+                    code, err = self.sign_in_by_default(self.cert_dir("ca2", hashed=False), "ca1", env={name: value})
+                    self.assertEqual(code, 1, err)
 
     def test_an_explicit_empty_trust_is_not_widened(self):
         for extra in ({"SSL_CERT_FILE": "/dev/null", "SSL_CERT_DIR": str(self.cert_dir("ca2", hashed=False))},
