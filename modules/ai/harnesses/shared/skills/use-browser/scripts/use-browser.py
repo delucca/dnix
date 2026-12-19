@@ -94,6 +94,11 @@ CAN_ASK = POINTER | {"open", "goto", "navigate", "press", "select", "fill", "typ
 REF = re.compile(r"@?e\d+")
 # What agent-browser turns into an http(s) address by itself, such as `localhost:3000`, or leaves as written.
 WEB_PAGE = re.compile(r"(?i)https?://.+|about:blank|[a-z0-9.-]+(:\d+)?([/?#].*)?")
+SCHEME = re.compile(r"(?i)([a-z][a-z0-9+.-]*):")
+HOST_PORT = re.compile(r"(?i)[a-z0-9.-]+:\d+([/?#]|$)")
+# Schemes agent-browser keeps as written, and which reach the user's files, browser pages or code.
+NON_WEB = {"file", "chrome", "chrome-extension", "chrome-untrusted", "chrome-error", "devtools", "javascript", "data", "blob", "view-source",
+           "about", "filesystem", "ftp", "ws", "wss", "mailto", "tel"}
 MARK = "data-use-browser"
 MARK_JS = f"document.querySelectorAll('*').forEach((e, i) => e.setAttribute('{MARK}', i)); 0"
 UNMARK_JS = f"document.querySelectorAll('[{MARK}]').forEach((e) => e.removeAttribute('{MARK}')); 0"
@@ -194,6 +199,7 @@ def daemons_socket():
 
 
 def listening(sock):
+    """Whether a daemon answers on `sock`. Only a missing file or a refused connection mean it does not; any other answer stops the command."""
     with socket.socket(socket.AF_UNIX) as probe:
         # A listener whose queue is full makes a blocking connect wait for as long as its daemon lives. It is busy, not absent.
         probe.setblocking(False)
@@ -202,8 +208,10 @@ def listening(sock):
             return True
         except BlockingIOError:
             fail(BUSY, 1)
-        except OSError:
+        except (FileNotFoundError, ConnectionRefusedError):
             return False
+        except OSError as error:
+            fail(f"could not tell whether the browser's daemon is running ({error}). Try again.", 1)
 
 
 def start_outside(sock, session):
@@ -526,16 +534,17 @@ class SignedTab:
         self.browser.must("tab", "keep", "live")
 
     def disconnected(self):
-        """Whether no daemon of the session is attached to a tab: `close` said so, or the session is not running."""
+        """Whether no daemon of the session is attached to a tab: `close` said so, or nothing answers on the session's socket."""
         if self.browser.run("close", capture=True).returncode == 0:
             return True
-        sessions = live_sessions(self.browser)
-        return sessions is not None and self.browser.session not in sessions
+        return not listening(SOCKETS / f"{self.browser.session}.sock")
 
     def reopen(self):
         """Closes a tab that stopped answering and opens its page in a new one. Returns the page's address."""
         bound = self.guard()
         url = next((tab["url"] for tab in self.tabs() if tab["targetId"] == bound), "about:blank")
+        if not web_page(url):
+            url = "about:blank"
         with contextlib.suppress(OSError):
             debug_chrome(f"close/{bound}", self.browser.port)
         self.binding.unlink(missing_ok=True)
@@ -660,6 +669,14 @@ def page_url(lane, agent):
     return url if isinstance(url, str) else ""
 
 
+def web_page(url):
+    """Whether agent-browser would load `url` as a web page. A scheme is read first, so `file:1/..` is not the host `file` at port 1."""
+    scheme = SCHEME.match(url)
+    if scheme and (scheme[1].lower() in NON_WEB or not HOST_PORT.match(url)) and not url.lower().startswith(("http://", "https://")):
+        return url.lower() == "about:blank"
+    return bool(WEB_PAGE.fullmatch(url))
+
+
 def web_address(url):
     """Whether a browser can load `url`: an http(s) host with a valid port, or a file path."""
     if not url.isprintable() or any(c.isspace() for c in url):
@@ -685,7 +702,7 @@ def show(address, args):
     url = args[0] if args else address()
     if not web_address(url):
         fail("show needs an http, https or file URL.")
-    if url.startswith("file:") and not where:
+    if urllib.parse.urlsplit(url).scheme == "file" and not where:
         fail("`show` opens a file only with --in safari or --in chrome: without one the desktop opens it in whatever app owns it.")
     if sys.platform != "darwin":
         fail(f"there is no desktop here. Give the user the address: {url}", 1)
@@ -743,8 +760,9 @@ def only_listed(lane, command):
         fail("`dialog` takes `status` or `dismiss`, in Chrome. Saying yes to a box is `--yes`.")
     if lane != "debug":
         return
-    if name == "open" and operands and not WEB_PAGE.fullmatch(operands[0]):
-        fail("in the user's Chrome, `open` takes an http or https address, or about:blank.")
+    pages = operands[:1] if name in ("open", "a11y", "vitals") else operands[2:3] if name == "record" and operands[:1] == ["start"] else []
+    if pages and not web_page(pages[0]):
+        fail(f"in the user's Chrome, `{tokens[0]}` takes an http or https address, or about:blank.")
     if name == "tab" and operands not in ([], ["list"]):
         if operands[:1] == ["new"]:
             fail("a new tab would take the user's screen. Use `open` in this one, or `--agent NAME` for a second.")

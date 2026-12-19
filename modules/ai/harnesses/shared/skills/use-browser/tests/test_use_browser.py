@@ -192,11 +192,11 @@ class DebugChrome:
     """Stands in for the debug Chrome's tabs: id to the id of the tab that opened it."""
 
     def __init__(self, **tabs):
-        self.tabs, self.made, self.where, self.after_targets = tabs, 0, [], []
+        self.tabs, self.made, self.where, self.after_targets, self.urls = tabs, 0, [], [], {}
 
     def call(self, method, port=None, **params):
         if method == "Target.getTargets":
-            listed = {"targetInfos": [{"type": "page", "targetId": t, "url": f"http://{t}/", **({"openerId": o} if o else {})} for t, o in self.tabs.items()]}
+            listed = {"targetInfos": [{"type": "page", "targetId": t, "url": self.urls.get(t, f"http://{t}/"), **({"openerId": o} if o else {})} for t, o in self.tabs.items()]}
             hook = self.after_targets.pop(0) if self.after_targets else None
             if hook:
                 hook()
@@ -1177,10 +1177,15 @@ class UseBrowserTest(unittest.TestCase):
 
     def test_a_close_that_did_not_disconnect_replaces_nothing(self):
         session = self.session_of("--signed-in", "--chrome")
-        listed, made = {"session_list": {"sessions": [session]}}, self.chrome.made
+        made = self.chrome.made
+        daemon = socket.socket(socket.AF_UNIX)
+        self.addCleanup(daemon.close)
+        daemon.bind(str(ub.SOCKETS / f"{session}.sock"))
+        daemon.listen()
+        # The inventory does not list the session, but its socket answers.
         for binds in (False, True):
             self.chrome.tabs = {"users": None}
-            fake = Rebinding(close=(1, "denied"), **listed)
+            fake = Rebinding(close=(1, "denied"))
             if binds:
                 fake.bind(session, "users")
             code, _, err = run(fake, "--signed-in", "--chrome", "open", "http://a/")
@@ -1189,11 +1194,33 @@ class UseBrowserTest(unittest.TestCase):
             self.assertNotIn("tab keep live", fake.sent("debug"))
             self.assertEqual(fake.acted_on("users"), [])
             self.assertEqual(list(ub.SOCKETS.glob("*.target")), [])
-            for path in ub.SOCKETS.iterdir():
+            for path in ub.SOCKETS.glob("*.target"):
                 path.unlink()
+        daemon.close()
+        (ub.SOCKETS / f"{session}.sock").unlink()
         fake = Fake(close=(1, "no such session"))
         self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "http://a/")[0], 0)
         self.assertIn("tab keep live", fake.sent("debug"))
+
+    def test_a_probe_that_cannot_tell_is_not_an_absent_daemon(self):
+        session = self.session_of("--signed-in", "--chrome")
+        made = self.chrome.made
+        dead = socket.socket(socket.AF_UNIX)
+        dead.bind(str(ub.SOCKETS / f"{session}.sock"))
+        dead.close()
+
+        class Unsure(Saturated):
+            def connect(self, path):
+                raise error
+
+        for error in (PermissionError(13, "denied"), TimeoutError("slow"), OSError(5, "io")):
+            fake = Fake(close=(1, "denied"))
+            with patch.object(ub, "socket", types.SimpleNamespace(socket=Unsure, AF_UNIX=socket.AF_UNIX, create_connection=socket.create_connection)):
+                code, _, _ = run(fake, "--signed-in", "--chrome", "open", "http://a/")
+            self.assertEqual((code, self.chrome.made), (1, made), error)
+            self.assertNotIn("tab keep live", fake.sent("debug"))
+        fake = Fake(close=(1, "denied"))
+        self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "http://a/")[0], 0)
 
     def test_help_before_the_cut_is_forwarded_and_closes_nothing(self):
         for name in ("quit", "exit", "close"):
@@ -1272,15 +1299,59 @@ class UseBrowserTest(unittest.TestCase):
                 self.assertEqual(run(fake, "show", "file:///tmp/a.html", "--in", where)[0], 0)
             self.assertTrue(fake.calls, where)
 
-    def test_the_debug_chrome_opens_only_web_pages(self):
-        for url in ("file:///etc/passwd", "chrome://settings", "chrome-extension://x/y.html", "javascript:alert(1)", "data:text/html,x",
-                    "view-source:http://a/", "FILE:///etc/passwd", "ftp://a/"):
-            for verb in ("open", "goto", "navigate"):
+    def test_the_debug_chrome_loads_only_web_pages(self):
+        bad = ("file:///etc/passwd", "chrome://settings", "chrome-extension://x/y.html", "javascript:alert(1)", "data:text/html,x",
+               "view-source:http://a/", "FILE:///etc/passwd", "FiLe:1/../tmp/x", "file:1/../tmp/x", "blob:http://a/b", "about:config",
+               "ftp://a/", "Chrome://version", "foo:bar")
+        for url in bad:
+            for argv in (["open", url], ["goto", url], ["navigate", url], ["a11y", url], ["vitals", url], ["record", "start", "/tmp/a.webm", url]):
                 fake = Fake()
-                self.assertEqual((run(fake, "--signed-in", "--chrome", verb, url)[0], fake.calls, self.chrome.made), (2, [], 0), (verb, url))
-        for url in ("http://a/", "https://a/", "about:blank", "localhost:3000", "example.com/x?y=1"):
-            self.assertEqual(run(Fake(), "--signed-in", "--chrome", "open", url)[0], 0, url)
+                self.assertEqual((run(fake, "--signed-in", "--chrome", *argv)[0], fake.calls, self.chrome.made), (2, [], 0), argv)
+        for argv in (["open", "http://a/"], ["open", "HTTPS://a/"], ["open", "about:blank"], ["open", "localhost:3000"], ["open", "example.com/x?y=1"],
+                     ["a11y", "http://a/"], ["vitals", "http://a/"], ["vitals"], ["a11y"], ["record", "start", "/tmp/a.webm", "http://a/"],
+                     ["record", "stop"]):
+            self.assertEqual(run(Fake(), "--signed-in", "--chrome", *argv)[0], 0, argv)
         self.assertEqual(run(Fake(), "--chrome", "open", "file:///tmp/a.html")[0], 0)
+
+    def test_a_hung_tab_on_a_page_that_is_not_the_web_reopens_blank(self):
+        class Hung(Fake):
+            def __call__(self, command, **kw):
+                done = super().__call__(command, **kw)
+                if command[-1] == "hang":
+                    done.returncode, done.stderr = 1, "tab is not responding and did not recover after activation"
+                return done
+
+        fake = Hung()
+        run(fake, "--signed-in", "--chrome", "open", "http://a/")
+        self.chrome.urls["made1"] = "file:///etc/passwd"
+        self.assertEqual(run(fake, "--signed-in", "--chrome", "click", "hang")[0], 1)
+        self.assertEqual(fake.sent("debug")[-1], "open about:blank")
+
+    def test_show_decides_on_the_scheme_whatever_its_case(self):
+        for url in ("file:///tmp/a.command", "FiLe:///tmp/a.command", "FILE:///tmp/a.command"):
+            for how in ("given", "implicit"):
+                fake = Fake(get_url={"url": url})
+                self.assertEqual(run(fake, "show", *([url] if how == "given" else []))[0] != 0, True, (url, how))
+                self.assertEqual([c for c in fake.calls if c[0] == "open"], [], (url, how))
+
+    def test_show_dispatches_exactly_where_it_was_told(self):
+        popen = []
+        for url, where, expected in (("http://a/", None, ("open", ["http://a/"])), ("HTTPS://a/x", "safari", ("open", ["-a", "Safari", "HTTPS://a/x"])),
+                                     ("FiLe:///tmp/a.html", "safari", ("open", ["-a", "Safari", "FiLe:///tmp/a.html"])),
+                                     ("file://localhost/tmp/a.html", "safari", ("open", ["-a", "Safari", "file://localhost/tmp/a.html"]))):
+            fake = Fake()
+            self.assertEqual(run(fake, "show", url, *(["--in", where] if where else []))[0], 0, url)
+            self.assertEqual(fake.calls, [expected], url)
+        fake = Fake()
+        with patch.object(ub.subprocess, "Popen", lambda cmd, **kw: popen.append(cmd)):
+            self.assertEqual(run(fake, "show", "FILE:///tmp/a.html", "--in", "chrome")[0], 0)
+        self.assertEqual((popen, fake.calls), ([["/chrome", "FILE:///tmp/a.html"]], []))
+        for url in ("file:relative", "file://host/tmp/a.html", "file://", "file:///tmp/a b", "file:///tmp/\x01"):
+            for where in ("safari", "chrome"):
+                fake = Fake()
+                with patch.object(ub.subprocess, "Popen", lambda cmd, **kw: popen.append(cmd)):
+                    self.assertEqual(run(fake, "show", url, "--in", where)[0], 2, (url, where))
+                self.assertEqual((fake.calls, popen), ([], [["/chrome", "FILE:///tmp/a.html"]]), (url, where))
 
 
 if __name__ == "__main__":
