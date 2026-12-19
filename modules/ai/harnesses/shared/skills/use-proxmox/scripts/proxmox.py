@@ -52,7 +52,6 @@ from emit import make_emit  # noqa: E402
 SETTINGS = credential.settings(SKILL)
 HOSTS: dict[str, dict[str, Any]] = SETTINGS.get("nodes") or {}
 DEFAULT_HOST: str | None = SETTINGS.get("defaultNode") or next(iter(HOSTS), None)
-HOST_ALIASES = {a.lower(): name for name, n in HOSTS.items() for a in n.get("aliases", [])}
 
 # Set once from --host / $PROXMOX_NODE before any handler runs.
 _TARGET: str = ""
@@ -94,11 +93,16 @@ def resolve_host(name: str | None) -> str:
         sys.exit(f"No nodes configured: set dnix.ai.skills.{SKILL}.settings.nodes.")
     if not name:
         return DEFAULT_HOST
-    key = HOST_ALIASES.get(name.lower(), name.lower())
-    if key not in HOSTS:
-        known = ", ".join(sorted(set(list(HOSTS) + list(HOST_ALIASES))))
+    if name in HOSTS:
+        return name
+    spellings = {node: {node.lower(), *(a.lower() for a in cfg.get("aliases", []))} for node, cfg in HOSTS.items()}
+    found = [node for node, names in spellings.items() if name.lower() in names]
+    if len(found) > 1:
+        sys.exit(f"'{name}' fits more than one node ({', '.join(found)}); use the node's exact name.")
+    if not found:
+        known = ", ".join(sorted({n for names in spellings.values() for n in names} | set(HOSTS)))
         sys.exit(f"Unknown host '{name}'. Known: {known}")
-    return key
+    return found[0]
 
 
 def _cfg() -> dict[str, Any]:
@@ -179,8 +183,11 @@ def _get_ssh_password() -> str:
     return _SSH_PW_CACHE
 
 
-def _ssh_sudo(remote_cmd: str, timeout: int = 180) -> str:
-    """Run `sudo <remote_cmd>` on the node via ssh, feeding the password on stdin."""
+def _ssh_sudo(remote_cmd: str, timeout: int = 180, *, check: bool = True) -> str | None:
+    """Run `sudo <remote_cmd>` on the node via ssh, feeding the password on stdin.
+
+    With check=False a command that exits non-zero returns None instead of ending the run.
+    """
     pw = _get_ssh_password()
     full = f"sudo -S -p '' {remote_cmd}"
     try:
@@ -191,6 +198,8 @@ def _ssh_sudo(remote_cmd: str, timeout: int = 180) -> str:
     except subprocess.TimeoutExpired:
         sys.exit(f"SSH command timed out after {timeout}s: {remote_cmd}")
     if r.returncode != 0:
+        if not check:
+            return None
         sys.exit(f"SSH command failed (exit {r.returncode}):\n{r.stderr.strip() or r.stdout.strip()}")
     return r.stdout
 
@@ -260,6 +269,9 @@ def call(verb: str, path: str, params: dict | None = None) -> Any:
                 requests.exceptions.Timeout,
                 requests.exceptions.SSLError,
                 socket.error) as exc:  # connection refused, TLS, socket-level only
+            if verb != "get":
+                sys.exit(f"API connection failed during {verb} {path} ({exc}). The call may have run: "
+                         "check the guest, then run it again, with --ssh to skip the API.")
             _API_DOWN = True  # stop retrying the API for the rest of this run
             sys.stderr.write(f"# API unreachable ({exc}); using SSH for the rest of this run.\n")
     return _pvesh(verb, path, params)
@@ -274,7 +286,9 @@ def wait_task(node: str, result: Any, label: str) -> None:
         try:
             from proxmoxer.tools import Tasks
             status = Tasks.blocking_status(_get_api(), upid, timeout=TASK_TIMEOUT, polling_interval=POLL_INTERVAL)
-            if status and status.get("exitstatus") not in (None, "OK"):
+            if status is None:
+                sys.exit(f"Task {label} did not finish within {TASK_TIMEOUT}s (UPID {upid}).")
+            if status.get("exitstatus") not in (None, "OK"):
                 _task_failed(node, upid, status.get("exitstatus"))
             return
         except Exception as exc:
@@ -605,20 +619,17 @@ def _default_node() -> str:
 def cmd_setup_token(args) -> None:
     """One-time bootstrap: create the automation user/role/token + pin the CA. SSH only."""
     print("# Creating automation identity on the node (idempotent)...")
-    seq = [
-        f"pveum user add {AUTOMATION_USER} --comment 'Claude use-proxmox skill' || true",
-        f"pveum role add {AUTOMATION_ROLE} --privs {shlex.quote(ROLE_PRIVS)} "
-        f"|| pveum role modify {AUTOMATION_ROLE} --privs {shlex.quote(ROLE_PRIVS)}",
-        f"pveum acl modify /vms --user {AUTOMATION_USER} --role {AUTOMATION_ROLE}",
-        f"pveum acl modify /storage --user {AUTOMATION_USER} --role {AUTOMATION_ROLE}",
-    ]
-    for cmd in seq:
-        _ssh_sudo(cmd)
+    privs = shlex.quote(ROLE_PRIVS)
+    _ssh_sudo(f"pveum user add {AUTOMATION_USER} --comment 'Claude use-proxmox skill'", check=False)
+    if _ssh_sudo(f"pveum role add {AUTOMATION_ROLE} --privs {privs}", check=False) is None:
+        _ssh_sudo(f"pveum role modify {AUTOMATION_ROLE} --privs {privs}")
+    for path in ("/vms", "/storage"):
+        _ssh_sudo(f"pveum acl modify {path} --user {AUTOMATION_USER} --role {AUTOMATION_ROLE}")
     # Create the token (privsep=1) -- secret is shown exactly once.
     out = _ssh_sudo(
-        f"pveum user token add {AUTOMATION_USER} {AUTOMATION_TOKEN} "
-        f"--privsep 1 --output-format json || true"
-    )
+        f"pveum user token add {AUTOMATION_USER} {AUTOMATION_TOKEN} --privsep 1 --output-format json",
+        check=False,
+    ) or ""
     secret = None
     try:
         data = json.loads(out)
@@ -706,8 +717,41 @@ def _common(sp: argparse.ArgumentParser) -> None:
     sp.add_argument("--json", action="store_true", help="Emit raw JSON instead of a table.")
 
 
-def main() -> None:
+_EXEC_FLAGS = {"--ssh", "--yes", "--json", "-h", "--help"}
+
+
+def _split_exec(tokens: list[str]) -> tuple[list[str], list[str]]:
+    """Cut `exec`'s tokens into this script's options with the guest, and the guest command.
+
+    A `--` ends the options and is dropped; one inside the guest command stays.
+    """
+    head, i, have_vm = [], 0, False
+    while i < len(tokens):
+        t = tokens[i]
+        if t == "--":
+            return head, tokens[i + 1:]
+        if t in ("--host", "-H") and i + 1 < len(tokens):
+            head += tokens[i:i + 2]
+            i += 2
+        elif t.startswith("--host=") or t in _EXEC_FLAGS:
+            head.append(t)
+            i += 1
+        elif not have_vm:
+            head.append(t)
+            have_vm = True
+            i += 1
+        else:
+            break
+    return head, tokens[i:]
+
+
+def main(argv: list[str] | None = None) -> None:
     global FORCE_SSH, ASSUME_YES, _TARGET
+    argv = sys.argv[1:] if argv is None else list(argv)
+    guest: list[str] = []
+    if argv[:1] == ["exec"]:
+        head, guest = _split_exec(argv[1:])
+        argv = ["exec", *head]
     p = argparse.ArgumentParser(
         prog="proxmox",
         description="On-demand Proxmox VE control across standalone nodes.",
@@ -789,7 +833,7 @@ def main() -> None:
     _common(sp); sp.set_defaults(handler=cmd_backup)
 
     sp = sub.add_parser("exec", help="Run a command inside a guest (SSH)")
-    sp.add_argument("vm"); sp.add_argument("command", nargs=argparse.REMAINDER, help="Command to run")
+    sp.add_argument("vm"); sp.add_argument("command", nargs="*", help="Command to run, after the options")
     _common(sp); sp.set_defaults(handler=cmd_exec)
 
     sp = sub.add_parser("raw", help="Raw API call: raw <get|create|set|delete> <path> [KEY=VALUE...]")
@@ -804,7 +848,12 @@ def main() -> None:
     sp = sub.add_parser("setup-token", help="One-time: create the automation token + pin the CA (SSH)")
     _common(sp); sp.set_defaults(handler=cmd_setup_token)
 
-    args = p.parse_args()
+    args = p.parse_args(argv)
+    if args.cmd == "exec":
+        if not guest:
+            print("exec needs a command", file=sys.stderr)
+            sys.exit(2)
+        args.command = guest
     # Resolve the target node before any handler touches auth or transport.
     if args.cmd != "hosts":
         _TARGET = resolve_host(getattr(args, "host", None) or os.environ.get("PROXMOX_NODE"))

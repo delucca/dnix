@@ -52,12 +52,11 @@ exits, like `use-home-assistant`.
   whenever you pass `--ssh`.
 
 The same API path drives both backends, because `pvesh <verb> <path>` maps 1:1
-to the REST API. If the API is unreachable, the script warns and falls back to SSH.
+to the REST API. If the API is unreachable, a read falls back to SSH; a change that loses the connection stops, because it may have run.
 
 ## First run -- one-time setup
 
-The API token does **not** exist yet, so out of the box the skill runs over SSH
-(works today). To switch to the safer token transport, run once:
+Until a node has its API token and pinned CA, the script reaches it over SSH. To switch a node to the token transport, run once:
 
 ```bash
 SCRIPT={baseDir}/scripts/proxmox.py

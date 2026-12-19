@@ -31,8 +31,7 @@ it — so the skill never does this automatically.
 
 ### 4. Resolve the node, never assume it
 `/nodes/{node}/...` calls fail if the guest is on a different node. `resolve()`
-queries `/cluster/resources` for the live node and the qemu-vs-lxc kind. (We are
-single-node today, but this stays correct if that changes.)
+queries `/cluster/resources` for the live node and the qemu-vs-lxc kind.
 
 ### 5. Snapshot storage capability
 Snapshots need qcow2 / ZFS / LVM-thin / Ceph. Classic **LVM** and raw-on-dir
@@ -63,8 +62,8 @@ classic-`lvm` backing store unless `--force`.
 
 ## Transport notes
 
-- The API backend is preferred; on a connection/TLS error the script warns and
-  falls back to SSH so reads/lifecycle still work.
+- The API backend is preferred; on a connection/TLS error a read falls back to
+  SSH, and a change that loses the connection stops, because it may have run.
 - The SSH backend runs `sudo -S -p ''` and feeds the password on **stdin** (not in
-  argv), an improvement over the older `echo "$pw" | sudo -S` shell helpers.
+  argv).
 - `pvesh` requires root, so the SSH backend always goes through sudo.
