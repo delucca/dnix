@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Test notion.py's export through a stand-in Notion client, with settings in a throwaway ~/.config/ai."""
 
+import atexit
 import contextlib
 import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import types
@@ -14,7 +16,9 @@ from pathlib import Path
 from unittest import mock
 
 SHARED = Path(sys.argv.pop(1) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3])
-os.environ["HOME"] = tempfile.mkdtemp()
+HOME = tempfile.mkdtemp()
+atexit.register(shutil.rmtree, HOME, ignore_errors=True)
+os.environ["HOME"] = HOME
 
 sys.path.insert(0, str(SHARED / "lib"))
 spec = importlib.util.spec_from_file_location("notion", SHARED / "skills/use-notion/scripts/notion.py")
@@ -110,7 +114,9 @@ class TreeTransport(StubTransport):
 
 class Export(unittest.TestCase):
     def setUp(self):
-        self.out = Path(tempfile.mkdtemp()) / "out"
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        self.out = root / "out"
 
     def local(self, pages, children=None):
         transport = notion.LocalTransport.__new__(notion.LocalTransport)
@@ -194,8 +200,9 @@ class Assets(Export):
             return b"png-bytes"
 
         transport = self.stub(fetch)
-        with mock.patch.object(notion, "_http_download", side_effect=AssertionError("plain download used")):
+        with mock.patch.object(notion, "_http_download") as plain:
             summary = self.export(transport, assets=True)
+        plain.assert_not_called()
         [name] = self.files()
         body = (self.out / name).read_text()
         self.assertIn(FILE_A, body)
@@ -206,9 +213,18 @@ class Assets(Export):
 
     def test_an_asset_the_transport_returns_nothing_for_is_not_fetched_another_way(self):
         transport = self.stub(lambda url: None)
-        with mock.patch.object(notion, "_http_download", side_effect=AssertionError("plain download used")):
+        with mock.patch.object(notion, "_http_download") as plain:
             summary = self.export(transport, assets=True)
+        plain.assert_not_called()
         self.assertIn("0 downloaded, 2 failed", summary)
+
+    def test_seven_failed_assets_list_five_and_count_the_rest(self):
+        links = [f"https://file.notion.com/alpha/f{i}.png?sig={i}" for i in range(7)]
+        transport = StubTransport("# Root\n\n" + "\n".join(f"![x]({u})" for u in links), lambda url: None)
+        summary = self.export(transport, assets=True)
+        self.assertIn("0 downloaded, 7 failed", summary)
+        self.assertEqual(summary.count("    ! "), 5)
+        self.assertIn("... and 2 more", summary)
 
     def test_a_transport_without_fetch_asset_uses_the_plain_download(self):
         transport = self.stub()
