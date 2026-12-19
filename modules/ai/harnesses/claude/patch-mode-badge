@@ -126,10 +126,10 @@ counts=$(perl -0777 -pe '
   # the memoized value directly as a bare variable (`GUARD`), so the trailing
   # `()` is now optional -- captured as part of the same group so the falsy
   # token length still covers whichever form is present. The guard must start
-  # after an expression delimiter: on raw bytes a `\w` lookbehind misses a
+  # an expression, after `return ` or a delimiter, never after a member `.`: on raw bytes a `\w` lookbehind misses a
   # non-ASCII name byte or a `#` private member, and the post-pass must not
   # take the digit ending `abc0` for a rewritten token.
-  my $c = s/(?<=[ \t\n\r(,;{}\[=&|?:])([A-Za-z_\$][\w\$]{0,19}(?:\(\))?)(\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{children:" "\}\):null)/my $g=length($1);("!" x ($g-1)).(($g-1)%2?"1":"0").$2/ge;
+  my $c = s/((?:\breturn |[(,;{}\[=&|?:]))([A-Za-z_\$][\w\$]{0,19}(?:\(\))?)(\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{children:" "\}\):null)/my $g=length($2);$1.("!" x ($g-1)).(($g-1)%2?"1":"0").$3/ge;
   # (D) roster top gap: the hoisted `VAR=1` behind `marginTop:VAR`  ->  `VAR=0`
   # Anchor on the `"column"` flexDirection the chain declares one slot earlier,
   # then confirm through the lookahead that the very next name is the one that
@@ -185,7 +185,7 @@ disabled=$(perl - "$tmp" <<'PERL'
   my @sites = (
     ["mode-badge",     qr/$falsy\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{(?:[^{}]{0,40}children:[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{)?mode:[\w\$]{1,20},children:/],
     ["agents-footer",  qr/," for agents"\]\}\),(?:[\w\$]{1,12}\[\d{1,4}\]=[\w\$]{1,12},)*[\w\$]{1,12}\[\d{1,4}\]=[\w\$]{1,12};else [\w\$]{1,12}=[\w\$]{1,12}\[\d{1,4}\];return $falsy\}|\?"to go back":!1 *;let ([\w\$]{1,12});.{0,300}?;return [\w\$]{1,8}&&\1\}/],
-    ["hintbar-blank",  qr/(?<=[ \t\n\r(,;{}\[=&|?:])$falsy\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{children:" "\}\):null/],
+    ["hintbar-blank",  qr/(?:\breturn |[(,;{}\[=&|?:])$falsy\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{children:" "\}\):null/],
     ["roster-margin",  qr/="column",([\w\$]{1,20})=0(?=,.{0,4000}?,\{flexDirection:[\w\$]{1,20},marginTop:\1,paddingRight:)/s],
     ["fg-agents-push", qr/$falsy\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{(?:children:[\w\$]{1,20})?\},"fg-agents"\)/],
     ["bg-detach-push", qr/$falsy\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{\},"bg-detach"\)|=$falsy&&[^?;]{0,80}\?([\w\$]{1,20}):null,[^;]{0,400}?\{children:\1\},"fg-agents"\)/],

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test patch-mode-badge against fake Bun executables."""
 
+import atexit
 import os
 import shutil
 import stat
@@ -13,6 +14,7 @@ from pathlib import Path
 
 SCRIPT = Path(sys.argv.pop(1) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "patch-mode-badge")
 HOME = tempfile.mkdtemp()
+atexit.register(shutil.rmtree, HOME, ignore_errors=True)
 os.environ["HOME"] = HOME
 
 # The module text starts with a character that is not part of a name, or (A) would match into the module's name.
@@ -82,7 +84,7 @@ class PatchModeBadgeTests(unittest.TestCase):
         self.assertIn('o.Zm?J(K,{children:" "}):null', text)
 
     def test_a_guard_that_only_ends_like_a_name_is_left_alone(self):
-        guards = ('\u03c0Zi', 'o.#Zi', 'o.abc0')
+        guards = ('\u03c0Zi', 'o.#Zi', 'o.abc0', 'o. Zi', 'o. 0', 'o.\nZi')
         extra = "".join(f'function x{i}(){{return {g}?J(K,{{children:" "}}):null}}' for i, g in enumerate(guards))
         self.bin.write_bytes(fake_binary(SITES + extra))
         self.assertEqual(self.run_script().returncode, 0)
@@ -97,11 +99,13 @@ class PatchModeBadgeTests(unittest.TestCase):
     def test_a_site_whose_guard_ends_in_a_digit_is_not_a_patched_site(self):
         hint = SITES.index("function h(){")
         end = SITES.index("const d=")
-        only = SITES[:hint] + 'function h6(){return o.abc0?J(K,{children:" "}):null}' + SITES[end:]
-        self.bin.write_bytes(fake_binary(only))
-        result = self.run_script()
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("hintbar-blank", result.stderr)
+        for guard in ("o.abc0", "o. 0", "o. !1"):
+            with self.subTest(guard=guard):
+                only = SITES[:hint] + f'function h6(){{return {guard}?J(K,{{children:" "}}):null}}' + SITES[end:]
+                self.bin.write_bytes(fake_binary(only))
+                result = self.run_script()
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("hintbar-blank", result.stderr)
 
     def test_later_runs_without_the_marker_change_nothing(self):
         self.assertEqual(self.run_script().returncode, 0)
