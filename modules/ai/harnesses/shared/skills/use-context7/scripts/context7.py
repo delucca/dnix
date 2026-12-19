@@ -133,11 +133,14 @@ class Context7Client:
             client.post(self._url, json=notification, headers=headers)
 
     def call_tool(self, name: str, arguments: dict | None = None) -> dict:
-        """Call a Context7 MCP tool and return the raw result."""
+        """Call a Context7 MCP tool and return the raw result; a failed call raises."""
         params: dict = {"name": name}
         if arguments:
             params["arguments"] = arguments
-        return self.request("tools/call", params=params)
+        result = self.request("tools/call", params=params)
+        if result.get("isError"):
+            raise RuntimeError(extract_text(result))
+        return result
 
 
 from emit import make_emit  # noqa: E402
