@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# SSH Fallback Helper
-# Tries local IP first (faster when on LAN), falls back to Tailscale hostname/IP
-#
-# Usage: ssh-fallback-helper.sh <tailscale_hostname> <local_ip> <port>
-#
-# Supports two transport backends:
-#   1. nc (netcat) — preferred on macOS/Linux
-#   2. Bash /dev/tcp — built-in fallback for environments without nc
 
 set -e
 
@@ -19,9 +11,6 @@ TAILSCALE_HOST="$1"
 LOCAL_IP="$2"
 PORT="${3:-22}"
 
-# Timeouts in seconds:
-# - PROBE_TIMEOUT: how long we wait when deciding LAN vs Tailscale
-# - CONNECT_TIMEOUT: how long we allow the ProxyCommand TCP connect to take
 PROBE_TIMEOUT=2
 CONNECT_TIMEOUT=10
 
@@ -30,9 +19,6 @@ _dbg() {
   return 0
 }
 
-# ---------------------------------------------------------------------------
-# Transport backend selection
-# ---------------------------------------------------------------------------
 HAS_NC=false
 NC_CONNECT_ARGS=()
 NC_PROBE_ARGS=()
@@ -61,24 +47,16 @@ if command -v nc >/dev/null 2>&1; then
   fi
 fi
 
-# Bash /dev/tcp relay: bidirectionally pipes stdin/stdout through a TCP socket.
-# Used as the exec transport when nc is unavailable.
 _bash_tcp_relay() {
   local host="$1"
   local port="$2"
   exec 3<>/dev/tcp/"$host"/"$port"
-  # Shovel data in both directions; when either side closes, the script exits.
   cat <&3 &
   local cat_pid=$!
   cat >&3
   kill "$cat_pid" 2>/dev/null || true
 }
 
-# ---------------------------------------------------------------------------
-# Probing helpers
-# ---------------------------------------------------------------------------
-
-# Test whether a TCP port is reachable.
 _probe_port() {
   local host="$1"
   local port="$2"
@@ -86,12 +64,10 @@ _probe_port() {
   if $HAS_NC; then
     nc -z "${NC_PROBE_ARGS[@]}" "$host" "$port" 2>/dev/null
   else
-    # /dev/tcp probe with timeout
     timeout "$PROBE_TIMEOUT" bash -c "echo >/dev/tcp/$host/$port" 2>/dev/null
   fi
 }
 
-# Test whether a TCP port responds with an SSH banner.
 _probe_ssh_banner() {
   local host="$1"
   local port="$2"
@@ -105,7 +81,6 @@ _probe_ssh_banner() {
   [[ "$prefix" == "SSH-" ]]
 }
 
-# Connect stdin/stdout to a remote host:port (used as ProxyCommand transport).
 _connect() {
   local host="$1"
   local port="$2"
@@ -117,9 +92,7 @@ _connect() {
   fi
 }
 
-# ---------------------------------------------------------------------------
-# Optional: prefer a concrete Tailscale IP (avoids DNS weirdness)
-# ---------------------------------------------------------------------------
+# The tailnet IP, when tailscale gives one, keeps name resolution out of the path.
 TS_TARGET="$TAILSCALE_HOST"
 if command -v tailscale >/dev/null 2>&1; then
   TS_IP="$(tailscale ip -4 "$TAILSCALE_HOST" 2>/dev/null | head -n 1 || true)"
@@ -128,9 +101,6 @@ if command -v tailscale >/dev/null 2>&1; then
   fi
 fi
 
-# ---------------------------------------------------------------------------
-# Main: try LAN first, fall back to Tailscale
-# ---------------------------------------------------------------------------
 if _probe_port "$LOCAL_IP" "$PORT"; then
   if _probe_ssh_banner "$LOCAL_IP" "$PORT"; then
     _dbg "using LAN $LOCAL_IP:$PORT"

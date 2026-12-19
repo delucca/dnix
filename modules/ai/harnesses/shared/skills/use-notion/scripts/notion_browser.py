@@ -67,8 +67,6 @@ class BrowserTransportError(Exception):
     """The browser transport could not serve the request."""
 
 
-# -- CDP plumbing --------------------------------------------------------------
-
 def _cdp_targets() -> list[dict]:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{CDP_PORT}/json", timeout=5) as r:
@@ -193,8 +191,6 @@ class NotionBrowser:
             raise BrowserTransportError(f"{path}: HTTP {env.get('status')} {detail}")
         return json.loads(env["body"])
 
-
-# -- record helpers ------------------------------------------------------------
 
 def unwrap(rec) -> dict:
     """Records arrive as {value:{value:{...}}} on current builds, {value:{...}} on older."""
@@ -328,8 +324,6 @@ def to_id(ref: str) -> str:
     h = m.group(1).lower()
     return f"{h[0:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}"
 
-
-# -- blocks -> markdown --------------------------------------------------------
 
 HEADINGS = {"header": "#", "sub_header": "##", "sub_sub_header": "###"}
 
@@ -526,8 +520,6 @@ def blocks_to_markdown(root_id: str, blocks: dict, assets: dict | None = None) -
     _render_children(root, blocks, 0, seen, chunks, assets)
     return _join(chunks)
 
-
-# -- capability layer ----------------------------------------------------------
 
 class BrowserTransport:
     """Read-only Notion access through a logged-in browser session."""
@@ -839,8 +831,6 @@ class BrowserTransport:
                     break
         return hits
 
-
-# -- CLI (standalone use; notion.py imports the class directly) ----------------
 
 def main() -> None:
     p = argparse.ArgumentParser(prog="notion_browser.py",

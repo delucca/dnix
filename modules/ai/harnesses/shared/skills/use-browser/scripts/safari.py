@@ -98,8 +98,6 @@ def call(op: str, js: bool = False, **req) -> dict:
     return reply
 
 
-# ── page code ────────────────────────────────────────────────────────────────
-
 FUNC_RE = re.compile(r"^\s*(async\s+)?(function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)")
 
 ENVELOPE = """(() => {
@@ -283,8 +281,6 @@ def poll(tab: str, body: str, timeout: float) -> bool:
 def emit(label: str, payload, raw_text: bool = False) -> None:
     emit_to(out_dir(), label, payload, raw_text=raw_text)
 
-
-# ── subcommands ──────────────────────────────────────────────────────────────
 
 def short_url(url: str) -> str:
     return re.split(r"[?#]", url, maxsplit=1)[0]

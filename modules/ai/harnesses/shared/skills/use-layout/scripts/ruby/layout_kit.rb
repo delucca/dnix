@@ -38,8 +38,6 @@ module SUBridge
 
     module_function
 
-    # ----- plain data -----
-
     def centre(frame)
       [frame[0] + frame[2] / 2.0, frame[1] + frame[3] / 2.0]
     end
@@ -360,8 +358,6 @@ module SUBridge
 
       numbers.uniq
     end
-
-    # ----- inside SketchUp -----
 
     def items(collection)
       found = []

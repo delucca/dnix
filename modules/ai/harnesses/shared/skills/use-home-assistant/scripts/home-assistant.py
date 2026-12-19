@@ -26,9 +26,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
 
 CONNECT_TIMEOUT = 15       # seconds to wait for SSE endpoint event
 TOOL_TIMEOUT = 15          # seconds per tool call
@@ -38,10 +35,6 @@ OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)  # per-user 0700; spills 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 import credential  # noqa: E402
-
-# ---------------------------------------------------------------------------
-# Auth
-# ---------------------------------------------------------------------------
 
 
 def _get_url() -> str:
@@ -53,11 +46,6 @@ def _get_url() -> str:
 
 def _get_token() -> str:
     return credential.read("use-home-assistant", "token", label="Home Assistant token")
-
-
-# ---------------------------------------------------------------------------
-# MCP SSE client
-# ---------------------------------------------------------------------------
 
 
 class HomeAssistantClient:
@@ -148,7 +136,6 @@ class HomeAssistantClient:
             resp = client.post(self._message_url, json=msg, headers=self._headers)
             resp.raise_for_status()
 
-        # Wait for the matching response on the SSE channel
         deadline = time.monotonic() + timeout
         while True:
             remaining = deadline - time.monotonic()
@@ -200,11 +187,6 @@ class HomeAssistantClient:
         pass
 
 
-# ---------------------------------------------------------------------------
-# Output helpers
-# ---------------------------------------------------------------------------
-
-
 from emit import make_emit  # noqa: E402
 
 emit = make_emit(OUT_DIR)
@@ -224,11 +206,6 @@ def extract_text(result: dict) -> str:
     return json.dumps(result, indent=2, ensure_ascii=False)
 
 
-# ---------------------------------------------------------------------------
-# Argument builder helpers
-# ---------------------------------------------------------------------------
-
-
 def _device_args(args, extra: dict | None = None) -> dict:
     """Build common device targeting arguments (name, area, floor)."""
     result: dict = {}
@@ -241,11 +218,6 @@ def _device_args(args, extra: dict | None = None) -> dict:
     if extra:
         result.update(extra)
     return result
-
-
-# ---------------------------------------------------------------------------
-# Subcommands
-# ---------------------------------------------------------------------------
 
 
 def cmd_on(client: HomeAssistantClient, args) -> None:
@@ -490,11 +462,6 @@ def cmd_raw(client: HomeAssistantClient, args) -> None:
     emit(f"raw-{args.tool}", text)
 
 
-# ---------------------------------------------------------------------------
-# Argument parser
-# ---------------------------------------------------------------------------
-
-
 def _add_area_floor(sp: argparse.ArgumentParser) -> None:
     """Add --area and --floor options to a subparser."""
     sp.add_argument("--area", help="Target area (e.g. 'kitchen', 'bedroom')")
@@ -514,8 +481,6 @@ def main() -> None:
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    # -- Device control --
-
     sp = sub.add_parser("on", help="Turn on / open / press a device")
     sp.add_argument("name", help="Device name")
     _add_area_floor(sp)
@@ -526,8 +491,6 @@ def main() -> None:
     _add_area_floor(sp)
     sp.set_defaults(handler=cmd_off)
 
-    # -- Lights --
-
     sp = sub.add_parser("light", help="Set light brightness/color/temperature")
     sp.add_argument("name", nargs="?", default=None, help="Light name")
     sp.add_argument("--area", help="Target area")
@@ -536,15 +499,11 @@ def main() -> None:
     sp.add_argument("--temperature", type=int, help="Color temperature in Kelvin")
     sp.set_defaults(handler=cmd_light)
 
-    # -- Climate --
-
     sp = sub.add_parser("climate", help="Set thermostat temperature")
     sp.add_argument("name", nargs="?", default=None, help="Thermostat name")
     sp.add_argument("temperature", type=float, help="Target temperature")
     sp.add_argument("--area", help="Target area")
     sp.set_defaults(handler=cmd_climate)
-
-    # -- Media --
 
     sp = sub.add_parser("pause", help="Pause media playback")
     _add_name_area(sp)
@@ -584,21 +543,15 @@ def main() -> None:
     _add_name_area(sp)
     sp.set_defaults(handler=cmd_unmute)
 
-    # -- Vacuum --
-
     sp = sub.add_parser("vacuum", help="Control a vacuum (start/clean/return)")
     sp.add_argument("action", choices=["start", "clean", "return"], help="Vacuum action")
     sp.add_argument("name", nargs="?", default=None, help="Vacuum name")
     sp.add_argument("--area", help="Area to clean (required for 'clean')")
     sp.set_defaults(handler=cmd_vacuum)
 
-    # -- Broadcast --
-
     sp = sub.add_parser("broadcast", help="Announce a message through the home")
     sp.add_argument("message", help="Message to broadcast")
     sp.set_defaults(handler=cmd_broadcast)
-
-    # -- Lists / Todos --
 
     sp = sub.add_parser("list-add", help="Add an item to a todo list")
     sp.add_argument("list_name", help="Todo list name (e.g. 'Shopping List')")
@@ -625,15 +578,11 @@ def main() -> None:
     )
     sp.set_defaults(handler=cmd_list_get)
 
-    # -- Status --
-
     sp = sub.add_parser("status", help="Get live device/sensor status")
     sp.add_argument("--name", help="Specific device name")
     sp.add_argument("--area", help="Filter by area")
     sp.add_argument("--domain", help="Filter by domain (e.g. light, sensor, climate)")
     sp.set_defaults(handler=cmd_status)
-
-    # -- Tools and raw --
 
     sp = sub.add_parser("tools", help="List the tools this instance offers")
     sp.set_defaults(handler=cmd_tools)
@@ -645,7 +594,6 @@ def main() -> None:
 
     args = p.parse_args()
 
-    # -- Bootstrap: get token and connect --
     client = HomeAssistantClient(_get_url(), _get_token())
     try:
         client.connect()
@@ -653,7 +601,6 @@ def main() -> None:
     except Exception as e:
         sys.exit(f"Failed to connect to Home Assistant: {e}")
 
-    # -- Dispatch --
     try:
         args.handler(client, args)
     except RuntimeError as e:

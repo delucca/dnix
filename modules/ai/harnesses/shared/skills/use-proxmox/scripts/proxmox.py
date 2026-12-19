@@ -41,9 +41,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-# ---------------------------------------------------------------------------
-# Constants / configuration
-# ---------------------------------------------------------------------------
 
 CONFIG_DIR = Path.home() / ".config" / "proxmox"
 
@@ -92,11 +89,6 @@ _API_CACHE: Any = None        # connected ProxmoxAPI once resolved
 _API_RESOLVED = False         # True once we've decided whether the API is usable
 _API_DOWN = False             # set after an API call fails at runtime -> stop retrying
 _SSH_PW_CACHE: str | None = None
-
-
-# ---------------------------------------------------------------------------
-# Auth helpers
-# ---------------------------------------------------------------------------
 
 
 def resolve_host(name: str | None) -> str:
@@ -190,11 +182,6 @@ def _get_ssh_password() -> str:
     return _SSH_PW_CACHE
 
 
-# ---------------------------------------------------------------------------
-# Backend execution
-# ---------------------------------------------------------------------------
-
-
 def _ssh_sudo(remote_cmd: str, timeout: int = 180) -> str:
     """Run `sudo <remote_cmd>` on the node via ssh, feeding the password on stdin."""
     pw = _get_ssh_password()
@@ -281,11 +268,6 @@ def call(verb: str, path: str, params: dict | None = None) -> Any:
     return _pvesh(verb, path, params)
 
 
-# ---------------------------------------------------------------------------
-# Task polling (mandatory on every mutation)
-# ---------------------------------------------------------------------------
-
-
 def wait_task(node: str, result: Any, label: str) -> None:
     """If `result` is a UPID, poll it to completion and fail on a bad exitstatus."""
     upid = result if isinstance(result, str) and result.startswith("UPID:") else None
@@ -317,11 +299,6 @@ def _task_failed(node: str, upid: str, exitstatus: str | None) -> None:
     if isinstance(log, list):
         tail = "\n".join(str(e.get("t", "")) for e in log[-15:])
     sys.exit(f"Task FAILED: {exitstatus}\nUPID: {upid}\n--- log tail ---\n{tail}")
-
-
-# ---------------------------------------------------------------------------
-# Resolution / guards
-# ---------------------------------------------------------------------------
 
 
 def resolve(target: str) -> dict:
@@ -382,11 +359,6 @@ def _parse_kv(pairs: list[str]) -> dict:
     return out
 
 
-# ---------------------------------------------------------------------------
-# Output
-# ---------------------------------------------------------------------------
-
-
 sys.path.insert(0, str(Path.home() / ".config" / "ai" / "common" / "lib"))
 from emit import make_emit  # noqa: E402
 
@@ -402,11 +374,6 @@ def _table(rows: list[dict], cols: list[str]) -> str:
     for r in rows:
         lines.append("  ".join(str(r.get(c, "")).ljust(widths[c]) for c in cols))
     return "\n".join(lines)
-
-
-# ---------------------------------------------------------------------------
-# Subcommands -- read
-# ---------------------------------------------------------------------------
 
 
 def cmd_list(args) -> None:
@@ -459,11 +426,6 @@ def cmd_storage(args) -> None:
 
 def cmd_nodes(args) -> None:
     emit("nodes", call("get", "/nodes"))
-
-
-# ---------------------------------------------------------------------------
-# Subcommands -- lifecycle
-# ---------------------------------------------------------------------------
 
 
 def _status_op(args, op: str, label: str) -> None:
@@ -553,11 +515,6 @@ def cmd_destroy(args) -> None:
     print(f"destroyed {g['kind']} {g['vmid']}" + (" (purged)" if args.purge else ""))
 
 
-# ---------------------------------------------------------------------------
-# Subcommands -- snapshots / backup
-# ---------------------------------------------------------------------------
-
-
 def _snapshot_capable(g: dict) -> tuple[bool, str]:
     cfg = call("get", _gpath(g, "config"))
     if not isinstance(cfg, dict):
@@ -620,11 +577,6 @@ def cmd_backup(args) -> None:
     print(f"backup ({args.mode}) of {g['vmid']} complete")
 
 
-# ---------------------------------------------------------------------------
-# Subcommands -- exec (SSH only) / raw / setup
-# ---------------------------------------------------------------------------
-
-
 def cmd_exec(args) -> None:
     """Run a command inside a guest. LXC: pct exec. VM: qm guest exec (needs agent)."""
     g = resolve(args.vm)
@@ -682,7 +634,6 @@ def cmd_setup_token(args) -> None:
     # privsep tokens need their own ACLs.
     for path in ("/vms", "/storage"):
         _ssh_sudo(f"pveum acl modify {path} --tokens '{AUTOMATION_USER}!{AUTOMATION_TOKEN}' --role {AUTOMATION_ROLE}")
-    # Pin the CA.
     ca = _ssh_sudo("cat /etc/pve/pve-root-ca.pem")
     _ca_file().parent.mkdir(parents=True, exist_ok=True)
     _ca_file().write_text(ca)
@@ -746,10 +697,6 @@ def cmd_shutdown_node(args) -> None:
     call("create", f"/nodes/{node}/status", {"command": "shutdown"})
     print(f"node {node} is shutting down")
 
-
-# ---------------------------------------------------------------------------
-# Argument parser
-# ---------------------------------------------------------------------------
 
 FORCE_SSH = False
 ASSUME_YES = False

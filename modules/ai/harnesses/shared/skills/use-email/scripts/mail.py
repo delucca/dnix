@@ -50,11 +50,6 @@ def fail(message: str, code: int = 1):
     sys.exit(code)
 
 
-# ---------------------------------------------------------------------------
-# Settings and connection
-# ---------------------------------------------------------------------------
-
-
 def accounts() -> dict[str, dict]:
     found = credential.settings(SKILL).get("accounts") or {}
     if not found:
@@ -154,11 +149,6 @@ def examine(conn, folder: str):
     typ, data = conn.select(quote(folder), readonly=True)
     if typ != "OK":
         fail(f"Could not open folder {folder!r}: {data[0].decode(errors='replace') if data else typ}", 3)
-
-
-# ---------------------------------------------------------------------------
-# Search
-# ---------------------------------------------------------------------------
 
 
 def quote(value: str) -> str:
@@ -261,11 +251,6 @@ def cmd_search(args):
     for name in names:
         lines += search_account(name, args)
     print("\n".join(lines))
-
-
-# ---------------------------------------------------------------------------
-# Read
-# ---------------------------------------------------------------------------
 
 
 def parse_id(message_id: str) -> tuple[str, str, str]:
@@ -389,11 +374,6 @@ def cmd_attachment(args):
     path = out / safe_name(part.get_filename(), args.index)
     path.write_bytes(data)
     print(path)
-
-
-# ---------------------------------------------------------------------------
-# Accounts and folders
-# ---------------------------------------------------------------------------
 
 
 def cmd_accounts(_args):

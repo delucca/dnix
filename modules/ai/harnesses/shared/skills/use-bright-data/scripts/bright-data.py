@@ -22,7 +22,6 @@ import sys
 import time
 from pathlib import Path
 
-# -- Constants ----------------------------------------------------------------
 
 NPX_REGISTRY = "--registry=https://registry.npmjs.org/"
 MCP_PACKAGE = "@brightdata/mcp@2.11.0"
@@ -37,8 +36,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 import credential  # noqa: E402
 from mcp_stdio import MCPClient  # noqa: E402
 
-
-# -- Auth & environment -------------------------------------------------------
 
 def get_api_token() -> str:
     return credential.read("use-bright-data", "apiToken", label="Bright Data API token")
@@ -57,8 +54,6 @@ def find_server() -> list[str]:
         )
     return [npx, NPX_REGISTRY, "-y", MCP_PACKAGE]
 
-
-# -- Output helpers ------------------------------------------------------------
 
 def ensure_out_dir() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -98,8 +93,6 @@ def extract_text(result: dict) -> str | None:
     return None
 
 
-# -- Client lifecycle decorator ------------------------------------------------
-
 def with_client(fn):
     """Decorator: fetch token, open client, run fn, close client."""
     def wrapper(*args, **kwargs):
@@ -118,8 +111,6 @@ def with_client(fn):
             client.close()
     return wrapper
 
-
-# -- Subcommand implementations ------------------------------------------------
 
 @with_client
 def cmd_scrape(client: MCPClient, args) -> None:
@@ -215,8 +206,6 @@ def cmd_raw(client: MCPClient, args) -> None:
         emit_json(f"raw-{args.tool}", result)
 
 
-# -- Argument parsing ----------------------------------------------------------
-
 def main():
     p = argparse.ArgumentParser(
         prog="bright-data",
@@ -224,17 +213,14 @@ def main():
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    # scrape
     sp = sub.add_parser("scrape", help="Scrape a single URL as markdown")
     sp.add_argument("url", help="URL to scrape")
     sp.set_defaults(func=cmd_scrape)
 
-    # batch-scrape
     sp = sub.add_parser("batch-scrape", help="Scrape multiple URLs as markdown (max 5)")
     sp.add_argument("urls", nargs="+", help="URLs to scrape (1-5)")
     sp.set_defaults(func=cmd_batch_scrape)
 
-    # search
     sp = sub.add_parser("search", help="Search via Google/Bing/Yandex")
     sp.add_argument("query", help="Search query")
     sp.add_argument("--engine", choices=["google", "bing", "yandex"],
@@ -243,7 +229,6 @@ def main():
                     help="2-letter country code for geo-targeted results")
     sp.set_defaults(func=cmd_search)
 
-    # batch-search
     sp = sub.add_parser("batch-search", help="Multiple search queries at once (max 5)")
     sp.add_argument("queries", nargs="+", help="Search queries (1-5)")
     sp.add_argument("--engine", choices=["google", "bing", "yandex"],
@@ -252,7 +237,6 @@ def main():
                     help="2-letter country code for geo-targeted results")
     sp.set_defaults(func=cmd_batch_search)
 
-    # discover
     sp = sub.add_parser("discover", help="AI-ranked web search")
     sp.add_argument("query", help="Search query")
     sp.add_argument("--intent", default=None,
@@ -268,7 +252,6 @@ def main():
                     help="End date filter (YYYY-MM-DD)")
     sp.set_defaults(func=cmd_discover)
 
-    # raw
     sp = sub.add_parser("raw", help="Call any Bright Data MCP tool with raw JSON args")
     sp.add_argument("tool", help="Tool name (e.g. discover, scrape_as_markdown)")
     sp.add_argument("--args", default="{}", help="JSON-encoded arguments object")

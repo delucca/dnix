@@ -183,8 +183,6 @@ def turn(matrix):
     return (0.0 if degrees == 0 else degrees), mirrored
 
 
-# ----- RTF -----
-
 DESTINATIONS = {"fonttbl", "colortbl", "stylesheet", "info", "generator", "pict", "header", "footer", "pntext", "listtext"}
 TOKEN = re.compile(r"\\([a-zA-Z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\([^a-zA-Z])|([{}])|([^\\{}]+)")
 
@@ -290,9 +288,6 @@ def rtf(text):
     flush()
     words = "".join(out).strip("\n")
     return {"text": words, "fonts": used_fonts, "sizes_pt": sorted(sizes), "bold": bold, "colours": used_colours}
-
-
-# ----- the document -----
 
 
 class Document:
@@ -483,9 +478,6 @@ def disagrees(text, length_mm):
     decimals = len(re.split(r"[.,]", digits)[1]) if re.search(r"[.,]", digits) else 0
     value = float(digits.replace(",", "."))
     return not any(abs(value - length_mm / per) <= 0.5 * 10 ** -decimals + 1.0 / per for per in UNIT_MM)
-
-
-# ----- commands -----
 
 
 def pages(document):

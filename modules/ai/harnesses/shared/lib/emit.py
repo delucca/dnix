@@ -1,17 +1,13 @@
 """Shared spill-to-disk output helpers for ~/.config/ai skill scripts.
 
-Extracted from ~26 near-identical ``emit(label, payload)`` copies. Each script
-binds its own spill directory (e.g. ``Path.home() / ".cache" / "slack-cm"``,
-usually via :func:`secure_cache_dir`) via :func:`make_emit` and calls the
-returned ``emit(label, payload)``. Short payloads print inline; large payloads
-spill to a timestamped file under the spill dir and print a 1500-char preview
-so the calling agent can Read the rest.
+Each script binds its own spill directory (e.g. ``Path.home() / ".cache" /
+"slack-cm"``, usually via :func:`secure_cache_dir`) with :func:`make_emit` and
+calls the returned ``emit(label, payload)``. Short payloads print inline; large
+payloads spill to a timestamped file under the spill dir and print a 1500-char
+preview so the calling agent can Read the rest.
 
-Standardised here (each was drifted across copies):
-
-* inline threshold measured in **bytes** (``len(body.encode())``), not chars,
-* ``None`` payloads render as ``"(empty response)"`` (was literal ``"None"``),
-* the trailing-newline fix on the preview (some copies had dropped it).
+The inline threshold is measured in **bytes** (``len(body.encode())``), not
+chars. A ``None`` payload prints ``"(empty response)"``.
 
 Renders to ``~/.config/ai/common/lib/emit.py``; imported through a ``sys.path`` shim.
 """
@@ -28,20 +24,18 @@ from pathlib import Path
 INLINE_LIMIT = 4000  # bytes; above this the payload spills to disk
 PREVIEW_CHARS = 1500
 LABEL_MAX = 80  # cap the sanitised label so the spill filename stays sane
-CACHE_MAX_AGE_DAYS = 7  # prune spill files older than this on each call
+CACHE_MAX_AGE_DAYS = 7
 
 
 def secure_cache_dir(name: str, *, max_age_days: int = CACHE_MAX_AGE_DAYS) -> Path:
     """Return ``~/.cache/<name>-cm``, created 0700 and verified owned by us.
 
-    A fixed, predictable ``/tmp/<name>-cm`` let any local user read spilled
-    output, or pre-create the path to intercept it. Moving under the user's
-    own home closes most of that, but a shared ``~/.cache`` is still worth
-    checking rather than trusting blindly — mirrors the ``_secure_out_dir()``
-    pattern used by uid-namespaced ``/tmp`` spill dirs (here namespaced by
-    living under ``$HOME`` instead), self-healing the mode if it drifted.
-    Unlike ``/tmp``, macOS never reaps ``~/.cache``, so this also prunes spill
-    files older than ``max_age_days`` from this directory only on every call.
+    The directory sits under the user's home because a fixed ``/tmp/<name>-cm``
+    lets any local user read spilled output or pre-create the path to
+    intercept it. A shared ``~/.cache`` is still checked rather than trusted:
+    the directory must be owned by the caller, and its mode is reset to 0700
+    if it drifted. macOS never reaps ``~/.cache``, so every call also prunes
+    files older than ``max_age_days`` from this directory only.
     """
     base = Path.home() / ".cache" / f"{name}-cm"
     base.mkdir(mode=0o700, parents=True, exist_ok=True)

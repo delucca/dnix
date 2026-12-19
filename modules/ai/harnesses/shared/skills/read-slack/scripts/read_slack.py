@@ -97,8 +97,6 @@ def envelope(text: str) -> str:
             f"{text}\n<<<END-UNTRUSTED-SLACK {nonce}>>>")
 
 
-# ---------- the workspace ----------
-
 def workspace_url(url: str) -> str:
     u = urllib.parse.urlparse(url or "")
     if u.scheme != "https" or not (u.hostname or "").endswith(".slack.com"):
@@ -123,8 +121,6 @@ def workspace(a) -> dict:
     return {"url": workspace_url(w["url"]), "sign_in": shlex.split(sign_in) if isinstance(sign_in, str) else sign_in,
             "cdp": w.get("cdp")}
 
-
-# ---------- Chrome ----------
 
 class Endpoint:
     def __init__(self, cdp: str | None = None):
@@ -223,8 +219,6 @@ class WebTab:
             self.browser.close()
 
 
-# ---------- the session ----------
-
 class Session:
     def __init__(self, ws: dict, tab, run=subprocess.run, sleep=time.sleep, clock=time.monotonic):
         self.ws, self.tab, self.run, self.sleep, self.clock = ws, tab, run, sleep, clock
@@ -305,8 +299,6 @@ class Session:
         boot = self.call("client.userBoot", flannel_api_ver="4")
         return [c for c in (boot.get("channels") or []) + (boot.get("groups") or []) if isinstance(c, dict) and c.get("id")]
 
-
-# ---------- formatting ----------
 
 def at(ts: str) -> str:
     return dt.datetime.fromtimestamp(float(ts), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -395,8 +387,6 @@ def paged(s: Session, method: str, key: str, limit: int, **params) -> tuple[list
             return got[:limit], False
     return got[:limit], True
 
-
-# ---------- verbs ----------
 
 def v_status(s: Session, a, me: dict) -> dict:
     return {"status": "signed-in", "user": s.user_name(me.get("user_id")) or me.get("user"), "workspace": s.ws["url"],

@@ -13,7 +13,7 @@ slack.py — personal Slack transport + interactive CLI for the /use-slack skill
 This file is the single source of truth for talking to Slack from a personal
 machine. It does two jobs:
 
-  1. TRANSPORT (importable). Everything from `# ─── TRANSPORT ───` down to the
+  1. TRANSPORT (importable). Everything from the first function down to the
      end of `CdpClient` is the proven Slack-over-CDP path: extract one xoxc
      token per workspace + the shared `d` session cookie from the live Slack
      desktop app, then route every API call through Slack's own Electron
@@ -58,17 +58,12 @@ from urllib.parse import parse_qs, urlparse
 import requests
 import websocket
 
-# chromium_cookies does the AES decrypt via `cryptography` when importable (this
-# script's uv env pins it in the deps above) else the openssl CLI. cryptography
-# stays in the deps for that fast path even though it is no longer imported
-# here directly.
+# chromium_cookies decrypts with `cryptography` when it is importable, which is
+# why the deps above pin it, and with the openssl CLI otherwise.
 from chromium_cookies import CookieDecryptError, decrypt_cookie, derive_key  # noqa: E402
 
 
-# ════════════════════════════════════════════════════════════════════════
-# TRANSPORT — the CDP transport layer for the /use-slack CLI. Kept import-safe
-# (no side effects at module load).
-# ════════════════════════════════════════════════════════════════════════
+# The transport below stays import-safe: no side effects at module load.
 
 SLACK_PROFILE = Path.home() / ".slack-debug-profile"
 COOKIES_FILE = SLACK_PROFILE / "Cookies"
@@ -104,8 +99,6 @@ class SlackChannelError(Exception):
         self.reason = reason
 
 
-# ─── Slack desktop lifecycle (CDP debug port self-bootstrap) ───────────
-#
 # Slack 4.53+ refuses --remote-debugging-port on the default profile, so the
 # transport runs its own instance on SLACK_PROFILE beside the everyday one,
 # which it never touches. Launched on demand; Cmd+Q is respected between runs.
@@ -213,9 +206,6 @@ class WorkspaceAuth:
     xoxc_token: str
     d_cookie: str
     enterprise_id: str | None = None
-
-
-# ─── Token / cookie discovery from Slack desktop ───────────────────────
 
 
 def _check_slack_installed() -> None:
@@ -365,9 +355,7 @@ def discover_workspaces() -> list[WorkspaceAuth]:
     return out
 
 
-# ─── HTTP session (for /ssb/redirect token discovery only) ─────────────
-
-
+# Used for /ssb/redirect token discovery only.
 _session: requests.Session | None = None
 
 
@@ -380,8 +368,6 @@ def _http_session() -> requests.Session:
     return _session
 
 
-# ─── CDP client — bridges Python to Slack desktop's renderer ───────────
-#
 # All real Slack API calls go through here. Each call is a `fetch()` invoked
 # via `Runtime.evaluate` inside Slack's renderer. From Slack's server's
 # perspective the request originates from `app.slack.com` inside a Slack-signed
@@ -512,9 +498,6 @@ class CdpClient:
         return val
 
 
-# ─── Shared formatting helpers ──────
-
-
 def _ts_to_iso(ts: str | float) -> str:
     """Slack timestamps are 'sssssssssss.uuuuuu' floats since epoch."""
     f = float(ts) if isinstance(ts, str) else ts
@@ -567,10 +550,6 @@ def _channel_label(conv: dict[str, Any], user_names: dict[str, str]) -> str:
         return conv.get("name") or "group-dm"
     return f"#{conv.get('name', '?')}"
 
-
-# ════════════════════════════════════════════════════════════════════════
-# CLI — interactive Slack operations built on the transport above.
-# ════════════════════════════════════════════════════════════════════════
 
 SPILL_DIR = Path.home() / ".cache" / "slack-cm"
 INLINE_LIMIT = 4000          # chars; larger output spills to a file
@@ -738,9 +717,6 @@ def _fmt_messages(
         link = _construct_permalink(team_domain, channel_id, ts, m.get("thread_ts")) if ts else ""
         lines.append(f"[{when}] {who}: {text}\n    {link}")
     return "\n".join(lines) if lines else "(no messages)"
-
-
-# ─── Subcommands ───────────────────────────────────────────────────────
 
 
 def cmd_read(args: argparse.Namespace) -> int:

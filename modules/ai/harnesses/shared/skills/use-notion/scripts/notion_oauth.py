@@ -57,8 +57,6 @@ CONSENT_TIMEOUT = 300  # seconds to wait for the browser consent to come back
 REFRESH_SKEW = 120     # refresh this many seconds before the token actually expires
 
 
-# -- small HTTP helpers --------------------------------------------------------
-
 def _send(req: urllib.request.Request, what: str) -> dict:
     """Run a request and parse JSON, turning transport faults into plain messages.
 
@@ -114,8 +112,6 @@ def _http_error_detail(e: urllib.error.HTTPError) -> str:
         return str(e.code)
 
 
-# -- token cache ---------------------------------------------------------------
-
 def cache_path(account: str) -> Path:
     return CACHE_DIR / f"{account}.json"
 
@@ -139,8 +135,6 @@ def save_cache(account: str, data: dict) -> None:
     with os.fdopen(fd, "w") as f:
         json.dump(data, f, indent=2)
 
-
-# -- OAuth mechanics -----------------------------------------------------------
 
 def discover() -> dict:
     return _get_json(DISCOVERY)

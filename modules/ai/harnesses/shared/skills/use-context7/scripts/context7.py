@@ -21,9 +21,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
 
 MCP_URL = "https://mcp.context7.com/mcp"
 MCP_TIMEOUT = 120          # seconds for tool calls
@@ -34,18 +31,9 @@ OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)  # per-user 0700; spills 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 import credential  # noqa: E402
 
-# ---------------------------------------------------------------------------
-# API key retrieval
-# ---------------------------------------------------------------------------
-
 
 def _get_api_key() -> str:
     return credential.read("use-context7", "apiKey", label="Context7 API key")
-
-
-# ---------------------------------------------------------------------------
-# MCP HTTP client (streamable-http transport)
-# ---------------------------------------------------------------------------
 
 
 class Context7Client:
@@ -87,7 +75,6 @@ class Context7Client:
             resp = client.post(self._url, json=msg, headers=headers)
             resp.raise_for_status()
 
-            # Track session ID from response
             if "mcp-session-id" in resp.headers:
                 self._session_id = resp.headers["mcp-session-id"]
 
@@ -156,11 +143,6 @@ class Context7Client:
         return self.request("tools/call", params=params)
 
 
-# ---------------------------------------------------------------------------
-# Output helpers
-# ---------------------------------------------------------------------------
-
-
 from emit import make_emit  # noqa: E402
 
 emit = make_emit(OUT_DIR)
@@ -175,13 +157,7 @@ def extract_text(result: dict) -> str:
         ]
         if parts:
             return "\n".join(parts)
-    # Fallback: stringify the whole result
     return json.dumps(result, indent=2, ensure_ascii=False)
-
-
-# ---------------------------------------------------------------------------
-# Subcommands
-# ---------------------------------------------------------------------------
 
 
 def cmd_resolve(client: Context7Client, args) -> None:
@@ -206,7 +182,6 @@ def cmd_query(client: Context7Client, args) -> None:
 
 def cmd_lookup(client: Context7Client, args) -> None:
     """Convenience: resolve library name, then query its docs."""
-    # Step 1: Resolve
     resolve_args: dict = {"libraryName": args.library_name, "query": args.query}
     resolve_result = client.call_tool("resolve-library-id", resolve_args)
     resolve_text = extract_text(resolve_result)
@@ -217,7 +192,6 @@ def cmd_lookup(client: Context7Client, args) -> None:
     library_id: str | None = None
     for line in resolve_text.splitlines():
         stripped = line.strip()
-        # Look for lines that contain a Context7 library ID pattern
         # Common formats: "- /vercel/next.js ..." or "ID: /vercel/next.js" or just "/vercel/next.js"
         for token in stripped.split():
             if token.startswith("/") and "/" in token[1:] and len(token) > 3:
@@ -237,7 +211,6 @@ def cmd_lookup(client: Context7Client, args) -> None:
 
     print(f"# resolved '{args.library_name}' -> {library_id}", file=sys.stderr)
 
-    # Step 2: Query
     query_args: dict = {"libraryId": library_id, "query": args.query}
     query_result = client.call_tool("query-docs", query_args)
     text = extract_text(query_result)
@@ -255,11 +228,6 @@ def cmd_raw(client: Context7Client, args) -> None:
     emit(f"raw-{args.tool}", text)
 
 
-# ---------------------------------------------------------------------------
-# Argument parser
-# ---------------------------------------------------------------------------
-
-
 def main() -> None:
     p = argparse.ArgumentParser(
         prog="context7",
@@ -267,7 +235,6 @@ def main() -> None:
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    # resolve
     sp = sub.add_parser("resolve", help="Resolve a library name to its Context7 ID")
     sp.add_argument("library_name", help="Library or framework name (e.g. 'Next.js', 'React')")
     sp.add_argument(
@@ -276,19 +243,16 @@ def main() -> None:
     )
     sp.set_defaults(handler="resolve")
 
-    # query
     sp = sub.add_parser("query", help="Query docs for a known library ID")
     sp.add_argument("library_id", help="Context7 library ID (e.g. '/vercel/next.js')")
     sp.add_argument("query", help="Question or task")
     sp.set_defaults(handler="query")
 
-    # lookup
     sp = sub.add_parser("lookup", help="Resolve + query in one step (convenience)")
     sp.add_argument("library_name", help="Library or framework name (e.g. 'Prisma')")
     sp.add_argument("query", help="Question or task")
     sp.set_defaults(handler="lookup")
 
-    # raw
     sp = sub.add_parser("raw", help="Call any Context7 MCP tool with raw JSON args")
     sp.add_argument("tool", help="Tool name (e.g. resolve-library-id, query-docs)")
     sp.add_argument("--args", default="{}", help="JSON-encoded arguments object")
@@ -296,7 +260,6 @@ def main() -> None:
 
     args = p.parse_args()
 
-    # -- Bootstrap: get API key and initialize MCP session --
     api_key = _get_api_key()
     client = Context7Client(api_key)
     try:
@@ -304,7 +267,6 @@ def main() -> None:
     except Exception as e:
         sys.exit(f"Failed to initialize Context7 MCP session: {e}")
 
-    # -- Dispatch --
     handlers = {
         "resolve": cmd_resolve,
         "query": cmd_query,

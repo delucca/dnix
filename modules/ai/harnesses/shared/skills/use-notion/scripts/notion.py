@@ -30,7 +30,6 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-# -- Constants ----------------------------------------------------------------
 
 NPX_REGISTRY = "--registry=https://registry.npmjs.org/"
 MCP_PACKAGE = "@notionhq/notion-mcp-server@2.6.1"
@@ -65,8 +64,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 import credential  # noqa: E402
 from mcp_stdio import MCPClient  # noqa: E402
 
-
-# -- Account registry ----------------------------------------------------------
 
 def load_accounts() -> dict:
     """Every account named in settings.accounts or settings.secrets, with its secret ref."""
@@ -197,8 +194,6 @@ def open_transport(args):
         sys.exit(f"Account {name!r}: browser transport unavailable -- {e}")
 
 
-# -- Reference parsing ---------------------------------------------------------
-
 HEX32 = re.compile(r"[0-9a-fA-F]{32}")
 DASHED = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
                     r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
@@ -233,8 +228,6 @@ def to_id(ref: str) -> str:
         return _dash(m.group(1))
     sys.exit(f"Could not find a Notion id in {ref!r}. Pass a page URL or a UUID.")
 
-
-# -- Output helpers ------------------------------------------------------------
 
 def ensure_out_dir() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -309,8 +302,6 @@ def emit_result(label: str, result: dict, as_json: bool = False) -> None:
     else:
         emit_json(label, payload)
 
-
-# -- Client lifecycle ----------------------------------------------------------
 
 def find_server() -> list[str]:
     """The packaged notion-mcp-server on PATH, else npx on the pinned package."""
@@ -405,8 +396,6 @@ def paginate(client: Notion, tool: str, base: dict, label: str, limit: int | Non
     return out[:limit] if limit else out
 
 
-# -- Subcommands: discovery ----------------------------------------------------
-
 def cmd_accounts(args) -> None:
     """List configured accounts and, unless --no-verify, check each one is reachable."""
     accounts = load_accounts()
@@ -449,9 +438,8 @@ def cmd_accounts(args) -> None:
 
 def cmd_search(args) -> None:
     name, t = open_transport(args)
-    # One try/finally around everything: paginate() exits via SystemExit on a Notion
-    # error, which `except Exception` does not catch, so a split try leaked the MCP
-    # subprocess on exactly the failure path that matters.
+    # paginate() exits via SystemExit on a Notion error, which `except Exception`
+    # does not catch, so one try/finally covers everything.
     try:
         local = isinstance(t, LocalTransport)
         if not local and (args.type or args.oldest_first):
@@ -585,8 +573,6 @@ def cmd_users(client: Notion, args) -> None:
         lines.append(f"- {u.get('name')} [{u.get('type')}] {email}\n    {u.get('id')}")
     emit_text("users", "\n".join(lines))
 
-
-# -- Subcommands: writes (all --yes gated) -------------------------------------
 
 def parse_json_arg(raw: str, flag: str):
     """Accept inline JSON or @path/to/file.json."""
@@ -773,8 +759,6 @@ cmd_move = write_command(plan_move)
 cmd_archive = write_command(plan_archive)
 
 
-# -- Subcommands: escape hatches -----------------------------------------------
-
 @with_client
 def cmd_tools(client: Notion, args) -> None:
     tools = client.list_tools()
@@ -812,8 +796,6 @@ def cmd_raw(args) -> None:
         args.yes = True  # read-only tool: nothing to gate
     write_command(lambda a: (action or f"call {a.tool}", run))(args)
 
-
-# -- Subcommand: export (recursive subtree + local assets) --------------------
 
 # The renderer emits page/database references as a stable machine-readable
 # sentinel, `[[page]] Title `<dashed-uuid>``, both as whole-line child markers
@@ -1037,8 +1019,6 @@ def cmd_export(args) -> None:
             lines.append(f"    - {sid}: {reason}")
     print("\n".join(lines))
 
-
-# -- CLI -----------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(

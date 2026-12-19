@@ -114,7 +114,7 @@ if want_materials
   result[:materials][:settings] = parsed if want_materials == 'full'
 end
 
-# The first survey ever made looked only here and found nothing: material settings sit on materials.
+# Enscape data found here is counted, not read: material settings sit on materials.
 elsewhere = { definitions: Hash.new(0), instances: Hash.new(0), model: [] }
 (model.attribute_dictionaries || []).each { |dictionary| elsewhere[:model] << dictionary.name if dictionary.name =~ /enscape/i }
 model.definitions.each do |definition|

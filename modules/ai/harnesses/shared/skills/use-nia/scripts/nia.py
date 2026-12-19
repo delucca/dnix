@@ -21,7 +21,6 @@ import sys
 import time
 from pathlib import Path
 
-# -- Constants ----------------------------------------------------------------
 
 NIA_API_URL = "https://apigcp.trynia.ai/"
 
@@ -38,8 +37,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 import credential  # noqa: E402
 from mcp_stdio import MCPClient  # noqa: E402
 
-
-# -- Preflight checks --------------------------------------------------------
 
 def find_uvx() -> str:
     """Locate uvx on PATH. Exit with a helpful message if not found."""
@@ -59,8 +56,6 @@ def find_uvx() -> str:
 def fetch_api_key() -> str:
     return credential.read("use-nia", "apiKey", label="Nia API key")
 
-
-# -- Output helpers -----------------------------------------------------------
 
 def ensure_out_dir() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -96,8 +91,6 @@ def extract_text_content(result: dict) -> str:
     return "\n".join(parts)
 
 
-# -- Client lifecycle decorator -----------------------------------------------
-
 def with_client(fn):
     """Decorator: open client, run fn, close client. Handles errors cleanly."""
     def wrapper(*args, **kwargs):
@@ -122,16 +115,12 @@ def with_client(fn):
     return wrapper
 
 
-# -- Helper: parse comma-separated lists --------------------------------------
-
 def parse_csv(value: str | None) -> list[str] | None:
     """Split a comma-separated string into a list, or return None."""
     if not value:
         return None
     return [v.strip() for v in value.split(",") if v.strip()]
 
-
-# -- Subcommand implementations -----------------------------------------------
 
 @with_client
 def cmd_index(client: MCPClient, args) -> None:
@@ -336,8 +325,6 @@ def cmd_raw(client: MCPClient, args) -> None:
         emit_json(f"raw-{args.tool}", result)
 
 
-# -- Argument parsing ---------------------------------------------------------
-
 def main():
     p = argparse.ArgumentParser(
         prog="nia",
@@ -345,7 +332,6 @@ def main():
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    # index
     sp = sub.add_parser("index", help="Index a repo, docs site, or paper")
     sp.add_argument("url", help="URL to index (GitHub repo, docs site, arXiv paper)")
     sp.add_argument("--type", choices=["repo", "docs", "paper"],
@@ -353,7 +339,6 @@ def main():
     sp.add_argument("--branch", help="Branch to index (default: main)")
     sp.set_defaults(func=cmd_index)
 
-    # search
     sp = sub.add_parser("search", help="Semantic search across indexed sources")
     sp.add_argument("query", help="Search query")
     sp.add_argument("--repos", help="Comma-separated owner/repo list to scope search")
@@ -362,7 +347,6 @@ def main():
                     help="Search mode (default: unified)")
     sp.set_defaults(func=cmd_search)
 
-    # manage
     sp = sub.add_parser("manage", help="Manage indexed resources")
     sp.add_argument("action", choices=["list", "status", "rename", "delete", "subscribe"],
                     help="Action to perform")
@@ -372,7 +356,6 @@ def main():
     sp.add_argument("--limit", type=int, help="Max results to return")
     sp.set_defaults(func=cmd_manage)
 
-    # read
     sp = sub.add_parser("read", help="Read file content from indexed sources")
     sp.add_argument("source_identifier",
                     help="Source identifier (e.g. vercel/ai-sdk:src/index.ts)")
@@ -383,7 +366,6 @@ def main():
     sp.add_argument("--end", type=int, help="End line number")
     sp.set_defaults(func=cmd_read)
 
-    # grep
     sp = sub.add_parser("grep", help="Regex search in indexed code")
     sp.add_argument("pattern", help="Regex pattern to search for")
     sp.add_argument("--type", required=True, dest="type",
@@ -396,7 +378,6 @@ def main():
                     help="Case-sensitive matching")
     sp.set_defaults(func=cmd_grep)
 
-    # explore
     sp = sub.add_parser("explore", help="Browse file structure of indexed sources")
     sp.add_argument("path", nargs="?", default=None, help="Path to explore (default: root)")
     sp.add_argument("--type", help="Source type (e.g. repository)")
@@ -405,7 +386,6 @@ def main():
                     help="tree (full tree) or ls (directory listing)")
     sp.set_defaults(func=cmd_explore)
 
-    # research
     sp = sub.add_parser("research", help="AI-powered research")
     sp.add_argument("query", help="Research query")
     sp.add_argument("--mode", choices=["quick", "deep", "oracle"],
@@ -415,7 +395,6 @@ def main():
     sp.add_argument("--sources", help="Comma-separated data source IDs")
     sp.set_defaults(func=cmd_research)
 
-    # context
     sp = sub.add_parser("context", help="Cross-agent context sharing")
     sp.add_argument("action", choices=["save", "list", "retrieve", "search", "update", "delete"],
                     help="Action to perform")
@@ -426,7 +405,6 @@ def main():
     sp.add_argument("--tags", help="Comma-separated tags")
     sp.set_defaults(func=cmd_context)
 
-    # advisor
     sp = sub.add_parser("advisor", help="Analyze code against docs")
     sp.add_argument("query", help="Analysis query")
     sp.add_argument("--codebase", required=True,
@@ -435,7 +413,6 @@ def main():
                     help="Output format")
     sp.set_defaults(func=cmd_advisor)
 
-    # tracer
     sp = sub.add_parser("tracer", help="Live GitHub search")
     sp.add_argument("query", help="Search query")
     sp.add_argument("--mode", choices=["agent", "search", "list", "read", "glob"],
@@ -444,7 +421,6 @@ def main():
     sp.add_argument("--repos", help="Comma-separated repositories")
     sp.set_defaults(func=cmd_tracer)
 
-    # raw
     sp = sub.add_parser("raw", help="Call any nia-mcp-server tool with raw JSON args")
     sp.add_argument("tool", help="Tool name (e.g. index, search, nia_read, nia_grep, ...)")
     sp.add_argument("--args", default="{}", help="JSON-encoded arguments object")

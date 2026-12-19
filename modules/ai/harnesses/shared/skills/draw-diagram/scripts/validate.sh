@@ -33,8 +33,8 @@ if [ -z "$input" ] || [ ! -f "$input" ]; then
   exit 1
 fi
 
-# Resolve a renderer. Prefer an installed mmdc; never auto-download silently.
-# Opt into npx (which may fetch the package) with MERMAID_USE_NPX=1.
+# Resolve a renderer. Prefer an installed mmdc.
+# npx may fetch the package, so it runs only with MERMAID_USE_NPX=1.
 if command -v mmdc >/dev/null 2>&1; then
   runner=(mmdc)
 elif command -v npx >/dev/null 2>&1 && [ "${MERMAID_USE_NPX:-0}" = "1" ]; then
@@ -65,8 +65,6 @@ else
 fi
 
 rm -f "$puppet_cfg" "$err"
-# Validate-only runs render to a throwaway SVG that mktemp already created; the
-# success branch removed it, but the failure branch did not — drop it here so a
-# parse error doesn't leak a temp file each run.
+# A validate-only run renders to a throwaway SVG, which the failure branch above leaves behind.
 [ -z "$png_out" ] && rm -f "$out"
 exit "$status"

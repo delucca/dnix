@@ -31,9 +31,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-# -- Constants ----------------------------------------------------------------
 
-# Pinned: global rule is no floating versions. Bump deliberately.
 WORKSPACE_MCP_VERSION = "1.21.1"
 # httplib2 ignores the proxy variables, without a word, when PySocks is missing.
 PYSOCKS_VERSION = "1.7.1"
@@ -56,8 +54,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 import credential  # noqa: E402
 from mcp_stdio import MCPClient  # noqa: E402
 
-
-# -- Preflight checks ---------------------------------------------------------
 
 def find_uvx() -> str:
     """Locate uvx on PATH. Exit with a helpful message if not found."""
@@ -110,8 +106,6 @@ def build_env(creds: dict[str, str]) -> dict[str, str]:
         env["GOOGLE_OAUTH_CLIENT_SECRET"] = creds["client_secret"]
     return env
 
-
-# -- Output helpers -----------------------------------------------------------
 
 def ensure_out_dir() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -173,8 +167,6 @@ def emit_result(label: str, result: dict) -> None:
         emit_json(label, result)
 
 
-# -- Client lifecycle ---------------------------------------------------------
-
 EMAIL = ""  # set in main() from 1Password, injected into every tool call
 
 
@@ -214,8 +206,6 @@ def parse_csv(value: str | None) -> list[str] | None:
         return None
     return [v.strip() for v in value.split(",") if v.strip()]
 
-
-# -- auth: one-time consent bootstrap -----------------------------------------
 
 def credentials_dir() -> Path:
     """Where workspace-mcp caches the OAuth token."""
@@ -418,8 +408,6 @@ def cmd_auth(args) -> None:
         client.close()
 
 
-# -- tools: discovery ---------------------------------------------------------
-
 @with_client
 def cmd_tools(client: MCPClient, args) -> None:
     tools = client.list_tools()
@@ -432,8 +420,6 @@ def cmd_tools(client: MCPClient, args) -> None:
         out.append(f"- {t.get('name')}: {desc[:140]}")
     emit_text("tools", "\n".join(out))
 
-
-# -- Docs ---------------------------------------------------------------------
 
 @with_client
 def cmd_doc_get(client: MCPClient, args) -> None:
@@ -513,8 +499,6 @@ def cmd_doc_find_replace(client: MCPClient, args) -> None:
     emit_result("doc-find-replace", client.call_tool("find_and_replace_doc", a))
 
 
-# -- Drive --------------------------------------------------------------------
-
 @with_client
 def cmd_drive_search(client: MCPClient, args) -> None:
     a = with_email({"query": args.query, "page_size": args.limit})
@@ -561,8 +545,6 @@ def cmd_drive_link(client: MCPClient, args) -> None:
                                  with_email({"file_id": args.file_id})))
 
 
-# -- Sheets -------------------------------------------------------------------
-
 @with_client
 def cmd_sheet_read(client: MCPClient, args) -> None:
     a = with_email({"spreadsheet_id": args.spreadsheet_id, "range_name": args.range})
@@ -606,8 +588,6 @@ def cmd_sheet_info(client: MCPClient, args) -> None:
                                  with_email({"spreadsheet_id": args.spreadsheet_id})))
 
 
-# -- Calendar -----------------------------------------------------------------
-
 @with_client
 def cmd_cal_list(client: MCPClient, args) -> None:
     emit_result("cal-list", client.call_tool("list_calendars", with_email({})))
@@ -629,8 +609,6 @@ def cmd_cal_events(client: MCPClient, args) -> None:
     emit_result("cal-events", client.call_tool("get_events", a))
 
 
-# -- raw escape hatch ---------------------------------------------------------
-
 @with_client
 def cmd_raw(client: MCPClient, args) -> None:
     try:
@@ -641,8 +619,6 @@ def cmd_raw(client: MCPClient, args) -> None:
         sys.exit("--args must be a JSON object")
     emit_result(f"raw-{args.tool}", client.call_tool(args.tool, with_email(tool_args)))
 
-
-# -- Argument parsing ---------------------------------------------------------
 
 def main():
     p = argparse.ArgumentParser(
@@ -658,7 +634,6 @@ def main():
     sp.add_argument("--schema", action="store_true", help="Include full input schemas")
     sp.set_defaults(func=cmd_tools)
 
-    # -- Docs --
     sp = sub.add_parser("doc-get", help="Get a doc's text content")
     sp.add_argument("document_id")
     sp.add_argument("--suggestions", help="suggestions_view_mode (e.g. PREVIEW_WITHOUT_SUGGESTIONS)")
@@ -707,7 +682,6 @@ def main():
     sp.add_argument("--tab", help="tab_id")
     sp.set_defaults(func=cmd_doc_find_replace)
 
-    # -- Drive --
     sp = sub.add_parser("drive-search", help="Search Drive (Google query syntax)")
     sp.add_argument("query", help="e.g. \"name contains 'budget' and mimeType='application/vnd.google-apps.document'\"")
     sp.add_argument("--limit", type=int, default=10, help="page_size")
@@ -737,7 +711,6 @@ def main():
     sp.add_argument("file_id")
     sp.set_defaults(func=cmd_drive_link)
 
-    # -- Sheets --
     sp = sub.add_parser("sheet-read", help="Read a range of cell values")
     sp.add_argument("spreadsheet_id")
     sp.add_argument("range", nargs="?", default="A1:Z1000", help="A1 range (default A1:Z1000)")
@@ -763,7 +736,6 @@ def main():
     sp.add_argument("spreadsheet_id")
     sp.set_defaults(func=cmd_sheet_info)
 
-    # -- Calendar --
     sp = sub.add_parser("cal-list", help="List the calendars the account sees")
     sp.set_defaults(func=cmd_cal_list)
 
@@ -779,7 +751,6 @@ def main():
                     help="Include description, location and attendees")
     sp.set_defaults(func=cmd_cal_events)
 
-    # -- raw --
     sp = sub.add_parser("raw", help="Call any workspace-mcp tool with raw JSON args")
     sp.add_argument("tool", help="Tool name (see `tools`)")
     sp.add_argument("--args", default="{}", help="JSON-encoded arguments object")

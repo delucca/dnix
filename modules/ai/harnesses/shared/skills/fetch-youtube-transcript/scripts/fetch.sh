@@ -31,8 +31,7 @@ yt-dlp --no-playlist --skip-download --no-warnings \
 
 # Pick the downloaded sub file whose language best matches the request, honoring
 # the order of the comma-separated --sub-langs patterns (pt before en by
-# default). Replaces `find | head -1`, which returned an arbitrary language when
-# several langs downloaded at once.
+# default).
 pick_sub() {
   local pat prefix f
   local -a pats
@@ -72,8 +71,7 @@ lang="${lang#sub.}"
 echo "SUBTITLES: $kind ($lang)"
 echo "---"
 
-# json3 = list of caption events, each with utf8 text segments. Join the
-# segments of each event into one line, drop blank/whitespace-only events.
+# json3 = list of caption events, each with utf8 text segments.
 jq -r '.events[] | select(.segs) | [.segs[].utf8] | join("")' "$file" \
   | sed -e 's/[[:space:]]\{1,\}/ /g' -e 's/^ //' -e 's/ $//' \
   | sed '/^$/d'

@@ -22,7 +22,6 @@ import sys
 import time
 from pathlib import Path
 
-# -- Constants ----------------------------------------------------------------
 
 NPX_REGISTRY = "--registry=https://registry.npmjs.org/"
 MCP_PACKAGE = "@sylphx/pdf-reader-mcp@2.1.0"
@@ -36,8 +35,6 @@ MCP_CALL_TIMEOUT = 120    # seconds per tool call (PDFs can be large)
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 from mcp_stdio import MCPClient  # noqa: E402
 
-
-# -- Server resolution -----------------------------------------------------------
 
 def find_server() -> list[str]:
     """The packaged pdf-reader-mcp on PATH (dnix builds it), else npx on the pinned package."""
@@ -55,8 +52,6 @@ def find_server() -> list[str]:
         sys.exit(1)
     return [npx, NPX_REGISTRY, "-y", MCP_PACKAGE]
 
-
-# -- Output helpers ------------------------------------------------------------
 
 def ensure_out_dir() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -92,8 +87,6 @@ def extract_text_content(result: dict) -> str:
     return "\n".join(parts)
 
 
-# -- Source detection ----------------------------------------------------------
-
 def is_url(value: str) -> bool:
     """Check if a string looks like a URL."""
     return value.startswith("http://") or value.startswith("https://")
@@ -117,8 +110,6 @@ def parse_pages(pages_str: str) -> list[int | str]:
                 result.append(part)
     return result
 
-
-# -- Subcommand implementations -----------------------------------------------
 
 def with_client(fn):
     """Decorator: open client, run fn, close client. Handles errors cleanly."""
@@ -183,8 +174,6 @@ def cmd_raw(client: MCPClient, args) -> None:
     else:
         emit_json(f"raw-{args.tool}", result)
 
-
-# -- Argument parsing ----------------------------------------------------------
 
 def main():
     p = argparse.ArgumentParser(
