@@ -287,23 +287,67 @@ def _read_workspaces_meta() -> list[dict[str, Any]]:
     return out
 
 
+SSB_REDIRECT_STATUSES = (301, 302, 303, 307, 308)
+SSB_MAX_REQUESTS = 4
+# Matched on the raw text, before anything parses it: a user name, a port, a
+# bracket, a backslash, a control or a non-ASCII character can never match.
+_SLACK_ADDRESS_RE = re.compile(r"https://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)((?:[/?#][\x21-\x5b\x5d-\x7e]*)?)")
+_SLACK_PATH_RE = re.compile(r"/(?!/)[\x21-\x5b\x5d-\x7e]*|/")
+
+
+def _slack_address(address: str) -> tuple[str, str] | None:
+    """The lower-cased host and the path and query of a plain https Slack
+    address, or None. GovSlack is another environment and is refused: the
+    cookie held is the one stored for .slack.com."""
+    m = _SLACK_ADDRESS_RE.fullmatch(address)
+    if not m:
+        return None
+    host = m.group(1).lower()
+    if host != "slack.com" and not host.endswith(".slack.com"):
+        return None
+    return host, m.group(2).split("#", 1)[0]
+
+
 def _fetch_xoxc_via_ssb_redirect(workspace_url: str, d_cookie: str) -> str:
     """GET <workspace_url>/ssb/redirect with the d cookie; Slack returns an
     HTML+JS bootstrap page whose body embeds an `api_token` field carrying the
     workspace's xoxc-... token (one per grid workspace). Status is typically
-    403 but the body still contains the token."""
+    403 but the body still contains the token.
+
+    Redirects are followed here, one checked hop at a time, so the cookie
+    never reaches a host that is not Slack's."""
     if not workspace_url:
         raise SlackChannelError("workspace_url_missing")
-    url = f"{workspace_url}/ssb/redirect"
-    try:
-        r = _http_session().get(
-            url,
-            headers={"Cookie": f"d={d_cookie}", "User-Agent": USER_AGENT},
-            timeout=20,
-            allow_redirects=True,
-        )
-    except requests.RequestException as e:
-        raise SlackChannelError(f"ssb_request_failed:{type(e).__name__}:{e}")
+    start = _slack_address(workspace_url)
+    if start is None:
+        raise SlackChannelError("workspace_url_not_slack")
+    host, path = start[0], "/ssb/redirect"
+    for _ in range(SSB_MAX_REQUESTS):
+        session = requests.Session()
+        session.trust_env = False
+        try:
+            r = session.get(
+                f"https://{host}{path}",
+                headers={"Cookie": f"d={d_cookie}", "User-Agent": USER_AGENT},
+                timeout=20,
+                allow_redirects=False,
+            )
+        except requests.RequestException as e:
+            raise SlackChannelError(f"ssb_request_failed:{type(e).__name__}:{e}")
+        finally:
+            session.close()
+        if r.status_code not in SSB_REDIRECT_STATUSES or not r.headers.get("Location"):
+            break
+        location = r.headers["Location"]
+        if _SLACK_PATH_RE.fullmatch(location):
+            path = location.split("#", 1)[0]
+        else:
+            target = _slack_address(location)
+            if target is None:
+                raise SlackChannelError("ssb_left_slack")
+            host, path = target[0], target[1] or "/"
+    else:
+        raise SlackChannelError("ssb_too_many_redirects")
     m = SSB_API_TOKEN_RE.search(r.text)
     if m:
         return m.group(1)
@@ -348,19 +392,6 @@ def discover_workspaces() -> list[WorkspaceAuth]:
             d_cookie=d_cookie,
         ))
     return out
-
-
-# Used for /ssb/redirect token discovery only.
-_session: requests.Session | None = None
-
-
-def _http_session() -> requests.Session:
-    global _session
-    if _session is None:
-        s = requests.Session()
-        s.headers.update({"User-Agent": USER_AGENT})
-        _session = s
-    return _session
 
 
 # All real Slack API calls go through here. Each call is a `fetch()` invoked
