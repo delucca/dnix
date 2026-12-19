@@ -95,19 +95,32 @@ class Base(unittest.TestCase):
 
 
 class Sudo(Base):
-    def run_setup(self):
-        sent = []
+    def run_setup(self, failing="pveum role add", code=1):
+        sent = self.sent = []
 
         def fake_run(argv, **kwargs):
             command = argv[2]
             sent.append(command)
-            failed = "pveum role add" in command
-            return types.SimpleNamespace(returncode=1 if failed else 0, stdout="", stderr="exists")
+            failed = failing in command
+            return types.SimpleNamespace(returncode=code if failed else 0, stdout="", stderr="exists")
 
         with mock.patch.object(proxmox.subprocess, "run", side_effect=fake_run), \
                 contextlib.redirect_stdout(io.StringIO()):
             proxmox.cmd_setup_token(types.SimpleNamespace())
         return sent
+
+    def test_setup_goes_on_after_an_existing_user_or_token(self):
+        for failing in ("pveum user add", "pveum user token add"):
+            sent = self.run_setup(failing)
+            self.assertTrue(any("cat /etc/pve/pve-root-ca.pem" in c for c in sent), failing)
+
+    def test_setup_stops_when_ssh_loses_the_connection_or_is_killed(self):
+        for failing in ("pveum user add", "pveum role add", "pveum user token add"):
+            for code in (255, -9):
+                with self.subTest(failing=failing, code=code):
+                    with self.assertRaises(SystemExit):
+                        self.run_setup(failing, code)
+                    self.assertFalse([c for c in self.sent if "role modify" in c or "cat /etc/pve" in c])
 
     def test_setup_sends_no_shell_operator_and_modifies_the_role_under_sudo(self):
         sent = self.run_setup()
@@ -167,24 +180,39 @@ class Exec(Base):
         with mock.patch.object(proxmox, "resolve", side_effect=resolve), \
                 mock.patch.object(proxmox, "_ssh_sudo", side_effect=lambda c, *a, **k: sent.append(c) or ""), \
                 mock.patch.object(proxmox, "emit"):
-            proxmox.main(["exec", *argv])
+            with mock.patch.object(sys, "argv", ["proxmox", "exec", *argv]):
+                proxmox.main()
         return target[0], sent[0]
 
     def test_exec_options_after_the_guest(self):
         target, sent = self.run_exec("101", "--host", "beta", "ls", "-la")
         self.assertEqual(target, "beta")
-        self.assertEqual(sent, "pct exec 101 -- sh -c 'ls -la'")
+        self.assertEqual(sent, "pct exec 101 -- sh -c -- 'ls -la'")
 
     def test_exec_keeps_what_follows_the_delimiter(self):
         target, sent = self.run_exec("101", "--", "--host", "x")
         self.assertEqual(target, "Alpha")
-        self.assertEqual(sent, "pct exec 101 -- sh -c '--host x'")
+        self.assertEqual(sent, "pct exec 101 -- sh -c -- '--host x'")
         target, sent = self.run_exec("101", "--host", "beta", "--", "ls")
-        self.assertEqual((target, sent), ("beta", "pct exec 101 -- sh -c ls"))
+        self.assertEqual((target, sent), ("beta", "pct exec 101 -- sh -c -- ls"))
 
     def test_exec_keeps_a_delimiter_inside_the_guest_command(self):
         _, sent = self.run_exec("101", "git", "log", "--", "file")
-        self.assertEqual(sent, "pct exec 101 -- sh -c 'git log -- file'")
+        self.assertEqual(sent, "pct exec 101 -- sh -c -- 'git log -- file'")
+
+    def test_exec_host_forms(self):
+        for forms in (("--host=beta",), ("-H", "beta"), ("-Hbeta",)):
+            target, sent = self.run_exec("101", *forms, "ls")
+            self.assertEqual((target, sent), ("beta", "pct exec 101 -- sh -c -- ls"), forms)
+            target, _ = self.run_exec(*forms, "101", "ls")
+            self.assertEqual(target, "beta", forms)
+
+    def test_exec_refuses_an_empty_host(self):
+        for forms in (("--host=",), ("--host", ""), ("-H", ""), ("-H",), ("--host",)):
+            with self.subTest(forms=forms):
+                with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(io.StringIO()):
+                    self.run_exec("101", *forms, "uptime")
+                self.assertEqual(e.exception.code, 2)
 
     def test_exec_without_a_command_exits_2(self):
         with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(io.StringIO()):

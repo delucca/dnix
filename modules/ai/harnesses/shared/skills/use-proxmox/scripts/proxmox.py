@@ -188,7 +188,8 @@ def _get_ssh_password() -> str:
 def _ssh_sudo(remote_cmd: str, timeout: int = 180, *, check: bool = True) -> str | None:
     """Run `sudo <remote_cmd>` on the node via ssh, feeding the password on stdin.
 
-    With check=False a command that exits non-zero returns None instead of ending the run.
+    With check=False a command that exits non-zero returns None instead of ending the run,
+    except when ssh itself failed (exit 255) or was killed by a signal: the command may not have run.
     """
     pw = _get_ssh_password()
     full = f"sudo -S -p '' {remote_cmd}"
@@ -200,7 +201,7 @@ def _ssh_sudo(remote_cmd: str, timeout: int = 180, *, check: bool = True) -> str
     except subprocess.TimeoutExpired:
         sys.exit(f"SSH command timed out after {timeout}s: {remote_cmd}")
     if r.returncode != 0:
-        if not check:
+        if not check and 0 < r.returncode < 255:
             return None
         sys.exit(f"SSH command failed (exit {r.returncode}):\n{r.stderr.strip() or r.stdout.strip()}")
     return r.stdout
@@ -599,7 +600,7 @@ def cmd_exec(args) -> None:
 
 
 def _sh_wrap(inner: str) -> str:
-    return "sh -c " + shlex.quote(inner)
+    return "sh -c -- " + shlex.quote(inner)
 
 
 def cmd_raw(args) -> None:
@@ -735,7 +736,7 @@ def _split_exec(tokens: list[str]) -> tuple[list[str], list[str]]:
         if t in ("--host", "-H") and i + 1 < len(tokens):
             head += tokens[i:i + 2]
             i += 2
-        elif t.startswith("--host=") or t in _EXEC_FLAGS:
+        elif t.startswith("--host=") or (t.startswith("-H") and len(t) > 2) or t in _EXEC_FLAGS:
             head.append(t)
             i += 1
         elif not have_vm:
@@ -858,7 +859,10 @@ def main(argv: list[str] | None = None) -> None:
         args.command = guest
     # Resolve the target node before any handler touches auth or transport.
     if args.cmd != "hosts":
-        _TARGET = resolve_host(getattr(args, "host", None) or os.environ.get("PROXMOX_NODE"))
+        host = getattr(args, "host", None)
+        if host is not None and not host.strip():
+            p.error("--host needs a node name")
+        _TARGET = resolve_host(host or os.environ.get("PROXMOX_NODE"))
     # The scoped token lacks Sys.PowerMgmt, so a node shutdown goes through sudo.
     FORCE_SSH = getattr(args, "ssh", False) or args.cmd in ("exec", "setup-token", "shutdown-node")
     ASSUME_YES = getattr(args, "yes", False)
