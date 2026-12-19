@@ -26,7 +26,8 @@ class RequestException(Exception):
 
 
 class Reply:
-    def __init__(self, status=200, headers=None, text=""):
+    def __init__(self, status=200, headers=None, text="", set_cookies=None):
+        self.set_cookies = set_cookies or {}
         self.status_code = status
         self.headers = headers or {}
         self.text = text
@@ -42,10 +43,16 @@ class Net:
         self.table = {}
         self.calls = []
         self.raises = None
+        self.sessions = []
+        self.keylog_at_creation = []
+        self.keylog_at_request = []
 
     def reset(self, table):
         self.table = table
         self.calls.clear()
+        self.sessions.clear()
+        self.keylog_at_creation.clear()
+        self.keylog_at_request.clear()
 
     def request(self, url, via, trust_env, **kw):
         if self.raises:
@@ -60,16 +67,37 @@ class Net:
 NET = Net()
 
 
+class Jar:
+    def __init__(self):
+        self.values = {}
+
+    def set(self, name, value, **kw):
+        self.values[name] = value
+
+
 class FakeSession:
     def __init__(self):
         self.headers = {}
         self.trust_env = True
+        self.cookies = Jar()
+        self.closed = False
+        NET.sessions.append(self)
+        NET.keylog_at_creation.append(os.environ.get("SSLKEYLOGFILE"))
 
     def get(self, url, **kw):
-        return NET.request(url, "session", self.trust_env, **kw)
+        NET.keylog_at_request.append(os.environ.get("SSLKEYLOGFILE"))
+        reply = NET.request(url, "session", self.trust_env, cookies=dict(self.cookies.values), **kw)
+        self.cookies.values.update(getattr(reply, "set_cookies", {}))
+        return reply
 
     def close(self):
-        pass
+        self.closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
 
 requests = types.ModuleType("requests")
@@ -144,7 +172,57 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual([c["url"] for c in NET.calls],
                          ["https://acme.slack.com/ssb/redirect", "https://app.slack.com/next?x=1"])
         for call in NET.calls:
-            self.assertEqual(call["headers"]["Cookie"], "d=cookie")
+            self.assertEqual(call["cookies"], {"d": "cookie"})
+
+    def test_each_workspace_gets_its_own_session_and_it_is_closed(self):
+        NET.reset({
+            "https://acme.slack.com/ssb/redirect": Reply(403, text=TOKEN_BODY, set_cookies={"s": "one"}),
+            "https://beta.slack.com/ssb/redirect": Reply(403, text=TOKEN_BODY),
+        })
+        slack._fetch_xoxc_via_ssb_redirect("https://acme.slack.com", "cookie")
+        slack._fetch_xoxc_via_ssb_redirect("https://beta.slack.com", "cookie")
+        first, second = NET.sessions
+        self.assertIsNot(first, second)
+        self.assertTrue(first.closed and second.closed)
+        self.assertEqual(NET.calls[1]["cookies"], {"d": "cookie"})
+
+    def test_a_cookie_slack_sets_travels_to_the_next_slack_hop_only(self):
+        table = {
+            "https://acme.slack.com/ssb/redirect": Reply(302, {"Location": "/two"}, set_cookies={"s": "one"}),
+            "https://acme.slack.com/two": Reply(302, {"Location": "https://evil.example/x"}, set_cookies={"t": "two"}),
+            "https://evil.example/x": Reply(403, text=TOKEN_BODY),
+        }
+        self.assertEqual(self.reason(table), "ssb_left_slack")
+        self.assertEqual([(c["url"], c["cookies"]) for c in NET.calls], [
+            ("https://acme.slack.com/ssb/redirect", {"d": "cookie"}),
+            ("https://acme.slack.com/two", {"d": "cookie", "s": "one"}),
+        ])
+        self.assertTrue(NET.sessions[0].closed)
+
+    def test_the_key_log_file_is_out_of_the_environment_while_the_session_lives(self):
+        os.environ["SSLKEYLOGFILE"] = "/tmp/keys"
+        try:
+            self.fetch({"https://acme.slack.com/ssb/redirect": Reply(403, text=TOKEN_BODY)})
+            self.assertEqual(os.environ.get("SSLKEYLOGFILE"), "/tmp/keys")
+        finally:
+            del os.environ["SSLKEYLOGFILE"]
+        self.assertEqual((NET.keylog_at_creation, NET.keylog_at_request), ([None], [None]))
+
+    def test_a_failure_never_carries_the_cookie_and_closes_the_session(self):
+        NET.reset({})
+        NET.raises = RequestException("bad header Cookie: d=SECRET")
+        try:
+            with self.assertRaises(slack.SlackChannelError) as caught:
+                slack._fetch_xoxc_via_ssb_redirect("https://acme.slack.com", "SECRET")
+        finally:
+            NET.raises = None
+        self.assertEqual(caught.exception.reason, "ssb_request_failed:RequestException")
+        self.assertTrue(NET.sessions[0].closed)
+        NET.reset({})
+        with self.assertRaises(slack.SlackChannelError) as caught:
+            slack._fetch_xoxc_via_ssb_redirect("https://acme.slack.com", "a\r\nX-Evil: SECRET")
+        self.assertEqual(caught.exception.reason, "d_cookie_invalid")
+        self.assertEqual((NET.calls, NET.sessions), ([], []))
 
     def test_a_relative_location_stays_on_the_host(self):
         table = {

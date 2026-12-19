@@ -43,7 +43,9 @@ conversations.invite from automation. Confirm with the human before writing.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import re
 import shutil
 import socket
@@ -324,6 +326,27 @@ def _slack_address(address: str) -> tuple[str, str] | None:
     return host, m.group(2).split("#", 1)[0]
 
 
+@contextlib.contextmanager
+def _without_key_log():
+    """TLS secrets must not reach a file named by the environment."""
+    saved = os.environ.pop("SSLKEYLOGFILE", None)
+    try:
+        yield
+    finally:
+        if saved is not None:
+            os.environ["SSLKEYLOGFILE"] = saved
+
+
+def _bootstrap_session(d_cookie: str) -> requests.Session:
+    """A session for one workspace's bootstrap, never reused. The d cookie sits
+    in its jar for .slack.com, so it goes to no other host, and a cookie Slack
+    sets on one hop travels to the next."""
+    session = requests.Session()
+    session.trust_env = False
+    session.cookies.set("d", d_cookie, domain=".slack.com", path="/", secure=True)
+    return session
+
+
 def _fetch_xoxc_via_ssb_redirect(workspace_url: str, d_cookie: str) -> str:
     """GET <workspace_url>/ssb/redirect with the d cookie; Slack returns an
     HTML+JS bootstrap page whose body embeds an `api_token` field carrying the
@@ -337,37 +360,36 @@ def _fetch_xoxc_via_ssb_redirect(workspace_url: str, d_cookie: str) -> str:
     start = _slack_address(workspace_url)
     if start is None:
         raise SlackChannelError("workspace_url_not_slack")
+    if _CONTROL_RE.search(d_cookie):
+        raise SlackChannelError("d_cookie_invalid")
     host, path = start[0], "/ssb/redirect"
-    for _ in range(SSB_MAX_REQUESTS):
-        session = requests.Session()
-        session.trust_env = False
-        try:
-            r = session.get(
-                f"https://{host}{path}",
-                headers={"Cookie": f"d={d_cookie}", "User-Agent": USER_AGENT},
-                timeout=20,
-                allow_redirects=False,
-            )
-        except requests.RequestException as e:
-            raise SlackChannelError(f"ssb_request_failed:{type(e).__name__}:{e}")
-        except ValueError:
-            raise SlackChannelError("ssb_left_slack")
-        finally:
-            session.close()
-        if r.status_code not in SSB_REDIRECT_STATUSES or not r.headers.get("Location"):
-            break
-        location = r.headers["Location"]
-        if not _LOCATION_RE.fullmatch(location):
-            raise SlackChannelError("ssb_left_slack")
-        try:
-            target = _slack_address(urljoin(f"https://{host}{path}", location))
-        except ValueError:
-            target = None
-        if target is None:
-            raise SlackChannelError("ssb_left_slack")
-        host, path = target[0], target[1] or "/"
-    else:
-        raise SlackChannelError("ssb_too_many_redirects")
+    with _without_key_log(), _bootstrap_session(d_cookie) as session:
+        for _ in range(SSB_MAX_REQUESTS):
+            try:
+                r = session.get(
+                    f"https://{host}{path}",
+                    headers={"User-Agent": USER_AGENT},
+                    timeout=20,
+                    allow_redirects=False,
+                )
+            except requests.RequestException as e:
+                raise SlackChannelError(f"ssb_request_failed:{type(e).__name__}")
+            except ValueError:
+                raise SlackChannelError("ssb_left_slack")
+            if r.status_code not in SSB_REDIRECT_STATUSES or not r.headers.get("Location"):
+                break
+            location = r.headers["Location"]
+            if not _LOCATION_RE.fullmatch(location):
+                raise SlackChannelError("ssb_left_slack")
+            try:
+                target = _slack_address(urljoin(f"https://{host}{path}", location))
+            except ValueError:
+                target = None
+            if target is None:
+                raise SlackChannelError("ssb_left_slack")
+            host, path = target[0], target[1] or "/"
+        else:
+            raise SlackChannelError("ssb_too_many_redirects")
     m = SSB_API_TOKEN_RE.search(r.text)
     if m:
         return m.group(1)
