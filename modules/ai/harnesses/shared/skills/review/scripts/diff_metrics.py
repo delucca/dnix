@@ -1261,7 +1261,7 @@ def duplicate_pointers(files, contents, repo, base, changed_lines):
             finally:
                 os.unlink(pf)
             hits = sorted(h.decode("utf-8", "replace") for h in p.stdout.split(b"\0") if h)
-            hits = [h.split(":", 1)[1] if ":" in h[:60] and h.startswith(base) else h for h in hits]
+            hits = [h[len(base) + 1:] if h.startswith(base + ":") else h for h in hits]
             hits = [h for h in hits if not excluded_path(h) and not is_test_path(h)]
             blobs = read_blobs(repo, ["%s:%s" % (base, h) for h in hits])
             keyset = set(w["key"] for w in wins)

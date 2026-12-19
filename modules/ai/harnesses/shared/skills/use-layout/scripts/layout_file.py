@@ -662,7 +662,12 @@ def diff(first, second, page_value=None):
         report["layers_removed"] = [name for name in a_layers if name not in b_layers]
     pairs = []
     unmatched_b = list(second.pages)
-    a_pages = first.pages if page_value is None else [first.find_page(page_value)]
+    a_pages = first.pages
+    if page_value is not None:
+        page = first.find_page(page_value)
+        if page is None:
+            raise Failure("diff --page takes a page number or name")
+        a_pages = [page]
     removed_pages = []
     for page in a_pages:
         twin = next((other for other in unmatched_b if other["id"] == page["id"]), None)

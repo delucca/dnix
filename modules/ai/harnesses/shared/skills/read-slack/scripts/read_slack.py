@@ -371,7 +371,7 @@ def parse_permalink(url: str) -> tuple[str, str]:
     u = urllib.parse.urlparse(url)
     parts = [p for p in u.path.split("/") if p]
     if not (u.hostname or "").endswith(".slack.com") or len(parts) < 3 or parts[0] != "archives" or not parts[2].startswith("p"):
-        raise Usage("--url takes a Slack message link: https://<workspace>.slack.com/archives/<channel>/p<digits>")
+        raise Usage("--link takes a Slack message link: https://<workspace>.slack.com/archives/<channel>/p<digits>")
     digits = parts[2][1:]
     ts = (urllib.parse.parse_qs(u.query).get("thread_ts") or [f"{digits[:-6]}.{digits[-6:]}"])[0]
     return parts[1], ts

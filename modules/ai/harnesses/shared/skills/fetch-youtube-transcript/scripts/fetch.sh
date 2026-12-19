@@ -38,6 +38,7 @@ pick_sub() {
   IFS=',' read -ra pats <<< "$langs"
   for pat in "${pats[@]}"; do
     prefix="${pat%.\*}"           # 'pt.*' -> 'pt'; plain codes left untouched
+    [[ "$prefix" == all ]] && prefix=""   # yt-dlp's 'all': any language
     for f in "$tmp"/sub."$prefix"*.json3; do
       [[ -e "$f" ]] || continue
       printf '%s\n' "$f"

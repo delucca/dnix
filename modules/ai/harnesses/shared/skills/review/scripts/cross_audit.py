@@ -124,11 +124,11 @@ def allowed_env_name(name, extra=()):
     return name in extra and not name.endswith(SECRET_SUFFIXES)
 
 
-def child_env(cwd, needles=(), untrusted=False):
+def child_env(harness, cwd, needles=(), untrusted=False):
     """The auditor's environment: an allowlist, PWD set to its own cwd, and no value naming the repository."""
     extra = () if untrusted else tuple(x for x in os.environ.get("CROSS_AUDIT_PASS_ENV", "").split(",") if x)
     env = dict((k, v) for k, v in os.environ.items() if allowed_env_name(k, extra))
-    if harness_wrapper():
+    if harness != "agy" and harness_wrapper():
         sock = os.environ.get("SSH_AUTH_SOCK", "")
         if not sock:
             try:
@@ -483,7 +483,7 @@ def cmd_run(args):
     procs = []
     try:
         for p in plans:
-            procs.append((p, start(p[5], p[3], p[2], args.timeout, child_env(p[3], needles, args.untrusted))))
+            procs.append((p, start(p[5], p[3], p[2], args.timeout, child_env(p[0], p[3], needles, args.untrusted))))
         for p, proc in procs:
             codes[p[1]] = proc.wait()
             p[6]["seconds"] = round(time.time() - t0, 1)
@@ -558,7 +558,7 @@ def cmd_spawn(args):
         logs = os.path.join(d, os.path.basename(out) + ".logs")
         os.makedirs(logs, exist_ok=True)
         catch_termination()
-        proc = start(argv, work, logs, args.timeout, child_env(work))
+        proc = start(argv, work, logs, args.timeout, child_env("codex", work))
         try:
             rc = proc.wait()
             status = classify_spawn(rc, logs, out)

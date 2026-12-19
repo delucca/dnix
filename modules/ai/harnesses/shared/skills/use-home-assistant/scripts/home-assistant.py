@@ -73,9 +73,10 @@ class HomeAssistantClient:
         """Connect to the SSE endpoint and discover the POST message URL."""
         self._thread = threading.Thread(target=self._sse_listener, daemon=True)
         self._thread.start()
-        if not self._connected.wait(timeout=CONNECT_TIMEOUT):
-            if self._error:
-                raise RuntimeError(f"SSE connection failed: {self._error}")
+        connected = self._connected.wait(timeout=CONNECT_TIMEOUT)
+        if self._error is not None:
+            raise RuntimeError(f"SSE connection failed: {self._error}")
+        if not connected:
             raise RuntimeError(
                 f"Failed to connect to Home Assistant SSE endpoint within {CONNECT_TIMEOUT}s.\n"
                 f"URL: {self._sse_url}"
@@ -110,7 +111,7 @@ class HomeAssistantClient:
                             event_type = None
                             data_buf = []
         except Exception as exc:
-            self._error = str(exc)
+            self._error = str(exc) or type(exc).__name__
             self._connected.set()  # unblock the main thread so it can read the error
 
     def request(

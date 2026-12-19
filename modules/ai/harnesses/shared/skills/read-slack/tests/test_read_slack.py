@@ -262,7 +262,9 @@ class Reading(unittest.TestCase):
 
     def test_thread_needs_a_link_or_channel_and_ts(self):
         self.assertEqual(run(world(), "--url", URL, "thread", "--channel", "C0TEST01")[0], 2)
-        self.assertEqual(run(world(), "--url", URL, "thread", "--link", "https://example.com/archives/C1/p1")[0], 2)
+        code, out = run(world(), "--url", URL, "thread", "--link", "https://example.com/archives/C1/p1")
+        self.assertEqual(code, 2)
+        self.assertIn("--link takes a Slack message link", out)
 
     def test_search_keeps_slacks_permalink(self):
         code, out = run(world(), "--url", URL, "search", "ruling")

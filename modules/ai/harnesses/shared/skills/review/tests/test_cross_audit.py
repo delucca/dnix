@@ -217,9 +217,12 @@ class Run(unittest.TestCase):
 
     def test_wrapper_routes_claude_and_codex_but_not_agy(self):
         e = Env(wrapper=True)
+        e.extra["SSH_AUTH_SOCK"] = "/tmp/agent.sock"
         p = e.run("unknown")
         self.assertEqual(p.returncode, 0, p.stderr)
         by = dict((c["name"], c) for c in e.calls())
+        self.assertNotIn("SSH_AUTH_SOCK", by["agy"]["env"])
+        self.assertIn("SSH_AUTH_SOCK", by["claude"]["env"])
         self.assertEqual(by["claude"]["via"], "wrapper")
         self.assertEqual(by["codex"]["via"], "wrapper")
         self.assertIsNone(by["agy"]["via"])

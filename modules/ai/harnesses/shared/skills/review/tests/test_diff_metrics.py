@@ -67,9 +67,9 @@ def commit(repo, msg="c"):
     return git(repo, "rev-parse", "HEAD").out.strip()
 
 
-def make_repo(files=None):
+def make_repo(files=None, object_format=None):
     d = tempfile.mkdtemp(prefix="repo-", dir=TMP)
-    git(d, "init", "-q", "-b", "main")
+    git(d, "init", "-q", "-b", "main", *(["--object-format=" + object_format] if object_format else []))
     for rel, content in (files or {"README.txt": "hi\n"}).items():
         write(d, rel, content)
     commit(d, "init")
@@ -506,6 +506,14 @@ class Duplicates(Case):
         self.assertEqual((dup[0]["file"], dup[0]["match"]["file"], dup[0]["match"]["where"]),
                          ("src/new.py", "src/util.py", "base"))
         self.assertEqual(dup[0]["match"]["line"], 3)
+
+    def test_copied_from_another_file_in_a_sha256_repository(self):
+        r = make_repo({"src/util.py": "def helper(values):\n" + BLOCK, "src/new.py": "x = 1\n"}, object_format="sha256")
+        write(r, "src/new.py", "x = 1\n\n\ndef mine(values):\n" + BLOCK)
+        m, dup = self.pointers(r)
+        self.assertEqual(len(dup), 1, dup)
+        self.assertEqual((dup[0]["file"], dup[0]["match"]["file"], dup[0]["match"]["where"]),
+                         ("src/new.py", "src/util.py", "base"))
 
     def test_vendor_and_test_sources_are_ignored(self):
         r = self.repo({"vendor/util.py": "def helper(values):\n" + BLOCK,

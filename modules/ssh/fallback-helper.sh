@@ -3,7 +3,7 @@
 set -e
 
 if [[ -z "$1" || -z "$2" ]]; then
-  echo "usage: ssh-fallback-helper.sh <tailscale_hostname> <local_ip> [port]" >&2
+  echo "usage: ssh-fallback-helper <tailscale_hostname> <local_ip> [port]" >&2
   exit 2
 fi
 

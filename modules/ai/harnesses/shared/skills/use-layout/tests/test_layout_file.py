@@ -292,6 +292,11 @@ class DiffTests(Fixture):
         self.assertEqual((found["changed"], found["unchanged_pages"], found["pages_removed"]), ([], 1, []))
         self.assertNotIn("pages_added", found)
 
+    def test_the_shared_pseudo_page_is_not_a_page_to_compare(self):
+        other = write(self.folder.name, "other.layout", document())
+        code, _, err = run("diff", self.file, other, "--page", "shared")
+        self.assertEqual((code, "diff --page takes a page number or name" in err, "Traceback" in err), (1, True, False))
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1], verbosity=1)
