@@ -55,6 +55,7 @@ Open the saved picture with `Read`.
 - **Act:** `click`, `fill`, `type`, `press Enter`, `select`, `check`, `uncheck`, `hover`, `upload <ref> <file>`, `scroll down 500`
 - **Wait:** `wait --text "words"`, `wait @e1`, `wait --url "**/done"`
 - **Move:** `open <url>`, `back`, `reload`, `tab new <url>`, `tab`, `frame '#id'`, `frame main`
+- **Several at once, without sign-ins:** `batch "open <url>" "snapshot -i"`. Each item is checked like a command of its own; `batch`, `close`, `switch` and `show` cannot be items.
 
 The script runs the commands that act on the page and refuses the rest, among them `cookies`, `storage`, `network`, `set`, `state` and `inspect`. Of agent-browser's own flags it passes on only those that shape a command's output, such as `--json` and `--max-output`. With `--signed-in --chrome`, `tab` lists your own tabs, and no command may open or pick another.
 

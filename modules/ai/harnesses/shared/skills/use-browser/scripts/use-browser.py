@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import secrets
 import shutil
 import socket
@@ -104,10 +105,11 @@ def fail(message, code=2):
     sys.exit(code)
 
 
-Command = namedtuple("Command", "tokens name operands places flags")
+Command = namedtuple("Command", "tokens name operands places flags input", defaults=(None,))
+BATCH_OPTIONS = ("--bail", "--json", "--omit-command")
 
 
-def read_command(tokens):
+def read_command(tokens, item=False):
     """The command as agent-browser will read it: its name, and its operands with their places in `tokens`.
 
     agent-browser strips its global flags up to the first `--` that has something after it, then reads `--` itself.
@@ -135,15 +137,15 @@ def read_command(tokens):
             operands += tokens[i:i + 2]
             places += [i, i + 1]
             i += 1
-        elif flag in SHAPING_BOOL and token == flag:
+        elif flag in SHAPING_BOOL and token == flag and not item:
             flags.append(token)
             i += tokens[i + 1:i + 2] in (["true"], ["false"])
-        elif flag in SHAPING_VALUE and token == flag:
+        elif flag in SHAPING_VALUE and token == flag and not item:
             if i + 1 >= len(tokens) or tokens[i + 1].startswith("-"):
                 fail(f"{token} needs a value.")
             flags.append(token)
             i += 1
-        elif token in ("--help", "-h"):
+        elif token in ("--help", "-h") and not item:
             pass
         elif flag in GLOBAL_FLAGS:
             fail(f"{flag} is not for you to set: this script picks the browser. Use --chrome, --signed-in or --safari.")
@@ -296,7 +298,7 @@ class Browser:
             fail(f"the debug Chrome is not answering on port {DEBUG_PORT}. `chrome_up` starts it, and takes the user's screen.", 1)
         return ["--cdp", self.port, "--pin-tab"]
 
-    def run(self, *args, capture=False, stdin=None):
+    def run(self, *args, capture=False, stdin=None, input=None):
         if self.daemons and not listening(SOCKETS / f"{self.session}.sock"):
             if args[0] == "close":
                 return subprocess.CompletedProcess(args, 0, "", "")
@@ -307,7 +309,7 @@ class Browser:
         return subprocess.run(
             ["agent-browser", "--session", self.session, *self.flags, "--config", str(CONFIG), *args],
             env={**inherited, "AGENT_BROWSER_NO_VERSION_CHECK": "1", "AGENT_BROWSER_SOCKET_DIR": str(SOCKETS), "AGENT_BROWSER_STATE_EXPIRE_DAYS": "365", **self.env},
-            text=True, capture_output=capture, stdin=stdin,
+            text=True, capture_output=capture, **({"input": input} if input is not None else {"stdin": stdin}),
         )
 
     def ask(self, *args):
@@ -405,7 +407,7 @@ def run_light(browser, command, yes):
     if command.name in POINTER and command.operands:
         done = pointer_on_lightpanda(browser, command)
     else:
-        done = browser.run(*command.tokens, capture=True)
+        done = browser.run(*command.tokens, capture=True, input=command.input)
     sys.stdout.write(done.stdout)
     sys.stderr.write(done.stderr)
     if "restore: load_failed" in done.stderr:
@@ -481,9 +483,9 @@ class SignedTab:
             self.binding.unlink(missing_ok=True)
             fail(NOT_OURS, 1)
 
-    def act(self, *tokens, capture=False):
+    def act(self, *tokens, capture=False, input=None):
         self.guard()
-        return self.browser.run(*tokens, capture=capture)
+        return self.browser.run(*tokens, capture=capture, input=input)
 
     def tabs(self):
         return [target for target in chrome_call("Target.getTargets", self.browser.port)["targetInfos"] if target["type"] == "page"]
@@ -524,7 +526,7 @@ def run_chrome(browser, command, yes):
     if browser.lane == "debug":
         tab = SignedTab(browser)
         tab.ready(command)
-        done = tab.act(*command.tokens, capture=True)
+        done = tab.act(*command.tokens, capture=True, input=command.input)
         sys.stdout.write(done.stdout)
         sys.stderr.write(done.stderr)
         if HUNG in done.stdout + done.stderr:
@@ -532,10 +534,10 @@ def run_chrome(browser, command, yes):
             if command.name not in OPEN:
                 fail(f"the tab stopped answering, so it was closed and {url} opened in a new one. "
                      "Take a new snapshot and repeat the command.", 1)
-            done = tab.act(*command.tokens)
+            done = tab.act(*command.tokens, input=command.input)
         code = done.returncode
     else:
-        code = browser.run(*command.tokens).returncode
+        code = browser.run(*command.tokens, input=command.input).returncode
     if yes:
         box = browser.ask("dialog", "status")
         if box.get("hasDialog"):
@@ -603,6 +605,36 @@ def show(address, args):
     return subprocess.run(["open", *(["-a", "Safari"] if where else []), url]).returncode
 
 
+def checked_batch(lane, command):
+    """The script is the only tokeniser: agent-browser gets the options and the items it checked, as JSON on stdin."""
+    options, items = [], []
+    for token in command.tokens[1:]:
+        if token in BATCH_OPTIONS:
+            options.append(token)
+        elif token.startswith("-"):
+            fail(f"`batch` takes {', '.join(BATCH_OPTIONS)} and the commands to run, not {token}.")
+        else:
+            try:
+                items.append(shlex.split(token))
+            except ValueError as error:
+                fail(f"`batch` item {token!r}: {error}.")
+    if not items:
+        if sys.stdin.isatty():
+            fail("`batch` takes its commands as arguments, or as a JSON list of lists on stdin.")
+        try:
+            items = json.loads(sys.stdin.read())
+        except ValueError:
+            fail("`batch` reads a JSON list of lists of strings on stdin.")
+        if not isinstance(items, list) or not items or not all(isinstance(i, list) and all(isinstance(t, str) for t in i) for i in items):
+            fail("`batch` reads a JSON list of lists of strings on stdin.")
+    for tokens in items:
+        item = read_command(tokens, item=True)
+        if item.name in ("batch", "close", "switch", "show") or (lane == "light" and item.name in PICTURES):
+            fail(f"`{tokens[0]}` cannot be an item of a batch.")
+        only_listed(lane, item)
+    return command._replace(tokens=["batch", *options], input=json.dumps(items))
+
+
 def only_listed(lane, command):
     name, operands, tokens = command.name, command.operands, command.tokens
     if name not in PAGE_COMMANDS | PICTURES | OWN_COMMANDS | {"tab", "dialog"}:
@@ -668,7 +700,11 @@ def main():
             fail("the signed-in Chrome is a service that is always on. There is nothing to start.")
         if command.name in SIGN_IN_VERBS:
             fail(f"`{command.name}` can print, copy or wipe the user's sign-ins, so it is off with --signed-in --chrome.")
+    if lane == "debug" and command.name == "batch":
+        fail("`batch` can print, copy or wipe the user's sign-ins, so it is off with --signed-in --chrome.")
     only_listed(lane, command)
+    if command.name == "batch":
+        command = checked_batch(lane, command)
     if sys.platform != "darwin":
         if lane == "signed":
             fail("on Linux the sandbox ends this browser with each command, so its page and new sign-ins are lost. "

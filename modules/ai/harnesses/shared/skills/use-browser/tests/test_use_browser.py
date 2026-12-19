@@ -100,6 +100,19 @@ class Rebinding(Fake):
         return [line for line, bound in self.seen if bound == target and line.split()[0] not in ("close", "tab")]
 
 
+class Batching(Fake):
+    """Keeps the `input` each call carried."""
+
+    def __init__(self, **replies):
+        super().__init__(**replies)
+        self.inputs = []
+
+    def __call__(self, command, input=None, **kw):
+        if input is not None:
+            self.inputs.append(input)
+        return super().__call__(command, **kw)
+
+
 class DebugChrome:
     """Stands in for the debug Chrome's tabs: id to the id of the tab that opened it."""
 
@@ -680,6 +693,71 @@ class UseBrowserTest(unittest.TestCase):
                     other.main()
         self.assertEqual({env["AGENT_BROWSER_SOCKET_DIR"] for env in envs}, {str(Path(home.name) / ".agent-browser")})
         self.assertEqual(list(Path(named.name).iterdir()), [])
+
+    def test_batch_runs_only_where_there_are_no_sign_ins(self):
+        class Unread(io.StringIO):
+            def read(self, *args):
+                raise AssertionError("stdin was read")
+
+            def isatty(self):
+                raise AssertionError("stdin was read")
+
+        argvs = (["batch", "tab"], ["batch", "tab list"], ["batch", "tab new http://a/"], ["batch", "get url"], ["batch"])
+        for flags, platform in ((["--signed-in"], "darwin"), (["--signed-in", "--chrome"], "darwin"), (["--signed-in", "--chrome"], "linux")):
+            for argv in argvs:
+                for text in ("[[\"tab\"]]", "[[\"tab\",\"list\"]]", "[[\"get\",\"url\"]]") if argv == ["batch"] else (None,):
+                    fake = Fake()
+                    with patch.object(ub.sys, "stdin", Unread(text or "")):
+                        if platform == "linux":
+                            (code, _, _), fake, started, _ = self.linux(*flags, *argv)
+                        else:
+                            code = run(fake, *flags, *argv)[0]
+                            started = []
+                    self.assertEqual((code, fake.calls, started, self.chrome.made), (2, [], [], 0), (flags, platform, argv, text))
+
+    def test_batch_items_are_checked_like_single_commands(self):
+        refused = ("state clear --all", "connect 9222", "close --all", "quit --all", "exit", "inspect", "get cdp-url", "get url --json",
+                   "get url --help", "get url -h", "get url --version", "get url -V", "open http://a/ --profile Default",
+                   "open http://a/ -p ios", "batch 'get url'", "close", "switch", "show", "open 'http://a/", "", "'' x")
+        for flags in ([], ["--chrome"]):
+            for item in refused:
+                fake = Fake()
+                self.assertEqual((run(fake, *flags, "batch", item)[0], fake.calls), (2, []), (flags, item))
+            fake = Fake()
+            self.assertEqual((run(fake, *flags, "batch", "open http://a/", "sta'te' clear --all")[0], fake.calls), (2, []), flags)
+        fake = Fake()
+        self.assertEqual((run(fake, "batch", "screenshot /tmp/a.png")[0], fake.calls), (2, []))
+        self.assertEqual(run(Fake(), "--chrome", "batch", "screenshot /tmp/a.png")[0], 0)
+
+    def test_batch_takes_three_options_only(self):
+        fake = Batching()
+        self.assertEqual(run(fake, "batch", "--bail", "--json", "--omit-command", "get url")[0], 0)
+        self.assertEqual(fake.sent("light")[0], "batch --bail --json --omit-command")
+        for argv in (["--foo"], ["-x"], ["--label"], ["--help"], ["-V"], ["--state", "x"]):
+            fake = Fake()
+            self.assertEqual((run(fake, "batch", *argv, "get url")[0], fake.calls), (2, []), argv)
+
+    def test_batch_reaches_agent_browser_as_checked_json(self):
+        fake = Batching()
+        self.assertEqual(run(fake, "batch", "--bail", "open http://a/", "get text 'main h1'")[0], 0)
+        self.assertEqual(fake.sent("light")[0], "batch --bail")
+        self.assertEqual(fake.inputs, [json.dumps([["open", "http://a/"], ["get", "text", "main h1"]])])
+
+    def test_batch_from_stdin_is_checked_too(self):
+        for text in ('[["state","clear","--all"]]', "[[]]", '[["","x"]]', '[["open"],"x"]', '{"a":1}', "not json", "[]"):
+            fake = Fake()
+            with patch.object(ub.sys, "stdin", io.StringIO(text)):
+                self.assertEqual((run(fake, "batch")[0], fake.calls), (2, []), text)
+        fake = Batching()
+        with patch.object(ub.sys, "stdin", io.StringIO('[["get","url"]]')):
+            self.assertEqual(run(fake, "batch")[0], 0)
+        self.assertEqual(fake.inputs, ['[["get", "url"]]'])
+
+    def test_a_box_blocked_in_a_batch_is_still_reported(self):
+        fake = Fake(eval={"result": "confirm: Delete?"})
+        code, _, err = run(fake, "batch", "click #delete")
+        self.assertEqual(code, 3)
+        self.assertIn("Delete?", err)
 
     def test_signed_in_chrome_needs_the_debug_chrome(self):
         fake = Fake()
