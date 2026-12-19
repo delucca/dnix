@@ -2,6 +2,8 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["mcp==1.27.2", "httpx==0.28.1"]
+# [tool.uv]
+# exclude-newer = "2026-12-19T00:00:00Z"
 # ///
 """One-shot client for the running Glyphs MCP sidecar."""
 

@@ -245,6 +245,10 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/draw-diagram/tests/test_validate.py ${shared} 2>&1 | tee $out
   '';
 
+  ai-script-pins = pkgs.runCommand "ai-script-pins" { } ''
+    ${pkgs.python3}/bin/python3 ${./test_script_pins.py} ${shared} 2>&1 | tee $out
+  '';
+
   ai-use-proxmox = pkgs.runCommand "ai-use-proxmox" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-proxmox/tests/test_proxmox.py ${shared} 2>&1 | tee $out
   '';

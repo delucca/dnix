@@ -2,6 +2,8 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["httpx==0.28.1"]
+# [tool.uv]
+# exclude-newer = "2026-12-19T00:00:00Z"
 # ///
 """
 home-assistant.py -- On-demand CLI for Home Assistant via SSE MCP transport.

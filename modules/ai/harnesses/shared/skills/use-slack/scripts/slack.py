@@ -6,6 +6,8 @@
 #     "requests==2.34.2",
 #     "websocket-client==1.9.0",
 # ]
+# [tool.uv]
+# exclude-newer = "2026-12-19T00:00:00Z"
 # ///
 """
 slack.py — personal Slack transport + interactive CLI for the /use-slack skill.

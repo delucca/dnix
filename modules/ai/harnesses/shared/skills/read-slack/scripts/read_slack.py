@@ -2,6 +2,8 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["websockets==15.0.1"]
+# [tool.uv]
+# exclude-newer = "2026-12-19T00:00:00Z"
 # ///
 """Reads a Slack workspace from inside a signed-in tab of Slack's web client, over Chrome's DevTools protocol. Read only.
 

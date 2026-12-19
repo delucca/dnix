@@ -23,4 +23,6 @@ Keep shared skill helpers in `modules/ai/harnesses/shared/lib` only when several
 
 After changing skill descriptions, run the `ai-codex-skill-budget` check. Consumers must check their installed skill set separately; this flake checks the shipped set.
 
+A script's inline dependencies are pinned with `==` and resolved no later than its `exclude-newer` date; move the date when a pin moves. The date limits resolution, it is not a lock. `ai-script-pins` checks both.
+
 Keep generated client configuration driven by `dnix.ai` options. Read [the AI module guide](modules/ai/README.md) for consumer settings and defaults before changing a harness.

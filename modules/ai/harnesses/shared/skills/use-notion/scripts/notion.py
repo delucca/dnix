@@ -4,6 +4,8 @@
 # dependencies = [
 #   "websocket-client==1.9.0",
 # ]
+# [tool.uv]
+# exclude-newer = "2026-12-19T00:00:00Z"
 # ///
 """
 notion.py -- Read and write Notion across several workspaces (stdio MCP subprocess).

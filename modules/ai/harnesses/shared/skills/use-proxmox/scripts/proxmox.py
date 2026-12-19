@@ -2,6 +2,8 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["proxmoxer==2.3.0", "requests==2.34.2"]
+# [tool.uv]
+# exclude-newer = "2026-12-19T00:00:00Z"
 # ///
 """
 proxmox.py -- On-demand CLI for standalone Proxmox VE nodes.

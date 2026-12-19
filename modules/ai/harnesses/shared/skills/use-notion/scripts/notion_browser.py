@@ -4,6 +4,8 @@
 # dependencies = [
 #   "websocket-client==1.9.0",
 # ]
+# [tool.uv]
+# exclude-newer = "2026-12-19T00:00:00Z"
 # ///
 """
 notion_browser.py -- the browser transport for use-notion.

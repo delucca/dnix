@@ -1,6 +1,8 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["pillow==13.0.0"]
+# [tool.uv]
+# exclude-newer = "2026-12-19T00:00:00Z"
 # ///
 """Contact sheets, crops and pixel differences of exported LayOut pages. The one script of this skill with a
 dependency: run it with `uv run`, which installs Pillow from the block above.
