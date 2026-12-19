@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 import tempfile
 import types
 import unittest
@@ -315,6 +316,72 @@ class CdpTests(unittest.TestCase):
         self.serve("ws://127.0.0.1:9229/devtools/page/A")
         slack.socket = types.SimpleNamespace(create_connection=lambda *a, **k: (_ for _ in ()).throw(OSError("no")))
         self.assertTrue(self.reason().startswith("cdp_ws_connect_failed"))
+
+
+
+NODE_RUNNER = """
+const expression = require("fs").readFileSync(0, "utf8");
+globalThis.location = { origin: process.argv[1] };
+globalThis.FormData = class { constructor() { this.fields = []; } append(k, v) { this.fields.push([k, v]); } };
+const calls = [];
+globalThis.fetch = async (url, options) => {
+  calls.push({ url, mode: options.mode, redirect: options.redirect, credentials: options.credentials,
+               method: options.method, form: options.body.fields });
+  return { status: 200, headers: { get: () => null }, text: async () => '{"ok":true}' };
+};
+eval(expression).then((result) => console.log(JSON.stringify({ result, calls })));
+"""
+
+
+class PageFetchTests(unittest.TestCase):
+    def setUp(self):
+        self.client = slack.CdpClient()
+        self.expressions = []
+        self.client._eval = lambda expression: self.expressions.append(expression) or {"ok": True}
+
+    def run_in_node(self, origin):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is required for this test")
+        done = REAL_SUBPROCESS.run([node, "-e", NODE_RUNNER, origin], input=self.expressions[-1],
+                                   capture_output=True, text=True, timeout=20)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_only_an_https_slack_page_is_the_renderer(self):
+        def page(url):
+            return slack._is_workspace_page({"type": "page", "url": url})
+        self.assertFalse(page("http://app.slack.com/client/T1"))
+        self.assertFalse(page("https://app.slack.com.evil.example/client/T1"))
+        self.assertTrue(page("https://app.slack.com/client/T1"))
+
+    def test_the_transport_refuses_a_path_outside_api(self):
+        for path in ("//evil.example/x", "/api/a?b", "/api/a\n", "/api/a..b", "/api/", "https://evil.example/api/a", ""):
+            with self.subTest(path=path):
+                with self.assertRaises(slack.SlackChannelError) as caught:
+                    self.client.slack_api(path, "tok")
+                self.assertEqual(caught.exception.reason, "bad_api_path")
+        self.assertEqual(self.expressions, [])
+
+    def test_a_parameter_cannot_take_the_place_of_the_path_or_the_token(self):
+        self.client.slack_api("/api/conversations.info", "tok", path="/api/chat.postMessage", token="other")
+        seen = self.run_in_node("https://app.slack.com")
+        call = seen["calls"][0]
+        self.assertEqual(call["url"], "https://app.slack.com/api/conversations.info")
+        self.assertEqual(dict(call["form"]), {"path": "/api/chat.postMessage", "token": "tok"})
+        self.assertEqual(len(call["form"]), 2)
+
+    def test_the_page_fetches_slack_only(self):
+        self.client.slack_api("/api/conversations.info", "tok", channel="C1")
+        seen = self.run_in_node("https://app.slack.com")
+        self.assertEqual(len(seen["calls"]), 1)
+        call = seen["calls"][0]
+        self.assertEqual(call["url"], "https://app.slack.com/api/conversations.info")
+        self.assertEqual((call["mode"], call["redirect"], call["credentials"], call["method"]),
+                         ("same-origin", "error", "include", "POST"))
+        self.assertEqual(dict(call["form"])["token"], "tok")
+        elsewhere = self.run_in_node("https://evil.example")
+        self.assertEqual(elsewhere["calls"], [])
+        self.assertEqual(elsewhere["result"], {"ok": False, "error": "renderer_left_slack"})
 
 
 if __name__ == "__main__":

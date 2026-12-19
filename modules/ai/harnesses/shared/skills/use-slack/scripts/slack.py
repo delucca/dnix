@@ -82,6 +82,8 @@ SSB_API_TOKEN_RE = re.compile(r'"api_token"\s*:\s*"(xoxc-[^"]+)"')
 CDP_HOST = "127.0.0.1"
 CDP_PORT = 9229
 
+APP_ORIGIN = "https://app.slack.com"
+
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -144,7 +146,7 @@ def _is_workspace_page(t: dict[str, Any]) -> bool:
         u = urlparse(url)
     except ValueError:
         return False
-    return u.netloc == "app.slack.com" and u.path.startswith("/client")
+    return u.scheme == "https" and u.netloc == "app.slack.com" and u.path.startswith("/client")
 
 
 def _cdp_has_slack_page() -> bool:
@@ -505,23 +507,27 @@ class CdpClient:
                 raise SlackChannelError(f"cdp_runtime_error:{result.get('description','?')}")
             return result.get("value")
 
-    def slack_api(self, path: str, token: str, **params: Any) -> dict[str, Any]:
+    def slack_api(self, path: str, token: str, /, **params: Any) -> dict[str, Any]:
         """POST to a Slack API path from inside the renderer. Returns parsed JSON.
 
         `path` is a /api/<method> path. We pass the xoxc as the `token` form
         field (Slack accepts this in lieu of the Authorization header; matches
         what the desktop client does). Handles 429 + ratelimited with backoff.
         """
-        params_with_token = {"token": token, **{k: str(v) for k, v in params.items()}}
+        if not re.fullmatch(r"/api/[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*", path):
+            raise SlackChannelError("bad_api_path")
+        params_with_token = {**{k: str(v) for k, v in params.items()}, "token": token}
         js_params = json.dumps(params_with_token)
-        path_js = json.dumps(path)
+        url_js = json.dumps(APP_ORIGIN + path)
+        origin_js = json.dumps(APP_ORIGIN)
         js = (
             "(async () => {"
+            "  if (location.origin !== " + origin_js + ") return {ok:false, error:'renderer_left_slack'};"
             "  const p = " + js_params + ";"
             "  const fd = new FormData();"
             "  for (const [k,v] of Object.entries(p)) fd.append(k, v);"
             "  for (let attempt = 0; attempt < 4; attempt++) {"
-            "    const r = await fetch(" + path_js + ", {method:'POST', body: fd, credentials:'include'});"
+            "    const r = await fetch(" + url_js + ", {method:'POST', body: fd, credentials:'include', mode:'same-origin', redirect:'error'});"
             "    if (r.status === 429) {"
             "      const wait = parseInt(r.headers.get('Retry-After') || '2', 10);"
             "      await new Promise(res => setTimeout(res, Math.min(wait, 30) * 1000));"
