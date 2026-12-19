@@ -56,7 +56,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
 import websocket
@@ -306,8 +306,9 @@ SSB_REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 SSB_MAX_REQUESTS = 4
 # Matched on the raw text, before anything parses it: a user name, a port, a
 # bracket, a backslash, a control or a non-ASCII character can never match.
+# A Location must also pass _LOCATION_RE before urljoin resolves it.
 _SLACK_ADDRESS_RE = re.compile(r"https://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)((?:[/?#][\x21-\x5b\x5d-\x7e]*)?)")
-_SLACK_PATH_RE = re.compile(r"/(?!/)[\x21-\x5b\x5d-\x7e]*|/")
+_LOCATION_RE = re.compile(r"[\x21-\x5a\x5e-\x7e]+")
 
 
 def _slack_address(address: str) -> tuple[str, str] | None:
@@ -356,13 +357,15 @@ def _fetch_xoxc_via_ssb_redirect(workspace_url: str, d_cookie: str) -> str:
         if r.status_code not in SSB_REDIRECT_STATUSES or not r.headers.get("Location"):
             break
         location = r.headers["Location"]
-        if _SLACK_PATH_RE.fullmatch(location):
-            path = location.split("#", 1)[0]
-        else:
-            target = _slack_address(location)
-            if target is None:
-                raise SlackChannelError("ssb_left_slack")
-            host, path = target[0], target[1] or "/"
+        if not _LOCATION_RE.fullmatch(location):
+            raise SlackChannelError("ssb_left_slack")
+        try:
+            target = _slack_address(urljoin(f"https://{host}{path}", location))
+        except ValueError:
+            target = None
+        if target is None:
+            raise SlackChannelError("ssb_left_slack")
+        host, path = target[0], target[1] or "/"
     else:
         raise SlackChannelError("ssb_too_many_redirects")
     m = SSB_API_TOKEN_RE.search(r.text)

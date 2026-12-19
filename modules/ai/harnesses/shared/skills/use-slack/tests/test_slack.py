@@ -159,7 +159,9 @@ class BootstrapTests(unittest.TestCase):
             "https://acme.slack.com@evil.example/", "https://acme.slack.com:8443/",
             "http://acme.slack.com/", "//evil.example/x", "https://acme.slack-gov.com/x",
             "https://[::1/x", "https://acme.slack.com:99999999999/", "https://acme.slack.com\\@evil.example/",
-            "https://acme.slack.com/\tx", "https://acme.sl\nack.com/", "/\\evil.example", "evil",
+            "https://acme.slack.com/\tx", "https://acme.sl\nack.com/", "/\\evil.example", "https://acmé.slack.com/",
+            "https://acme.slack.com/\x7f", "/a[b]", "https://user:pw@acme.slack.com/", "https://acme.slack.com./x",
+            "https://acme.slack.com/é", "\\\\evil.example/x", "https://acme.slack.com/ x",
         ):
             with self.subTest(location=location):
                 table = {"https://acme.slack.com/ssb/redirect": redirect(location)}
@@ -175,6 +177,28 @@ class BootstrapTests(unittest.TestCase):
         finally:
             NET.raises = None
         self.assertEqual(caught.exception.reason, "ssb_left_slack")
+
+    def test_a_relative_location_is_resolved_against_the_current_address(self):
+        for location, expected in (
+            ("next", "https://acme.slack.com/ssb/next"), ("../done", "https://acme.slack.com/done"),
+            ("?next=1", "https://acme.slack.com/ssb/redirect?next=1"), ("/ssb/two#frag", "https://acme.slack.com/ssb/two"),
+            ("//app.slack.com/x", "https://app.slack.com/x"), ("https://App.Slack.com/x#f", "https://app.slack.com/x"),
+        ):
+            for status in (301, 302, 303, 307, 308):
+                with self.subTest(location=location, status=status):
+                    table = {"https://acme.slack.com/ssb/redirect": redirect(location, status),
+                             expected: Reply(403, text=TOKEN_BODY)}
+                    self.assertEqual(self.fetch(table), TOKEN)
+                    self.assertEqual(NET.calls[1]["url"], expected)
+
+    def test_a_redirect_without_a_location_ends_the_chain(self):
+        for status in (301, 302, 303, 307, 308):
+            with self.subTest(status=status):
+                table = {"https://acme.slack.com/ssb/redirect": Reply(status, text=TOKEN_BODY)}
+                self.assertEqual(self.fetch(table), TOKEN)
+                self.assertEqual(len(NET.calls), 1)
+        table = {"https://acme.slack.com/ssb/redirect": Reply(302, text="")}
+        self.assertEqual(self.reason(table), "xoxc_not_in_ssb_body:status=302")
 
     def test_more_than_three_redirects_stop(self):
         table = {f"https://acme.slack.com/{p}": redirect(f"/{n}")
