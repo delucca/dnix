@@ -447,7 +447,7 @@ class Handshake(unittest.TestCase):
                       {"SSL_CERT_FILE": "/dev/null"}):
             with self.subTest(extra=extra):
                 self.assert_refused(cert_host="localhost", ca=self.dir / "ca1.pem", bundles=(str(self.dir / "ca1.pem"),),
-                                    extra_env=extra)
+                                    extra_env={"NIX_SSL_CERT_FILE": "/dev/null", **extra})
 
     def test_every_directory_of_a_list_is_respected(self):
         listed = os.pathsep.join([str(self.cert_dir()), str(self.cert_dir("ca2"))])
