@@ -41,12 +41,15 @@ class Net:
     def __init__(self):
         self.table = {}
         self.calls = []
+        self.raises = None
 
     def reset(self, table):
         self.table = table
         self.calls.clear()
 
     def request(self, url, via, trust_env, **kw):
+        if self.raises:
+            raise self.raises
         self.calls.append({"url": url, "via": via, "trust_env": trust_env, **kw})
         reply = self.table.get(url, Reply(404, text="[]"))
         if kw.get("allow_redirects") and reply.status_code in (301, 302, 303, 307, 308):
@@ -162,6 +165,16 @@ class BootstrapTests(unittest.TestCase):
                 table = {"https://acme.slack.com/ssb/redirect": redirect(location)}
                 self.assertEqual(self.reason(table), "ssb_left_slack")
                 self.assertEqual(len(NET.calls), 1)
+
+    def test_a_redirect_the_library_cannot_parse_leaves_slack(self):
+        NET.reset({})
+        NET.raises = ValueError("Invalid IPv6 URL")
+        try:
+            with self.assertRaises(slack.SlackChannelError) as caught:
+                slack._fetch_xoxc_via_ssb_redirect("https://acme.slack.com", "cookie")
+        finally:
+            NET.raises = None
+        self.assertEqual(caught.exception.reason, "ssb_left_slack")
 
     def test_more_than_three_redirects_stop(self):
         table = {f"https://acme.slack.com/{p}": redirect(f"/{n}")
@@ -354,6 +367,11 @@ class PageFetchTests(unittest.TestCase):
             return slack._is_workspace_page({"type": "page", "url": url})
         self.assertFalse(page("http://app.slack.com/client/T1"))
         self.assertFalse(page("https://app.slack.com.evil.example/client/T1"))
+        for url in ("https://app.sla\tck.com/client/T1", "https://app.slack.com/client/T1\n",
+                    "https://app.slack.com/client/\x00T1", "https://app.slack.com/client/ T1", None, 5, ["x"],
+                    "https://[::1/client", "https://app.slack.com/ssb/signin"):
+            self.assertFalse(page(url), url)
+        self.assertFalse(slack._is_workspace_page({"type": "background_page", "url": "https://app.slack.com/client/T1"}))
         self.assertTrue(page("https://app.slack.com/client/T1"))
 
     def test_the_transport_refuses_a_path_outside_api(self):
@@ -438,7 +456,7 @@ class RawTests(unittest.TestCase):
         self.assertEqual(self.connections, 0)
 
     def test_args_are_read_before_connecting(self):
-        for args in ("{bad", "[1]", '{"token":"x"}'):
+        for args in ("{bad", "[1]", '{"token":"x"}', "", '{"count":NaN}', '{"a":Infinity}', '{"a":-Infinity}'):
             with self.subTest(args=args):
                 self.assertEqual(self.raw("users.list", args), 2)
         self.assertEqual(self.connections, 0)
@@ -450,6 +468,25 @@ class RawTests(unittest.TestCase):
                 self.assertEqual(self.raw(method, '{"channel":"C1"}'), 0)
                 name = method.split("api/")[-1]
                 self.assertEqual(self.client.calls, [(f"/api/{name}", "xoxc-acme", {"channel": "C1"})])
+
+    def test_no_args_means_no_params(self):
+        self.assertEqual(self.raw("users.list"), 0)
+        self.assertEqual(self.client.calls, [("/api/users.list", "xoxc-acme", {})])
+
+    def test_an_abbreviated_yes_is_not_yes(self):
+        parser = slack._build_parser()
+        for flag in ("--y", "--ye", "--yes"):
+            with self.subTest(flag=flag):
+                argv = ["raw", "chat.postMessage", "--args", '{"channel":"C1","text":"x"}', flag]
+                if flag == "--yes":
+                    self.assertTrue(parser.parse_args(argv).yes)
+                    continue
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    parser.parse_args(argv)
+        for argv in (["raw", "users.list", "--arg", "{}"], ["send", "#c", "t", "--dry"], ["send", "#c", "t", "--y"]):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                parser.parse_args(argv)
+        self.assertEqual(self.connections, 0)
 
     def test_a_write_with_yes_runs(self):
         self.assertEqual(self.raw("chat.postMessage", '{"channel":"C1","text":"hi"}', yes=True), 0)

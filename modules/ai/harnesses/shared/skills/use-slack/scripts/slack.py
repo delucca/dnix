@@ -84,6 +84,10 @@ CDP_PORT = 9229
 
 APP_ORIGIN = "https://app.slack.com"
 
+# urlparse drops tabs and newlines before it reads a URL, so a URL with a
+# control or a space is refused before anything parses it.
+_CONTROL_RE = re.compile(r"[\x00-\x20\x7f-\x9f]")
+
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -140,13 +144,8 @@ def _cdp_targets(timeout: float = 2) -> list[dict[str, Any]] | None:
 def _is_workspace_page(t: dict[str, Any]) -> bool:
     # The signed-out window is also on app.slack.com (/ssb/first, /ssb/signin).
     url = t.get("url")
-    if t.get("type") != "page" or not isinstance(url, str):
-        return False
-    try:
-        u = urlparse(url)
-    except ValueError:
-        return False
-    return u.scheme == "https" and u.netloc == "app.slack.com" and u.path.startswith("/client")
+    return (t.get("type") == "page" and isinstance(url, str) and not _CONTROL_RE.search(url)
+            and url.startswith(APP_ORIGIN + "/client"))
 
 
 def _cdp_has_slack_page() -> bool:
@@ -350,6 +349,8 @@ def _fetch_xoxc_via_ssb_redirect(workspace_url: str, d_cookie: str) -> str:
             )
         except requests.RequestException as e:
             raise SlackChannelError(f"ssb_request_failed:{type(e).__name__}:{e}")
+        except ValueError:
+            raise SlackChannelError("ssb_left_slack")
         finally:
             session.close()
         if r.status_code not in SSB_REDIRECT_STATUSES or not r.headers.get("Location"):
@@ -993,13 +994,17 @@ RAW_READS = frozenset({
 _RAW_METHOD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*")
 
 
+def _reject_constant(name: str) -> None:
+    raise ValueError(name)
+
+
 def cmd_raw(args: argparse.Namespace) -> int:
     method = re.sub(r"^/?api/", "", args.method, count=1)
     if not _RAW_METHOD_RE.fullmatch(method):
         print(f"raw: not a Slack method name: {args.method}", file=sys.stderr)
         return 2
     try:
-        params = json.loads(args.args) if args.args else {}
+        params = {} if args.args is None else json.loads(args.args, parse_constant=_reject_constant)
     except ValueError:
         print("--args must be valid JSON", file=sys.stderr)
         return 2
@@ -1046,20 +1051,21 @@ def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="slack",
         description="Personal Slack over CDP — read/search/send across every "
-                    "signed-in workspace.")
+                    "signed-in workspace.",
+        allow_abbrev=False)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def _ws(p: argparse.ArgumentParser) -> None:
         p.add_argument("--workspace", help="Scope to one workspace (domain or name)")
 
-    p = sub.add_parser("read", help="Read recent messages in a channel/DM")
+    p = sub.add_parser("read", allow_abbrev=False, help="Read recent messages in a channel/DM")
     p.add_argument("channel", help="#name, name, or Cxxxx/Dxxxx/Gxxxx id")
     p.add_argument("--limit", type=int, default=30)
     p.add_argument("--oldest", help="Only messages at/after this Slack ts")
     _ws(p)
     p.set_defaults(func=cmd_read)
 
-    p = sub.add_parser("thread", help="Read a thread (by permalink or channel+ts)")
+    p = sub.add_parser("thread", allow_abbrev=False, help="Read a thread (by permalink or channel+ts)")
     p.add_argument("--url", help="Slack archives permalink (easiest)")
     p.add_argument("--channel", help="Channel id (with --ts)")
     p.add_argument("--ts", help="Thread root ts (with --channel)")
@@ -1067,28 +1073,28 @@ def _build_parser() -> argparse.ArgumentParser:
     _ws(p)
     p.set_defaults(func=cmd_thread)
 
-    p = sub.add_parser("search", help="Search messages (Slack search operators)")
+    p = sub.add_parser("search", allow_abbrev=False, help="Search messages (Slack search operators)")
     p.add_argument("query")
     p.add_argument("--limit", type=int, default=20)
     _ws(p)
     p.set_defaults(func=cmd_search)
 
-    p = sub.add_parser("find-channel", help="Find a channel you belong to by name")
+    p = sub.add_parser("find-channel", allow_abbrev=False, help="Find a channel you belong to by name")
     p.add_argument("query")
     _ws(p)
     p.set_defaults(func=cmd_find_channel)
 
-    p = sub.add_parser("find-user", help="Look up a user by email (exact) or name")
+    p = sub.add_parser("find-user", allow_abbrev=False, help="Look up a user by email (exact) or name")
     p.add_argument("query")
     _ws(p)
     p.set_defaults(func=cmd_find_user)
 
-    p = sub.add_parser("list-dms", help="List your DMs and group DMs")
+    p = sub.add_parser("list-dms", allow_abbrev=False, help="List your DMs and group DMs")
     p.add_argument("--limit", type=int, default=30)
     _ws(p)
     p.set_defaults(func=cmd_list_dms)
 
-    p = sub.add_parser("send", help="Post a message (requires --yes)")
+    p = sub.add_parser("send", allow_abbrev=False, help="Post a message (requires --yes)")
     p.add_argument("channel", help="#name, name, or Cxxxx id")
     p.add_argument("text", help="Message text")
     p.add_argument("--thread-ts", dest="thread_ts", help="Reply in this thread")
@@ -1099,7 +1105,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _ws(p)
     p.set_defaults(func=cmd_send)
 
-    p = sub.add_parser("raw", help="Call any Slack API method directly")
+    p = sub.add_parser("raw", allow_abbrev=False, help="Call any Slack API method directly")
     p.add_argument("method", help="e.g. conversations.info")
     p.add_argument("--args", help="JSON object of params")
     p.add_argument("--yes", action="store_true",
@@ -1108,7 +1114,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _ws(p)
     p.set_defaults(func=cmd_raw)
 
-    p = sub.add_parser("discover", help="List signed-in workspaces (setup check)")
+    p = sub.add_parser("discover", allow_abbrev=False, help="List signed-in workspaces (setup check)")
     p.set_defaults(func=cmd_discover)
 
     return ap
