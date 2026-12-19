@@ -6,10 +6,14 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import os
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+import types
 import unittest
 from unittest.mock import patch
 
@@ -22,6 +26,7 @@ ub = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ub)
 
 CLIENT = {"CLAUDE_CODE_SESSION_ID": "claude-1"}
+REAL_FLOCK = ub.fcntl.flock
 
 
 class Fake:
@@ -110,6 +115,64 @@ class Batching(Fake):
     def __call__(self, command, input=None, **kw):
         if input is not None:
             self.inputs.append(input)
+        return super().__call__(command, **kw)
+
+
+class Competitor:
+    """A process of its own that takes the session's lock itself, with the raw flock, and keeps it until it is told to leave."""
+
+    CODE = (
+        "import fcntl, os, sys\n"
+        "path = sys.argv[1]\n"
+        "file = open(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), 'r+')\n"
+        "fcntl.flock(file, fcntl.LOCK_EX)\n"
+        "print('held', flush=True)\n"
+        "if sys.stdin.readline().strip() == 'remove':\n"
+        "    os.unlink(path)\n"
+    )
+
+    def __init__(self, path):
+        self.proc = subprocess.Popen([sys.executable, "-B", "-c", self.CODE, str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        assert self.proc.stdout.readline().strip() == "held"
+        self.released = None
+
+    def release(self, what="leave"):
+        self.released = time.monotonic()
+        self.proc.stdin.write(what + "\n")
+        self.proc.stdin.flush()
+        self.proc.wait(10)
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.release()
+        self.proc.stdin.close()
+        self.proc.stdout.close()
+
+
+def refused(path):
+    """Whether a second descriptor of the lock file is refused the lock."""
+    try:
+        with open(path, "r+") as other:
+            REAL_FLOCK(other, ub.fcntl.LOCK_EX | ub.fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except FileNotFoundError:
+        return False
+    return False
+
+
+class Held(Fake):
+    """Keeps, for each call, whether the session's lock (and the Lightpanda one) was refused to a second descriptor."""
+
+    def __init__(self, **replies):
+        super().__init__(**replies)
+        self.held = []
+
+    def __call__(self, command, **kw):
+        if command[0] == "agent-browser":
+            own = ub.SOCKETS / f"{command[2]}.turn"
+            light = ub.SOCKETS / f"{command[2].removesuffix('-chrome')}-light.turn"
+            self.held.append((command[2], refused(own), refused(light) if command[2].endswith("-chrome") else None))
         return super().__call__(command, **kw)
 
 
@@ -758,6 +821,183 @@ class UseBrowserTest(unittest.TestCase):
         code, _, err = run(fake, "batch", "click #delete")
         self.assertEqual(code, 3)
         self.assertIn("Delete?", err)
+
+    def session_of(self, *flags):
+        fake = Fake()
+        run(fake, *flags, "get", "url")
+        for path in ub.SOCKETS.iterdir():
+            path.unlink()
+        return fake.commands[0][2]
+
+    def test_a_command_waits_for_the_one_that_holds_its_session(self):
+        for flags in ([], ["--chrome"]):
+            path = ub.SOCKETS / f"{self.session_of(*flags)}.turn"
+            child = Competitor(path)
+            self.addCleanup(child.stop)
+            fake = Fake()
+            with patch.object(ub, "TURN_WAIT", 0):
+                code, _, err = run(fake, *flags, "get", "url")
+            self.assertEqual((code, fake.calls), (1, []), flags)
+            self.assertIn("another command is using this browser", err)
+
+            class Timed(Fake):
+                def __call__(self, command, **kw):
+                    self.at = time.monotonic()
+                    return super().__call__(command, **kw)
+
+            fake = Timed()
+            timer = threading.Timer(0.3, child.release)
+            timer.start()
+            self.addCleanup(timer.cancel)
+            with patch.object(ub, "TURN_WAIT", 5):
+                self.assertEqual(run(fake, *flags, "get", "url")[0], 0, flags)
+            self.assertGreaterEqual(fake.at, child.released)
+
+    def test_a_lock_removed_under_a_waiter_is_not_taken_twice(self):
+        session = self.session_of()
+        path = ub.SOCKETS / f"{session}.turn"
+        for again in (False, True):
+            child = Competitor(path)
+            self.addCleanup(child.stop)
+            calls, mine, state = [], [], {"released": False}
+
+            def flock(file, how):
+                calls.append(how)
+                if len(calls) == 1:
+                    child.release("remove")
+                    if again:
+                        mine.append(open(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), "r+"))
+                        REAL_FLOCK(mine[0], ub.fcntl.LOCK_EX)
+                if len(calls) == 3:
+                    mine[0].close()
+                    state["released"] = True
+                return REAL_FLOCK(file, how)
+
+            with patch.object(ub.fcntl, "flock", flock):
+                with ub.turn(session, 5, "busy") as yielded:
+                    self.assertEqual(yielded, path)
+                    self.assertEqual(len(calls), 3 if again else 2)
+                    self.assertEqual(state["released"], again)
+                    self.assertTrue(path.exists())
+                    self.assertTrue(refused(path))
+            for stale in ub.SOCKETS.iterdir():
+                stale.unlink()
+
+    def test_a_command_holds_its_session_for_all_its_calls(self):
+        for flags, argv in (([], ["get", "url"]), (["--chrome"], ["get", "url"]), (["--signed-in"], ["open", "http://a/"]),
+                            (["--signed-in", "--chrome"], ["open", "http://a/"]), ([], ["close"]), ([], ["show"])):
+            fake = Held(get_url={"url": "http://a/"})
+            self.assertEqual(run(fake, *flags, *argv)[0], 0, (flags, argv))
+            self.assertTrue(fake.held and all(own for _, own, _ in fake.held), (flags, argv, fake.held))
+            for path in ub.SOCKETS.iterdir():
+                path.unlink()
+        fake = Held(get_url={"url": "http://a/b"})
+        self.assertEqual(run(fake, "switch")[0], 0)
+        self.assertTrue(fake.held and all(own for _, own, _ in fake.held), fake.held)
+        self.assertTrue([light for name, _, light in fake.held if name.endswith("-chrome")])
+        self.assertTrue(all(light for name, _, light in fake.held if name.endswith("-chrome")), fake.held)
+
+    def test_close_removes_the_lock_last(self):
+        fake = Held()
+        run(fake, "open", "http://a/")
+        self.assertEqual(len(list(ub.SOCKETS.glob("*.turn"))), 1)
+        fake = Held()
+        self.assertEqual(run(fake, "close")[0], 0)
+        self.assertEqual(fake.held, [(fake.commands[0][2], True, None)])
+        self.assertEqual(list(ub.SOCKETS.iterdir()), [])
+
+    def test_the_holder_is_written_only_on_a_valid_answer(self):
+        class Answering(Fake):
+            reply = None
+
+            def __call__(self, command, **kw):
+                done = super().__call__(command, **kw)
+                if command[0] == "agent-browser" and "session" in command and "list" in command:
+                    done.returncode, done.stdout = self.reply
+                return done
+
+        first, other = CLIENT, {"CLAUDE_CODE_SESSION_ID": "claude-2"}
+        self.assertEqual(run(Fake(), "--signed-in", "open", "http://a/")[0], 0)
+        holder = (ub.SOCKETS / "ub-signed.holder").read_text()
+        for reply in ((0, json.dumps({"success": False, "data": {"sessions": []}})), (1, json.dumps({"success": True, "data": {"sessions": []}})),
+                      (0, json.dumps({"success": True, "data": {"sessions": "ub-signed"}})),
+                      (0, json.dumps({"success": True, "data": {"sessions": [{"name": "ub-signed"}]}})),
+                      (0, json.dumps({"success": True})), (0, "not json"), (0, "[]"), (0, json.dumps({"success": True, "data": None}))):
+            fake = Answering()
+            fake.reply = reply
+            self.assertEqual(run(fake, "--signed-in", "open", "http://b/", env=other)[0], 1, reply)
+            self.assertEqual(fake.sent("signed"), ["session list --json"], reply)
+            self.assertEqual((ub.SOCKETS / "ub-signed.holder").read_text(), holder, reply)
+
+    def dead_session(self, session="ub-dead-debug"):
+        dead = socket.socket(socket.AF_UNIX)
+        dead.bind(str(ub.SOCKETS / f"{session}.sock"))
+        dead.close()
+        for kind in ("pid", "version", "config", "target", "lock"):
+            (ub.SOCKETS / f"{session}.{kind}").write_text("x")
+        old = ub.time.time() - 3600
+        ub.os.utime(ub.SOCKETS / f"{session}.sock", (old, old), follow_symlinks=False)
+        return sorted(p.name for p in ub.SOCKETS.iterdir())
+
+    def test_linux_cleanup_leaves_a_session_a_command_holds(self):
+        files = self.dead_session()
+        with open(ub.SOCKETS / "ub-dead-debug.turn", "w") as turn:
+            ub.fcntl.flock(turn, ub.fcntl.LOCK_EX)
+            files = sorted([*files, "ub-dead-debug.turn"])
+            self.linux("open", "http://a/")
+            self.assertEqual([n for n in sorted(p.name for p in ub.SOCKETS.iterdir()) if n.startswith("ub-dead")], files)
+
+    def test_linux_cleanup_looks_again_under_the_lock(self):
+        self.dead_session()
+        daemons = []
+        real = ub.take
+
+        def take(session):
+            if session == "ub-dead-debug":
+                path = ub.SOCKETS / "ub-dead-debug.sock"
+                path.unlink()
+                daemon = socket.socket(socket.AF_UNIX)
+                self.addCleanup(daemon.close)
+                daemon.bind(str(path))
+                daemon.listen()
+                daemons.append(daemon)
+                old = ub.time.time() - 3600
+                ub.os.utime(path, (old, old), follow_symlinks=False)
+            return real(session)
+
+        with patch.object(ub, "take", take):
+            self.linux("open", "http://a/")
+        left = sorted(p.name for p in ub.SOCKETS.iterdir() if p.name.startswith("ub-dead"))
+        self.assertEqual(left, ["ub-dead-debug.config", "ub-dead-debug.lock", "ub-dead-debug.pid", "ub-dead-debug.sock", "ub-dead-debug.target",
+                                "ub-dead-debug.version"])
+
+    def test_linux_cleanup_never_waits_on_a_saturated_daemon(self):
+        files = self.dead_session()
+
+        class Saturated:
+            """What a Linux listener with a full queue does: a blocking connect waits for the daemon, a non-blocking one says so."""
+
+            def __init__(self, *args):
+                self.blocking = True
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def setblocking(self, flag):
+                self.blocking = flag
+
+            def connect(self, path):
+                if self.blocking:
+                    raise AssertionError("a blocking connect would wait for the daemon")
+                raise BlockingIOError(11, "Resource temporarily unavailable")
+
+        stand_in = types.SimpleNamespace(socket=Saturated, AF_UNIX=socket.AF_UNIX, create_connection=socket.create_connection)
+        with patch.object(ub, "socket", stand_in):
+            ub.clear_dead_daemons()
+        self.assertEqual(sorted(p.name for p in ub.SOCKETS.iterdir()), files)
 
     def test_signed_in_chrome_needs_the_debug_chrome(self):
         fake = Fake()

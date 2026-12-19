@@ -82,6 +82,10 @@ OPEN = {"open"}
 DAEMON_FILES = ("sock", "port", "pid", "version", "config", "stream", "engine", "provider", "extensions")
 # Seconds a new daemon may take between making its socket and listening on it.
 DAEMON_START = 60
+# Seconds a command waits for another one on the same session, unless the session holds the user's sign-ins.
+TURN_WAIT = 60
+BUSY = "another command is using this browser. Try again when it ends."
+BUSY_SIGNED = "another command is using the user's sign-ins right now. Try again when it ends."
 HUNG = "tab is not responding"
 NOT_OURS = "the tab this session was bound to is not one it opened, so nothing was done in it. Open the page again with `open`."
 # Read as the caller wrote the word, so `key` and `goto` keep the take-back they had.
@@ -325,44 +329,87 @@ class Browser:
             fail(f"`{args[0]}` failed: {(done.stderr or done.stdout).strip()}", 1)
 
 
-def clear_dead_daemons():
-    """A sandboxed command ends its daemons without letting them remove their files. A daemon is dead when its socket refuses.
-
-    agent-browser's own cleanup judges by pid, which a daemon in another sandbox hides.
-    """
-    for sock in SOCKETS.glob("ub-*.sock"):
-        try:
-            if time.time() - sock.lstat().st_mtime < DAEMON_START:
-                continue
-            with socket.socket(socket.AF_UNIX) as probe:
-                probe.connect(str(sock))
-        except ConnectionRefusedError:
-            for kind in DAEMON_FILES:
-                sock.with_suffix(f".{kind}").unlink(missing_ok=True)
-        except OSError:
-            pass
+def take(session):
+    """One try at the session's lock: the open file when this call holds it, nothing when another command does or the file was removed."""
+    SOCKETS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = SOCKETS / f"{session}.turn"
+    file = open(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), "r+")
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        held, named = os.fstat(file.fileno()), os.stat(path)
+    except (BlockingIOError, FileNotFoundError):
+        file.close()
+        return None
+    if (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino):
+        file.close()
+        return None
+    return file
 
 
 @contextlib.contextmanager
-def holding(browser, command):
-    """Let one agent at a time use the browser with the saved sign-ins, from its `open` to its `close`."""
-    SOCKETS.mkdir(mode=0o700, parents=True, exist_ok=True)
-    holder = SOCKETS / f"{browser.session}.holder"
-    with open(SOCKETS / f"{browser.session}.turn", "w") as turn:
+def turn(session, wait, busy):
+    """Holds the session's lock, so that one command at a time works on it. Whoever holds it may remove the path it yields, last."""
+    deadline = time.monotonic() + wait
+    while (file := take(session)) is None:
+        if time.monotonic() >= deadline:
+            fail(busy, 1)
+        time.sleep(0.05)
+    try:
+        yield SOCKETS / f"{session}.turn"
+    finally:
+        file.close()
+
+
+def abandoned(sock):
+    """A daemon is dead when its socket is old enough to be past its start, and refuses a connection."""
+    try:
+        if time.time() - sock.lstat().st_mtime < DAEMON_START:
+            return False
+        with socket.socket(socket.AF_UNIX) as probe:
+            # A listener whose queue is full makes a blocking connect wait for as long as its daemon lives.
+            probe.setblocking(False)
+            probe.connect(str(sock))
+    except ConnectionRefusedError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def clear_dead_daemons():
+    """A sandboxed command ends its daemons without letting them remove their files.
+
+    agent-browser's own cleanup judges by pid, which a daemon in another sandbox hides. A session a command is using is left alone.
+    """
+    for sock in SOCKETS.glob("ub-*.sock"):
+        if not abandoned(sock) or (file := take(sock.stem)) is None:
+            continue
         try:
-            fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)  # two agents starting at once would both find it free
-        except BlockingIOError:
-            fail("another command is using the user's sign-ins right now. Try again when it ends.", 1)
-        sessions = browser.ask("session", "list").get("sessions")
-        if sessions is None:
-            fail("agent-browser did not say whether the signed-in browser is in use. Try again.", 1)
-        if browser.session in sessions:
-            if not holder.exists() or holder.read_text() != browser.owner:
-                fail("another agent is using the user's sign-ins. They are free when it runs `close`, or after 10 minutes without a command.", 1)
-        elif command.name not in OPEN | {"close"}:
-            fail("no signed-in page is open. Start with `open`.", 1)
-        holder.write_text(browser.owner)
-        yield
+            if abandoned(sock):
+                for kind in DAEMON_FILES:
+                    sock.with_suffix(f".{kind}").unlink(missing_ok=True)
+        finally:
+            (SOCKETS / f"{sock.stem}.turn").unlink(missing_ok=True)
+            file.close()
+
+
+def holding(browser, command):
+    """Let one agent at a time use the browser with the saved sign-ins, from its `open` to its `close`. Runs under the command's lock."""
+    done = browser.run("session", "list", "--json", capture=True, stdin=subprocess.DEVNULL)
+    sessions = None
+    with contextlib.suppress(ValueError, KeyError, TypeError):
+        reply = json.loads(done.stdout)
+        if done.returncode == 0 and reply["success"] is True:
+            sessions = reply["data"]["sessions"]
+    if not isinstance(sessions, list) or not all(isinstance(name, str) for name in sessions):
+        fail("agent-browser did not say whether the signed-in browser is in use. Try again.", 1)
+    holder = SOCKETS / f"{browser.session}.holder"
+    if browser.session in sessions:
+        if not holder.exists() or holder.read_text() != browser.owner:
+            fail("another agent is using the user's sign-ins. They are free when it runs `close`, or after 10 minutes without a command.", 1)
+    elif command.name not in OPEN | {"close"}:
+        fail("no signed-in page is open. Start with `open`.", 1)
+    holder.write_text(browser.owner)
 
 
 def way_out(browser, what):
@@ -548,18 +595,19 @@ def run_chrome(browser, command, yes):
 
 def switch(agent):
     light = Browser("light", agent)
-    url = light.ask("get", "url").get("url", "")
-    if not url.startswith(("http://", "https://")):
+    with turn(light.session, TURN_WAIT, BUSY):
+        url = light.ask("get", "url").get("url", "")
+        if not url.startswith(("http://", "https://")):
+            light.run("close", capture=True)
+            fail("there is no Lightpanda page to move. Open it with --chrome instead.", 1)
+        chrome = Browser("chrome", agent)
+        with turn(chrome.session, TURN_WAIT, BUSY), tempfile.TemporaryDirectory(prefix="use-browser-") as private:
+            state = str(Path(private) / "state.json")
+            light.must("state", "save", state)
+            chrome.must("open")
+            chrome.must("state", "load", state)
+            chrome.must("open", url)
         light.run("close", capture=True)
-        fail("there is no Lightpanda page to move. Open it with --chrome instead.", 1)
-    chrome = Browser("chrome", agent)
-    with tempfile.TemporaryDirectory(prefix="use-browser-") as private:
-        state = str(Path(private) / "state.json")
-        light.must("state", "save", state)
-        chrome.must("open")
-        chrome.must("state", "load", state)
-        chrome.must("open", url)
-    light.run("close", capture=True)
     print(f"{url} is now in headless Chrome. Put --chrome on every command from here; text typed but not sent is gone.")
     return 0
 
@@ -569,11 +617,12 @@ def page_url(lane, agent):
     if lane == "signed":
         fail("with --signed-in, give `show` the address.")
     browser = Browser(lane, agent)
-    if lane == "debug":
-        tab = SignedTab(browser)
-        if tab.bound() not in tab.ours():
-            fail("no page of yours is open here. Give `show` the address.", 1)
-    done = browser.run("get", "url", "--json", capture=True, stdin=subprocess.DEVNULL)
+    with turn(browser.session, TURN_WAIT, BUSY):
+        if lane == "debug":
+            tab = SignedTab(browser)
+            if tab.bound() not in tab.ours():
+                fail("no page of yours is open here. Give `show` the address.", 1)
+        done = browser.run("get", "url", "--json", capture=True, stdin=subprocess.DEVNULL)
     try:
         reply = json.loads(done.stdout)
     except ValueError:
@@ -711,12 +760,18 @@ def main():
                  "Use --signed-in --chrome, whose sign-ins persist.")
         clear_dead_daemons()
     browser = Browser(lane, agent)
-    with holding(browser, command) if lane == "signed" else contextlib.nullcontext():
+    with turn(browser.session, 0 if lane == "signed" else TURN_WAIT, BUSY_SIGNED if lane == "signed" else BUSY) as lock:
+        if lane == "signed":
+            holding(browser, command)
         if lane == "debug" and command.name == "tab":
             SignedTab(browser).listing("--json" in command.flags)
             sys.exit(0)
         if command.name == "close":
-            sys.exit(SignedTab(browser).close() if lane == "debug" else browser.run("close").returncode)
+            try:
+                code = SignedTab(browser).close() if lane == "debug" else browser.run("close").returncode
+            finally:
+                lock.unlink(missing_ok=True)
+            sys.exit(code)
         sys.exit((run_light if lane in ("light", "signed") else run_chrome)(browser, command, yes))
 
 
