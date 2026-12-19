@@ -207,12 +207,18 @@ def _ssh_sudo(remote_cmd: str, timeout: int = 180, *, check: bool = True) -> str
     return r.stdout
 
 
-def _add_or_find(add_cmd: str, list_cmd: str, name: str) -> str | None:
-    """Run an add step. If it fails, go on only when the listing shows the object already there."""
+def _add_or_find(add_cmd: str, list_cmd: str, key: str, name: str) -> str | None:
+    """Run an add step. If it fails, go on only when the listing holds an entry whose `key` is exactly `name`."""
     out = _ssh_sudo(add_cmd, check=False)
-    if out is None and name not in _ssh_sudo(list_cmd):
+    if out is not None:
+        return out
+    try:
+        entries = json.loads(_ssh_sudo(list_cmd))
+    except json.JSONDecodeError:
+        entries = []
+    if not isinstance(entries, list) or not any(isinstance(e, dict) and e.get(key) == name for e in entries):
         sys.exit(f"`{add_cmd}` failed and {name} does not exist.")
-    return out
+    return None
 
 
 def _pvesh(verb: str, path: str, params: dict | None = None, timeout: int = 180) -> Any:
@@ -632,16 +638,16 @@ def cmd_setup_token(args) -> None:
     print("# Creating automation identity on the node (idempotent)...")
     privs = shlex.quote(ROLE_PRIVS)
     _add_or_find(f"pveum user add {AUTOMATION_USER} --comment 'Claude use-proxmox skill'",
-                 "pveum user list --output-format json", AUTOMATION_USER)
+                 "pveum user list --output-format json", "userid", AUTOMATION_USER)
     if _add_or_find(f"pveum role add {AUTOMATION_ROLE} --privs {privs}",
-                    "pveum role list --output-format json", AUTOMATION_ROLE) is None:
+                    "pveum role list --output-format json", "roleid", AUTOMATION_ROLE) is None:
         _ssh_sudo(f"pveum role modify {AUTOMATION_ROLE} --privs {privs}")
     for path in ("/vms", "/storage"):
         _ssh_sudo(f"pveum acl modify {path} --user {AUTOMATION_USER} --role {AUTOMATION_ROLE}")
     # Create the token (privsep=1) -- secret is shown exactly once.
     out = _add_or_find(
         f"pveum user token add {AUTOMATION_USER} {AUTOMATION_TOKEN} --privsep 1 --output-format json",
-        f"pveum user token list {AUTOMATION_USER} --output-format json", AUTOMATION_TOKEN,
+        f"pveum user token list {AUTOMATION_USER} --output-format json", "tokenid", AUTOMATION_TOKEN,
     ) or ""
     secret = None
     try:

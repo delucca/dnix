@@ -105,7 +105,8 @@ class Sudo(Base):
             command = argv[2]
             sent.append(command)
             failed = failing in command
-            listing = '"automation@pve" "ClaudeAutomation" "skill"' if " list" in command else ""
+            listing = json.dumps([{"userid": "automation@pve", "roleid": "ClaudeAutomation", "tokenid": "skill"}]) \
+                if " list" in command else ""
             return types.SimpleNamespace(returncode=code if failed else 0, stdout=listing, stderr="exists")
 
         with mock.patch.object(proxmox.subprocess, "run", side_effect=fake_run), \
@@ -124,6 +125,23 @@ class Sudo(Base):
                 with self.assertRaises(SystemExit):
                     self.run_setup("pveum", code)
                 self.assertFalse([c for c in self.sent if "role modify" in c or "acl modify" in c or "cat /etc/pve" in c])
+
+    def test_setup_stops_when_only_a_longer_name_exists(self):
+        for failing, key, name, other in (("user token add", "tokenid", "skill", "skill-old"),
+                                          ("role add", "roleid", "ClaudeAutomation", "ClaudeAutomationOld"),
+                                          ("user add", "userid", "automation@pve", "automation@pve-old")):
+            with self.subTest(name=name):
+                sent = self.sent = []
+
+                def fake_run(argv, **kwargs):
+                    sent.append(argv[2])
+                    listing = json.dumps([{key: other}]) if " list" in argv[2] else ""
+                    return types.SimpleNamespace(returncode=1 if failing in argv[2] else 0, stdout=listing, stderr="")
+
+                with mock.patch.object(proxmox.subprocess, "run", side_effect=fake_run), \
+                        contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+                    proxmox.cmd_setup_token(types.SimpleNamespace())
+                self.assertFalse([c for c in sent if "role modify" in c or "acl modify --tokens" in c])
 
     def test_setup_stops_when_the_object_does_not_exist(self):
         sent = self.sent = []
