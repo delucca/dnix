@@ -65,12 +65,13 @@ Options: `--repos owner/repo` (comma-separated), `--sources source_id`, `--mode 
 ```bash
 uv run $SCRIPT manage list
 uv run $SCRIPT manage list --query "react"
-uv run $SCRIPT manage status --id "vercel/ai-sdk"
-uv run $SCRIPT manage delete --id "old-source-id"
+uv run $SCRIPT manage status --id "vercel/ai-sdk" --type repo
+uv run $SCRIPT manage rename --id "old-source-id" --type docs --name "New name"
+uv run $SCRIPT manage delete --id "old-source-id" --type repo
 uv run $SCRIPT manage subscribe --id "vercel/ai-sdk"
 ```
 
-Actions: `list`, `status`, `rename`, `delete`, `subscribe`. Options: `--query`, `--id`, `--type repo/docs`, `--limit 10`
+Actions: `list`, `status`, `rename`, `delete`, `subscribe`. Options: `--query`, `--id`, `--type repo/docs/paper` (or the server's own names; required for `status`, `rename` and `delete`), `--name` (required for `rename`), `--limit 10`
 
 ### index -- index a repo, docs site, or paper
 
@@ -119,7 +120,7 @@ uv run $SCRIPT read vercel/ai-sdk:src/index.ts --type repository
 uv run $SCRIPT read vercel/ai-sdk:README.md --type repository --start 1 --end 50
 ```
 
-Options: `--type repository/docs/package/local_folder`, `--start N`, `--end N`
+Options: `--type repository/documentation/package/local_folder` (`repo` and `docs` also work), `--start N`, `--end N`
 
 ### context -- cross-agent context sharing
 
@@ -200,7 +201,7 @@ fails. No API key is stored on disk or in the skill's source.
 - **Research timeouts.** `research --mode oracle` can take 60-120s. The script
   uses a 180s timeout for tool calls.
 - **Indexing is async.** `index` starts indexing but does not wait for
-  completion. Use `manage status --id <identifier>` to check progress.
+  completion. Use `manage status --id <identifier> --type <type>` to check progress.
 - **Rate limits.** Nia's API has rate limits. Avoid tight loops of search calls.
   Batch your queries where possible.
 

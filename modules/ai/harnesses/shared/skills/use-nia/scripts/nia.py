@@ -90,6 +90,14 @@ def extract_text_content(result: dict) -> str:
     return "\n".join(parts)
 
 
+RESOURCE_TYPES = {"repo": "repository", "docs": "documentation", "paper": "research_paper"}
+
+
+def server_type(value: str | None) -> str | None:
+    """Map a short type name to the one nia-mcp-server uses; any other value passes as given."""
+    return RESOURCE_TYPES.get(value, value)
+
+
 def with_client(fn):
     """Decorator: open client, run fn, close client. Handles errors cleanly."""
     def wrapper(*args, **kwargs):
@@ -125,7 +133,7 @@ def parse_csv(value: str | None) -> list[str] | None:
 def cmd_index(client: MCPClient, args) -> None:
     tool_args: dict = {"url": args.url}
     if args.type:
-        tool_args["resource_type"] = args.type
+        tool_args["resource_type"] = server_type(args.type)
     if args.branch:
         tool_args["branch"] = args.branch
     result = client.call_tool("index", tool_args)
@@ -163,7 +171,9 @@ def cmd_manage(client: MCPClient, args) -> None:
     if args.id:
         tool_args["identifier"] = args.id
     if args.type:
-        tool_args["resource_type"] = args.type
+        tool_args["resource_type"] = server_type(args.type)
+    if args.name:
+        tool_args["new_name"] = args.name
     if args.limit:
         tool_args["limit"] = args.limit
     result = client.call_tool("manage_resource", tool_args)
@@ -176,7 +186,7 @@ def cmd_manage(client: MCPClient, args) -> None:
 
 @with_client
 def cmd_read(client: MCPClient, args) -> None:
-    tool_args: dict = {"source_type": args.type}
+    tool_args: dict = {"source_type": server_type(args.type)}
     # source_identifier is owner/repo:path format
     tool_args["source_identifier"] = args.source_identifier
     if args.start:
@@ -194,7 +204,7 @@ def cmd_read(client: MCPClient, args) -> None:
 @with_client
 def cmd_grep(client: MCPClient, args) -> None:
     tool_args: dict = {
-        "source_type": args.type,
+        "source_type": server_type(args.type),
         "pattern": args.pattern,
     }
     if args.repo:
@@ -217,7 +227,7 @@ def cmd_grep(client: MCPClient, args) -> None:
 def cmd_explore(client: MCPClient, args) -> None:
     tool_args: dict = {}
     if args.type:
-        tool_args["source_type"] = args.type
+        tool_args["source_type"] = server_type(args.type)
     if args.action:
         tool_args["action"] = args.action
     if args.repo:
@@ -333,7 +343,8 @@ def main():
 
     sp = sub.add_parser("index", help="Index a repo, docs site, or paper")
     sp.add_argument("url", help="URL to index (GitHub repo, docs site, arXiv paper)")
-    sp.add_argument("--type", choices=["repo", "docs", "paper"],
+    sp.add_argument("--type", choices=[*RESOURCE_TYPES, "repository", "documentation", "research_paper",
+                                       "huggingface_dataset", "local_folder"],
                     help="Resource type (auto-detected from URL if omitted)")
     sp.add_argument("--branch", help="Branch to index (default: main)")
     sp.set_defaults(func=cmd_index)
@@ -351,7 +362,9 @@ def main():
                     help="Action to perform")
     sp.add_argument("--query", help="Filter query")
     sp.add_argument("--id", help="Resource identifier")
-    sp.add_argument("--type", help="Resource type filter (repo, docs, etc.)")
+    sp.add_argument("--type", help="Resource type (repo, docs, paper, or the server's own name); "
+                    "required for status, rename and delete")
+    sp.add_argument("--name", help="New name (rename)")
     sp.add_argument("--limit", type=int, help="Max results to return")
     sp.set_defaults(func=cmd_manage)
 
@@ -359,7 +372,7 @@ def main():
     sp.add_argument("source_identifier",
                     help="Source identifier (e.g. vercel/ai-sdk:src/index.ts)")
     sp.add_argument("--type", required=True,
-                    choices=["repository", "docs", "package", "local_folder"],
+                    choices=["repo", "repository", "docs", "documentation", "package", "local_folder"],
                     help="Source type (required)")
     sp.add_argument("--start", type=int, help="Start line number")
     sp.add_argument("--end", type=int, help="End line number")
@@ -426,6 +439,12 @@ def main():
     sp.set_defaults(func=cmd_raw)
 
     args = p.parse_args()
+    if args.cmd == "manage":
+        needed = {"rename": ["id", "type", "name"], "status": ["id", "type"],
+                  "delete": ["id", "type"]}.get(args.action, [])
+        missing = [f"--{n}" for n in needed if not getattr(args, n)]
+        if missing:
+            p.error(f"manage {args.action} needs {', '.join(missing)}")
     args.func(args)
 
 

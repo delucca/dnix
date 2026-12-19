@@ -237,6 +237,10 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-context7/tests/test_context7.py ${shared} 2>&1 | tee $out
   '';
 
+  ai-use-nia = pkgs.runCommand "ai-use-nia" { } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-nia/tests/test_nia.py ${shared} 2>&1 | tee $out
+  '';
+
   ai-use-proxmox = pkgs.runCommand "ai-use-proxmox" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-proxmox/tests/test_proxmox.py ${shared} 2>&1 | tee $out
   '';
