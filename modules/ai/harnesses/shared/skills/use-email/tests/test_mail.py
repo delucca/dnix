@@ -343,9 +343,9 @@ class Handshake(unittest.TestCase):
         threading.Thread(target=loop, daemon=True).start()
         return listener.getsockname()[1]
 
-    def sign_in(self, cert_host, ca, proxy=False, bundles=None, extra_env=None):
+    def sign_in(self, cert_host, ca, proxy=False, bundles=None, extra_env=None, bare=False):
         port = self.serve(cert_host)
-        env = {"SSL_CERT_FILE": str(ca), "NIX_SSL_CERT_FILE": str(ca)}
+        env = {} if bare else {"SSL_CERT_FILE": str(ca), "NIX_SSL_CERT_FILE": str(ca)}
         env.update(extra_env or {})
         if proxy:
             env["HTTPS_PROXY"] = f"http://127.0.0.1:{self.relay(port)}"
@@ -398,8 +398,7 @@ class Handshake(unittest.TestCase):
     def test_wrong_name_through_a_proxy(self):
         self.assert_refused(cert_host="other.example", ca=self.dir / "ca1.pem", proxy=True)
 
-    def cert_dir(self, *cas, hashed=True):
-        """A capath holding each CA, under its OpenSSL hash name or, unhashed, under its own."""
+    def cert_dir(self, *cas, hashed=True, crl=False):
         path = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, path, ignore_errors=True)
         for ca in cas:
@@ -407,21 +406,48 @@ class Handshake(unittest.TestCase):
             if hashed:
                 digest = subprocess.run(["openssl", "x509", "-hash", "-noout", "-in", self.dir / name],
                                         check=True, capture_output=True, text=True).stdout.strip()
-                name = f"{digest}.0"
+                name = f"{digest}.{'r0' if crl else '0'}"
             shutil.copy(self.dir / f"{ca}.pem", path / name)
         return path
 
-    def test_a_distribution_bundle_is_used_when_openssl_finds_none(self):
-        self.assert_trusted(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca1.pem"),),
-                            extra_env={"SSL_CERT_DIR": str(self.cert_dir())})
+    def sign_in_by_default(self, capath, bundle, ca="ca1"):
+        """No SSL_CERT_* set: the build's own default capath is `capath` and finds no CA beyond it."""
+        bare = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        bare.check_hostname = True
+        bare.verify_mode = ssl.CERT_REQUIRED
+        paths = ssl.DefaultVerifyPaths(None, str(capath), "SSL_CERT_FILE", None, "SSL_CERT_DIR", None)
+        with mock.patch.object(mail.ssl, "create_default_context", return_value=bare), \
+                mock.patch.object(mail.ssl, "get_default_verify_paths", return_value=paths), \
+                mock.patch.dict(os.environ, clear=False):
+            os.environ.pop("SSL_CERT_FILE", None)
+            os.environ.pop("SSL_CERT_DIR", None)
+            os.environ.pop("NIX_SSL_CERT_FILE", None)
+            return self.sign_in(cert_host="localhost", ca=None, bundles=(str(self.dir / f"{bundle}.pem"),), bare=True)
+
+    def test_a_default_capath_of_unhashed_files_does_not_hide_the_bundle(self):
+        code, err = self.sign_in_by_default(self.cert_dir("ca2", hashed=False), "ca1")
+        self.assertIsNone(code, err)
+
+    def test_a_default_capath_holding_only_crl_entries_does_not_hide_the_bundle(self):
+        code, err = self.sign_in_by_default(self.cert_dir("ca2", crl=True), "ca1")
+        self.assertIsNone(code, err)
+
+    def test_a_default_capath_of_hashed_certificates_is_not_replaced_by_a_bundle(self):
+        code, err = self.sign_in_by_default(self.cert_dir("ca2"), "ca1")
+        self.assertEqual(code, 1)
 
     def test_a_distribution_bundle_is_still_checked(self):
-        self.assert_refused(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca2.pem"),),
-                            extra_env={"SSL_CERT_DIR": str(self.cert_dir())})
+        code, err = self.sign_in_by_default(self.cert_dir(), "ca2")
+        self.assertEqual(code, 1)
+        self.assertIn("certificate", err)
 
-    def test_a_hashed_ca_directory_is_not_replaced_by_a_bundle(self):
-        self.assert_refused(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca1.pem"),),
-                            extra_env={"SSL_CERT_DIR": str(self.cert_dir("ca2"))})
+    def test_an_explicit_empty_trust_is_not_widened(self):
+        for extra in ({"SSL_CERT_FILE": "/dev/null", "SSL_CERT_DIR": str(self.cert_dir("ca2", hashed=False))},
+                      {"SSL_CERT_FILE": "/dev/null", "SSL_CERT_DIR": str(self.cert_dir())},
+                      {"SSL_CERT_FILE": "/dev/null"}):
+            with self.subTest(extra=extra):
+                self.assert_refused(cert_host="localhost", ca=self.dir / "ca1.pem", bundles=(str(self.dir / "ca1.pem"),),
+                                    extra_env=extra)
 
     def test_every_directory_of_a_list_is_respected(self):
         listed = os.pathsep.join([str(self.cert_dir()), str(self.cert_dir("ca2"))])
@@ -430,10 +456,6 @@ class Handshake(unittest.TestCase):
         listed = os.pathsep.join([str(self.cert_dir()), str(self.cert_dir("ca1"))])
         self.assert_trusted(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca2.pem"),),
                             extra_env={"SSL_CERT_DIR": listed})
-
-    def test_a_capath_of_unhashed_bundle_files_does_not_hide_the_bundle(self):
-        self.assert_trusted(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca1.pem"),),
-                            extra_env={"SSL_CERT_DIR": str(self.cert_dir("ca2", hashed=False))})
 
 
 class Reading(unittest.TestCase):

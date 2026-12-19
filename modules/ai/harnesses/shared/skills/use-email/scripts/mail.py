@@ -44,7 +44,7 @@ ATTACHMENT_TYPES = {
     "image/png", "image/jpeg", "image/gif", "image/webp",
 }
 CA_BUNDLES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem")
-HASHED = re.compile(r"[0-9a-f]{8}\.(?:r)?\d+$")
+HASHED = re.compile(r"[0-9a-f]{8}\.\d+$")
 SUMMARY_HEADERS = "BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)]"
 
 
@@ -99,19 +99,18 @@ def tunnel(proxy: str, host: str, port: int, timeout: float) -> socket.socket:
     return sock
 
 
-def _hashed_certs_in(directories: list[str]) -> bool:
-    """OpenSSL looks a CA up in a capath by its hash name, so only such files count."""
-    for directory in directories:
-        if os.path.isdir(directory) and any(HASHED.match(e.name) for e in os.scandir(directory)):
-            return True
-    return False
+def _has_hashed_certs(directory: str | None) -> bool:
+    """OpenSSL finds a CA in a capath only by a hash name; `.r<N>` entries are revocation lists."""
+    return bool(directory) and os.path.isdir(directory) and any(HASHED.match(e.name) for e in os.scandir(directory))
 
 
 def tls_context() -> ssl.SSLContext:
-    """Checks the server's certificate and name. A Python built elsewhere may find no CA, so a distribution bundle fills in."""
+    """Checks the server's certificate and name. A trust the person set is used as it is; only the build's default
+    capath, when it finds no CA, is filled in by a distribution bundle."""
     context = ssl.create_default_context()
-    configured = os.environ.get("SSL_CERT_DIR") or ssl.get_default_verify_paths().capath or ""
-    if context.cert_store_stats()["x509_ca"] == 0 and not _hashed_certs_in(configured.split(os.pathsep)):
+    if os.environ.get("SSL_CERT_DIR") or os.environ.get("SSL_CERT_FILE"):
+        return context
+    if context.cert_store_stats()["x509_ca"] == 0 and not _has_hashed_certs(ssl.get_default_verify_paths().capath):
         bundle = next((b for b in CA_BUNDLES if os.path.isfile(b)), None)
         if bundle:
             context.load_verify_locations(cafile=bundle)

@@ -44,7 +44,7 @@ uv run $SCRIPT folders icloud
 
 ## Exit codes
 
-1 a connection or sign-in failure; 2 a bad argument; 3 no such account, folder, message or attachment; 4 an attachment refused by type or size. A search exits 0 when any account answered and 1 when none did; a failed search or FETCH counts as a failure, a failed logout does not.
+1 a connection or sign-in failure; 2 a bad argument; 3 no such account, folder, message or attachment; 4 an attachment refused by type or size. A search exits 0 when any account answered and 1 when none did, except that a missing account or folder exits 3; a failed search or FETCH counts as a failure, a failed logout does not.
 
 ## Common mistakes
 
