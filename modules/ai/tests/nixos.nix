@@ -35,6 +35,10 @@ let
   evaluates = c: lib.isString (builtins.unsafeDiscardStringContext c.system.build.toplevel.drvPath);
   told = guest { antigravity = { enable = true; extraInstructions = lib.mkMerge [ "## One" (lib.mkBefore "## Two\n") ]; }; };
   bare = guest { antigravity = { enable = true; extraInstructions = "## Tree"; }; };
+  codexTold = guest { codex = { enable = true; extraInstructions = lib.mkMerge [ "## One" (lib.mkBefore "## Two\n") ]; }; };
+  codexBare = guest { codex = { enable = true; extraInstructions = "## Tree"; }; };
+  codexOpen = guest { codex.enable = true; };
+  codexFile = c: (home c).home.file.".codex/AGENTS.md".text;
   agyFile = c: (home c).home.file.".gemini/AGENTS.md".text;
 
   cases = {
@@ -80,6 +84,11 @@ let
     "agy's extra instructions follow the shared ones after one newline, merged in order and otherwise as given" =
       agyFile told == (home told).dnix.ai.instructionsText + "\n## Two\n\n## One"
       && agyFile bare == (home bare).dnix.ai.instructionsText + "\n## Tree";
+    "Codex's global file is the shared instructions alone by default" =
+      codexFile codexOpen == (home codexOpen).dnix.ai.instructionsText;
+    "Codex's extra instructions follow the shared ones after one newline, merged in order and otherwise as given" =
+      codexFile codexTold == (home codexTold).dnix.ai.instructionsText + "\n## Two\n\n## One"
+      && codexFile codexBare == (home codexBare).dnix.ai.instructionsText + "\n## Tree";
   };
   failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
 in

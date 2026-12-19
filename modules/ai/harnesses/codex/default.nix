@@ -56,6 +56,12 @@ in
       description = "/etc/codex/requirements.toml, the limits no other Codex setting can widen; not written while empty.";
     };
 
+    extraInstructions = lib.mkOption {
+      type = lib.types.lines;
+      default = "";
+      description = "Text appended to ~/.codex/AGENTS.md after the shared instructions and one newline, exactly as given, for rules kept above a repository root, which Codex does not read.";
+    };
+
     managedConfig = lib.mkOption {
       type = lib.types.package;
       readOnly = true;
@@ -118,7 +124,8 @@ in
     home.packages = [ agentToml ];
 
     home.file = {
-      ".codex/AGENTS.md".text = ai.instructionsText;
+      ".codex/AGENTS.md".text = ai.instructionsText
+        + lib.optionalString (cfg.extraInstructions != "") ("\n" + cfg.extraInstructions);
       # Per file, so a plugin's setup can write its own agents beside these.
       ".codex/agents" = { source = agentsToml; recursive = true; };
     }
