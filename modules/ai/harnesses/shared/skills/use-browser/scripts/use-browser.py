@@ -669,12 +669,16 @@ def page_url(lane, agent):
     return url if isinstance(url, str) else ""
 
 
+def non_web(text):
+    """Whether `text` starts with a scheme that is not http(s) or about:blank. A scheme is read first, so `file:1/..` is not the host `file` at port 1."""
+    scheme = SCHEME.match(text)
+    if not scheme or text.lower().startswith(("http://", "https://")) or text.lower() == "about:blank":
+        return False
+    return scheme[1].lower() in NON_WEB or not HOST_PORT.match(text)
+
+
 def web_page(url):
-    """Whether agent-browser would load `url` as a web page. A scheme is read first, so `file:1/..` is not the host `file` at port 1."""
-    scheme = SCHEME.match(url)
-    if scheme and (scheme[1].lower() in NON_WEB or not HOST_PORT.match(url)) and not url.lower().startswith(("http://", "https://")):
-        return url.lower() == "about:blank"
-    return bool(WEB_PAGE.fullmatch(url))
+    return not non_web(url) and bool(WEB_PAGE.fullmatch(url))
 
 
 def web_address(url):
@@ -760,8 +764,7 @@ def only_listed(lane, command):
         fail("`dialog` takes `status` or `dismiss`, in Chrome. Saying yes to a box is `--yes`.")
     if lane != "debug":
         return
-    pages = operands[:1] if name in ("open", "a11y", "vitals") else operands[2:3] if name == "record" and operands[:1] == ["start"] else []
-    if pages and not web_page(pages[0]):
+    if name in ("open", "a11y", "vitals", "record") and (any(map(non_web, operands)) or (name == "open" and operands and not web_page(operands[0]))):
         fail(f"in the user's Chrome, `{tokens[0]}` takes an http or https address, or about:blank.")
     if name == "tab" and operands not in ([], ["list"]):
         if operands[:1] == ["new"]:

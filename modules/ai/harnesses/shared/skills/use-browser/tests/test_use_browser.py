@@ -1307,6 +1307,13 @@ class UseBrowserTest(unittest.TestCase):
             for argv in (["open", url], ["goto", url], ["navigate", url], ["a11y", url], ["vitals", url], ["record", "start", "/tmp/a.webm", url]):
                 fake = Fake()
                 self.assertEqual((run(fake, "--signed-in", "--chrome", *argv)[0], fake.calls, self.chrome.made), (2, [], 0), argv)
+        for argv in (["a11y", "--tags", "wcag2a", "file:///tmp/a.html"], ["record", "restart", "out.webm", "file:///tmp/a.html"],
+                     ["record", "start", "out.webm", "--fps", "30", "file:///tmp/a.html"], ["record", "start", "--cursor", "FiLe:1/../tmp/x"],
+                     ["open", "--wait", "chrome://version"], ["vitals", "--json", "javascript:1"]):
+            fake = Fake()
+            self.assertEqual((run(fake, "--signed-in", "--chrome", *argv)[0], fake.calls, self.chrome.made), (2, [], 0), argv)
+        for argv in (["record", "start", "--cursor", "/tmp/a.webm"], ["a11y", "--tags", "wcag2a", "https://example.com"]):
+            self.assertEqual(run(Fake(), "--signed-in", "--chrome", *argv)[0], 0, argv)
         for argv in (["open", "http://a/"], ["open", "HTTPS://a/"], ["open", "about:blank"], ["open", "localhost:3000"], ["open", "example.com/x?y=1"],
                      ["a11y", "http://a/"], ["vitals", "http://a/"], ["vitals"], ["a11y"], ["record", "start", "/tmp/a.webm", "http://a/"],
                      ["record", "stop"]):
