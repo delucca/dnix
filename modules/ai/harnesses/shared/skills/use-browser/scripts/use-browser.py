@@ -30,7 +30,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEBUG_PORT = "9222"
 MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-SOCKETS = Path(os.environ.get("AGENT_BROWSER_SOCKET_DIR") or Path.home() / ".agent-browser")
+SOCKETS = Path.home() / ".agent-browser"
+CONFIG = HERE / "agent-browser-config.json"
 LINUX_CHROMES = ("google-chrome-stable", "google-chrome", "chromium")
 
 # A client started by another one inherits its variable, so the innermost client's comes first.
@@ -301,9 +302,11 @@ class Browser:
                 return subprocess.CompletedProcess(args, 0, "", "")
             start_outside(self.daemons, self.session)
         # Any agent-browser deletes the sign-ins nobody used for 30 days, unless told otherwise.
+        # What agent-browser reads from the environment and from its config files is the script's to decide, not the caller's.
+        inherited = {k: v for k, v in os.environ.items() if not k.startswith("AGENT_BROWSER_")}
         return subprocess.run(
-            ["agent-browser", "--session", self.session, *self.flags, *args],
-            env={**os.environ, "AGENT_BROWSER_NO_VERSION_CHECK": "1", "AGENT_BROWSER_SOCKET_DIR": str(SOCKETS), "AGENT_BROWSER_STATE_EXPIRE_DAYS": "365", **self.env},
+            ["agent-browser", "--session", self.session, *self.flags, "--config", str(CONFIG), *args],
+            env={**inherited, "AGENT_BROWSER_NO_VERSION_CHECK": "1", "AGENT_BROWSER_SOCKET_DIR": str(SOCKETS), "AGENT_BROWSER_STATE_EXPIRE_DAYS": "365", **self.env},
             text=True, capture_output=capture, stdin=stdin,
         )
 

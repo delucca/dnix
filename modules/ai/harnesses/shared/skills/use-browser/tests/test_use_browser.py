@@ -632,6 +632,55 @@ class UseBrowserTest(unittest.TestCase):
         self.assertNotEqual(run(fake, "show")[0], 0)
         self.assertEqual([c for c in fake.calls if c[0] == "open"], [])
 
+    def test_agent_browser_gets_no_setting_from_the_environment_or_a_config_file(self):
+        envs = []
+
+        class Watched(Fake):
+            def __call__(self, command, env=None, **kw):
+                envs.append(env or {})
+                return super().__call__(command, **kw)
+
+        outside = {"AGENT_BROWSER_PROFILE": "Default", "AGENT_BROWSER_AUTO_CONNECT": "1", "AGENT_BROWSER_HEADED": "1",
+                   "AGENT_BROWSER_CONFIG": "/tmp/x.json", "AGENT_BROWSER_SESSION": "other", "AGENT_BROWSER_SOCKET_DIR": "/tmp/elsewhere",
+                   "HTTPS_PROXY": "http://proxy.example:3128"}
+        config = SCRIPT.parent / "agent-browser-config.json"
+        for flags, own in (([], set()), (["--signed-in"], {"AGENT_BROWSER_ENCRYPTION_KEY"})):
+            envs.clear()
+            fake = Watched()
+            run(fake, *flags, "get", "url", env={**CLIENT, **outside})
+            self.assertTrue(envs)
+            for env, command, (_, rest) in zip(envs, fake.commands, fake.calls, strict=True):
+                self.assertEqual({k for k in env if k.startswith("AGENT_BROWSER_")},
+                                 {"AGENT_BROWSER_NO_VERSION_CHECK", "AGENT_BROWSER_SOCKET_DIR", "AGENT_BROWSER_STATE_EXPIRE_DAYS", *own}, flags)
+                self.assertEqual(env["AGENT_BROWSER_SOCKET_DIR"], str(ub.SOCKETS))
+                self.assertEqual(env["HTTPS_PROXY"], "http://proxy.example:3128")
+                at = command.index("--config")
+                self.assertEqual(command[at + 1], str(config))
+                self.assertEqual(command[at + 2:], rest)
+        self.assertEqual(json.loads(config.read_text()), {})
+
+    def test_the_folder_is_the_user_s_whatever_the_environment_says(self):
+        named, home = tempfile.TemporaryDirectory(), tempfile.TemporaryDirectory()
+        self.addCleanup(named.cleanup)
+        self.addCleanup(home.cleanup)
+        envs = []
+
+        class Watched(Fake):
+            def __call__(self, command, env=None, **kw):
+                envs.append(env or {})
+                return super().__call__(command, **kw)
+
+        with patch.dict(ub.os.environ, {"AGENT_BROWSER_SOCKET_DIR": named.name, "HOME": home.name}):
+            other = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(other)
+            self.assertEqual(other.SOCKETS, Path(home.name) / ".agent-browser")
+            with patch.object(other.subprocess, "run", Watched()), patch.object(other.shutil, "which", lambda n: f"/bin/{n}"), \
+                 patch.object(sys, "argv", ["use-browser.py", "get", "url"]), redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    other.main()
+        self.assertEqual({env["AGENT_BROWSER_SOCKET_DIR"] for env in envs}, {str(Path(home.name) / ".agent-browser")})
+        self.assertEqual(list(Path(named.name).iterdir()), [])
+
     def test_signed_in_chrome_needs_the_debug_chrome(self):
         fake = Fake()
         code, _, err = run(fake, "--signed-in", "--chrome", "open", "http://a/", debug_up=False)
