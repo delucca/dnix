@@ -45,11 +45,13 @@ else
 fi
 
 # --no-sandbox lets headless Chrome run in containers / devpods / CI.
-puppet_cfg="$(mktemp "${TMPDIR:-/tmp}/draw-diagram-puppeteer.XXXXXX.json")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/draw-diagram.XXXXXX")" || exit 1
+trap 'rm -rf "$work"' EXIT
+puppet_cfg="$work/puppeteer.json"
 printf '{ "args": ["--no-sandbox", "--disable-setuid-sandbox"] }\n' >"$puppet_cfg"
 
-if [ -n "$png_out" ]; then out="$png_out"; else out="$(mktemp "${TMPDIR:-/tmp}/draw-diagram-out.XXXXXX.svg")"; fi
-err="$(mktemp "${TMPDIR:-/tmp}/draw-diagram-err.XXXXXX.log")"
+if [ -n "$png_out" ]; then out="$png_out"; else out="$work/out.svg"; fi
+err="$work/err.log"
 
 args=(-q --puppeteerConfigFile "$puppet_cfg" -i "$input" -o "$out")
 [ -n "$png_out" ] && args+=(-s 2 -b white)
@@ -63,6 +65,4 @@ else
   cat "$err" >&2
 fi
 
-rm -f "$puppet_cfg" "$err"
-[ -z "$png_out" ] && rm -f "$out"
 exit "$status"
