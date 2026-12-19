@@ -50,7 +50,7 @@ The Darwin `nix` module uses `dnix.nix.enable = true`. The guest and node module
 ## Packages and checks
 
 `packages.aarch64-darwin.setup-s3` prepares an offsite backup domain; see the [node README](modules/node/README.md#backups).
-`checks.aarch64-darwin` covers the agent tools, AWS, node helpers and observability.
+`checks.aarch64-darwin` covers the agent tools, AWS, node helpers, observability and the shell, ssh, desktop, nix and remote-login modules.
 These package and check outputs are exported only for `aarch64-darwin`; that does not describe the platform support of every module.
 
 Run all checks from the repository root with `nix flake check`, or one with `nix build .#checks.aarch64-darwin.<name>`. [AGENTS.md](AGENTS.md) has the rules for contributors.

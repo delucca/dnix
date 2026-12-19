@@ -1,0 +1,51 @@
+{ pkgs, nixpkgs, home-manager }:
+
+let
+  lib = pkgs.lib;
+  evaluateOn = platform: desktop: extra: (home-manager.lib.homeManagerConfiguration {
+    pkgs = nixpkgs.legacyPackages.${platform};
+    modules = [
+      ./default.nix
+      {
+        home = { username = "person"; homeDirectory = "/home/person"; stateVersion = "26.05"; };
+        dnix.desktop = desktop;
+      }
+      extra
+    ];
+  }).config;
+  evaluate = evaluateOn "aarch64-darwin";
+
+  on = evaluate { enable = true; } { };
+  layered = evaluate { enable = true; capsLayer.enable = true; } { };
+  linux = evaluateOn "x86_64-linux" { enable = true; capsLayer.enable = true; } { };
+  off = evaluate { } { };
+  removed = builtins.tryEval (evaluate { enable = true; disableSiriShortcut = true; } { }).home.activationPackage.drvPath;
+
+  names = c: map (p: p.name or "") c.home.packages;
+  hasPackage = c: prefix: lib.any (lib.hasPrefix prefix) (names c);
+  ghostty = c: lib.any (p: lib.hasPrefix "ghostty" (p.name or "")) c.dnix.macApps.apps;
+
+  cases = {
+    "on Darwin the chrome-devtools launchd agent has its label" =
+      on.launchd.agents.chrome-devtools.config.Label == "com.chrome-devtools.browser";
+    "on Darwin chrome_up and chrome_down are installed" = hasPackage on "chrome_up" && hasPackage on "chrome_down";
+    "on Darwin the macApps and homeFolders activations exist" =
+      on.home.activation ? macApps && on.home.activation ? homeFolders;
+    "on Darwin ghostty is among the Mac apps and its config is installed" =
+      ghostty on && on.xdg.configFile ? "ghostty/config";
+    "karabinerConfig exists only with capsLayer" =
+      layered.home.activation ? karabinerConfig && !(on.home.activation ? karabinerConfig);
+    "on Linux there are no launchd agent, Chrome scripts or Darwin activations" =
+      !(hasPackage linux "chrome_up") && !(hasPackage linux "chrome_down")
+      && !(linux.home.activation ? macApps) && !(linux.home.activation ? homeFolders) && !(linux.home.activation ? karabinerConfig);
+    "disableSiriShortcut fails evaluation" = !removed.success;
+    "off sets nothing" =
+      !(off.home.activation ? macApps) && !(off.home.activation ? homeFolders)
+      && !(hasPackage off "chrome_up") && !off.programs.git.enable && !(off.xdg.configFile ? "ghostty/config");
+  };
+  failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
+in
+pkgs.runCommand "desktop" { } (
+  if failed == [ ] then "echo ${lib.escapeShellArg "${toString (lib.length (lib.attrNames cases))} cases"} | tee $out"
+  else "echo ${lib.escapeShellArg "failed: ${lib.concatStringsSep "; " failed}"} >&2; exit 1"
+)

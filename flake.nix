@@ -37,6 +37,11 @@
       import ./modules/ai/tests { inherit pkgs nixpkgs home-manager; } // {
         aws = import ./modules/aws/test.nix { inherit pkgs; };
         node = import ./modules/node/test.nix { inherit pkgs; };
+        shell = import ./modules/shell/test.nix { inherit pkgs nixpkgs home-manager; };
+        ssh = import ./modules/ssh/test.nix { inherit pkgs nixpkgs home-manager; };
+        desktop = import ./modules/desktop/test.nix { inherit pkgs nixpkgs home-manager; };
+        nix = import ./modules/nix/test.nix { inherit pkgs; };
+        remote-login = import ./modules/remote-login/test.nix { inherit pkgs; };
         observability = import ./modules/observability/test.nix { inherit pkgs; };
       };
   };
