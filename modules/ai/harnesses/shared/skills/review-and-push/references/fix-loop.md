@@ -129,7 +129,7 @@ selected (by the answer, an empty floor, or no user) skips the fix and verify ro
 
 One agent spawned the way `review` Step 1 spawns its lenses (its per-harness table: `Agent` with
 `general-purpose` on Claude Code, `spawn_agent` or `cross-audit spawn` on Codex, `invoke_subagent` on
-agy) on the model `review` uses by default for the harness, or the user's `verify=` token, filled
+agy) on the model `review` uses by default for the harness, or the model the user named this session, filled
 with absolute paths:
 
 ```

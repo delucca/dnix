@@ -134,10 +134,10 @@ The human who commits is the author. Period.
 #### Text hygiene
 
 Commit messages must use **plain ASCII only**. Never use:
-- Em dashes (--) -- use two hyphens (`--`) or a single hyphen instead
-- En dashes -- use a hyphen
-- Smart/curly quotes (" " ' ') -- use straight quotes (`"` `'`)
-- Ellipsis character (...) -- use three dots (`...`)
+- Em dash (U+2014) -- use two hyphens (`--`) or a single hyphen instead
+- En dash (U+2013) -- use a hyphen
+- Smart/curly quotes (U+201C, U+201D, U+2018, U+2019) -- use straight quotes (`"` `'`)
+- Ellipsis character (U+2026) -- use three dots (`...`)
 - Any other unicode punctuation or special characters
 
 This prevents AI-generated text from being obvious in git history.

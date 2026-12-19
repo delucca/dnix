@@ -40,7 +40,7 @@ Four principles govern every decision below:
 
 ## Model tiers
 
-Every run has three roles, each on its own model tier. Parse overrides from `$ARGUMENTS` before anything else: a bare model token (`opus` | `sonnet` | `haiku` on Claude Code, a model id the running harness accepts elsewhere; a Fable model is refused) sets all three roles; `plan=<model>`, `work=<model>`, `review=<model>` set one role each; later tokens win; an unknown role or model gets a one-line correction, not a guess. The same grammar drives the `review` skill, so the two surfaces stay interchangeable.
+Every run has three roles, each on its own model tier. Parse overrides from `$ARGUMENTS` before anything else: a bare model token (`opus` | `sonnet` | `haiku` on Claude Code, a model id the running harness accepts elsewhere; a Fable model is refused) sets all three roles; `plan=<model>`, `work=<model>`, `review=<model>` set one role each; later tokens win; an unknown role or model gets a one-line correction, not a guess. `review` takes the bare model token and its own `lens=` and `verify=` roles, so pass it the review tier as a bare token.
 
 | Role | Who runs on it | Default |
 |---|---|---|

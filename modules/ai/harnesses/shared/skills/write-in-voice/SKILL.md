@@ -2,7 +2,7 @@
 name: write-in-voice
 description: Drafts new text in the user's voice from a topic or notes, then humanizes it. Use for write as me, draft in my voice. NOT for cleaning existing text (humanize-text) or a message to a person (write-message).
 argument-hint: "[topic | prompt | file path | 'prompt-me' | 'extract' | 'add <register>'] [--raw]"
-allowed-tools: Bash(cat *), Bash(wc *), Bash(grep *), Bash(ls *), Bash(date *), Bash(mkdir *), Bash(stat *), Bash(git *), Read, Grep, Glob, Write, Edit, Skill, AskUserQuestion
+allowed-tools: Bash(cat *), Bash(wc *), Bash(grep *), Bash(head *), Bash(mv *), Bash(ls *), Bash(date *), Bash(mkdir *), Bash(stat *), Bash(git *), Read, Grep, Glob, Write, Edit, Skill, AskUserQuestion
 ---
 
 # Write As Me
@@ -420,7 +420,7 @@ This is not a tool call -- it is the context you generate against.
 Generate the text. Critical rules during generation:
 
 **No banned phrases.** Even though `/humanize-text` will run after, draft cleanly the first time. Watch for the top tells from `/humanize-text`:
-- em-dash (more than ~1 per 150 words)
+- any em dash: the budget is zero
 - "additionally", "furthermore", "moreover", "notably", "importantly"
 - "It's important to note", "It's worth noting"
 - "It's not just X, it's Y" (contrastive reframe)
@@ -443,7 +443,7 @@ Generate the text. Critical rules during generation:
 
 Before invoking humanize, run a fast scan for the obvious misses:
 
-- [ ] Em-dash count vs word count (target: <=1 per 150 words).
+- [ ] Em-dash count vs word count (target: none).
 - [ ] No banned phrases from the top-10 list.
 - [ ] At least one short and one long sentence per medium paragraph.
 - [ ] No fabricated positions or invented examples.

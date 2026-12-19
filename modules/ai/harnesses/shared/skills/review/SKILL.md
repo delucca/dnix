@@ -99,7 +99,7 @@ refused outright. The token `no-audit` skips Step 7b.
 
 The defaults are each harness's high-reasoning model, the user's choice.
 
-The same grammar drives `orchestrate`, so the two surfaces stay interchangeable. Effort is not
+`orchestrate` passes its review tier as a bare model token; its `plan=`, `work=` and `review=` roles are its own. Effort is not
 part of the grammar; harness defaults apply.
 
 **Target tokens.** Everything left names the target, first match wins:

@@ -60,8 +60,8 @@ Replace globally:
 | `U+200B` (zero-width space)      | delete                                    |
 | `—` (em dash, U+2014)            | comma, period, or colon (never parentheses) |
 | `–` (en dash, U+2013) in prose   | hyphen or rewrite                         |
-| `"` `"` (smart quotes)           | `"`                                       |
-| `'` `'` (smart apostrophes)      | `'`                                       |
+| `U+201C` `U+201D` (smart double quotes) | `"`                                       |
+| `U+2018` `U+2019` (smart single quotes and apostrophes) | `'`                       |
 | `…` (U+2026)                     | `...`                                     |
 | `•` `▪` `◦` `→` `✓` and other decorative symbols | markdown `-` or delete     |
 

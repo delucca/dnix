@@ -13,7 +13,7 @@ Post one short, objective, evidence-linked report comment on the ticket that ori
 ## When NOT to use this skill
 
 - Drafting or improving a ticket body — use `write-ticket`.
-- Any other ticket write (transition, assign, edit fields) — the plugin `use-jira` gateway only reads and comments; those other writes go through `atlassian-mcp` directly. This skill posts comments, nothing else.
+- Any other ticket write (transition, assign, edit fields) — other ticket writes go through the tracker's own skill. This skill posts comments, nothing else.
 
 ## Step 1 — Identify the ticket and tracker
 
@@ -26,16 +26,17 @@ Resolve the target ticket, in this order:
 
 Then classify the tracker:
 
-- Shape `ABC-123` (`^[A-Z][A-Z0-9]+-[0-9]+$`) — **Jira**. Browse URL: `<jira-host>/browse/<KEY>`, from the Jira tool's configuration or the ticket link.
+- Shape `ABC-123` (`^[A-Z][A-Z0-9]+-[0-9]+$`) — **Linear** or **Jira**. A link decides it (`linear.app`, or a Jira host). With no link, the tracker skill the session has decides: Linear when `use-linear` is listed and no Jira tool is, Jira the other way round, and a question when both are. Keep the link the person gave and pass that link, not the bare key, to every later step: `use-linear` checks a link's workspace and cannot check a bare key. Jira's browse URL is `<jira-host>/browse/<KEY>`, from the Jira tool's configuration or the ticket link.
 - GitHub issue/PR URL, `#N` in a repo with a GitHub remote, or `owner/repo#N` — **GitHub**, via `gh`.
 - Ambiguous — ask, offering both readings.
 
-For Jira, use the Jira tool the session has (an MCP server or CLI); if none is available, stop and tell the user. Confirm auth before doing anything else by fetching the issue, which doubles as Step 2's fetch. A 401/403 means the user must re-authenticate; stop and tell them. Do not retry-loop.
+For Linear, use `use-linear`. For Jira, use the Jira tool the session has (an MCP server or CLI). If the tracker's tool is not available, stop and tell the user. Confirm auth before doing anything else by fetching the issue, which doubles as Step 2's fetch. A 401/403 means the user must re-authenticate; stop and tell them. Do not retry-loop.
 
 ## Step 2 — Read the ticket and set the watermark
 
 Fetch the ticket and its comments:
 
+- Linear: `issue <link or key> --comments 250` (the option takes a number).
 - Jira: the issue fetch from Step 1 for the issue itself; the Jira tool's comment listing for comments (page through if needed). Route large results to a file and read the file, not a truncated preview.
 - GitHub: `gh issue view <N> --comments` or `gh pr view <N> --comments`.
 
@@ -77,7 +78,7 @@ If no such skill is listed or it errors, do not hand-write a "humanized" version
 
 ## Step 6 — Render for the tracker
 
-- **GitHub** — the markdown draft posts as-is.
+- **Linear** and **GitHub** — the markdown draft posts as-is.
 - **Jira** — convert to Jira wiki markup using the table in `references/report-format.md` (`*bold*`, `[label|url]`, `* ` bullets, `{{monospace}}`, `[~username]` mentions). The comment endpoint takes wiki markup, not markdown and not ADF; unconverted markdown posts as literal asterisks and brackets.
 
 Never use headings in either rendering. In a comment thread they shout; bold labels scan just as well at normal size.
@@ -92,6 +93,7 @@ Posting without the user approving this exact text is the one unrecoverable fail
 
 Write the approved body to a temp file first — it is multi-line and quoting it inline breaks:
 
+- Linear: `comment <link or key> --file FILE`, through `use-linear`.
 - Jira: `Write` the rendered wiki-markup body into a file, then post it as a comment on the issue with the Jira tool, without automatic retries — this call is not idempotent.
 - GitHub: `gh issue comment <N> --body-file /tmp/report-comment.txt` (or `gh pr comment`).
 
