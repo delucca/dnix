@@ -94,10 +94,10 @@ check "agy write: a bare requirement is denied" 0 "$deny" \
 check "write: spaces and parentheses around a pin pass" 0 "" "$(w requirements.txt 'foo ( == 1.2.3 )
 bar	==	2.0')"
 check "write: a trailing comma after a pin passes" 0 "" "$(w requirements.txt 'foo==1.0,')"
-check "write: a version split across continued lines passes" 0 "" "$(w requirements.txt 'foo== \
-  1.0
-bar \
-  ==2.0')"
+check "write: a version split inside its digits passes" 0 "" "$(w requirements.txt 'foo==1.\
+2.3')"
+check "write: a name split inside its letters passes" 0 "" "$(w requirements.txt 'fo\
+o==1.2.3')"
 check "write: a comment line inside a continuation ends it" 0 "" "$(w requirements.txt 'foo==1.0 \
 # note
 bar==2.0')"
@@ -124,6 +124,14 @@ check "write: pnpm settings that are not overrides pass" 0 "" "$(w package.json 
 check "write: a range hidden in a github ref blocks" 2 "" "$(w package.json '{"dependencies":{"a":"github:u/r#semver:>=1.0.0"}}')"
 check "write: a range hidden in an owner/repo ref blocks" 2 "" "$(w package.json '{"dependencies":{"a":"u/r#semver:^1"}}')"
 check "write: a range hidden in a git+ ref blocks" 2 "" "$(w package.json '{"dependencies":{"a":"git+https://h/o/r.git#semver:1.x"}}')"
+check "write: a semver range after another component blocks" 2 "" \
+  "$(w package.json '{"dependencies":{"a":"github:u/r#path:pkg::semver:^1"}}')"
+check "write: a percent-encoded semver range blocks" 2 "" \
+  "$(w package.json '{"dependencies":{"a":"github:u/r#semver%3A%5E1"}}')"
+check "write: a percent-encoded letter in a range blocks" 2 "" \
+  "$(w package.json '{"overrides":{"a":"github:u/r#%73emver:>=1"}}')"
+check "write: a path component in a github ref passes" 0 "" \
+  "$(w package.json '{"dependencies":{"a":"github:u/r#v1.2.3::path:pkg"}}')"
 check "write: a tag in a github ref passes" 0 "" "$(w package.json '{"dependencies":{"a":"github:u/r#v1.2.3"}}')"
 check "write: Cargo.toml still blocks a range" 2 "" "$(w Cargo.toml 'serde = "~1.2"')"
 check "write: Cargo.toml passes a version" 0 "" "$(w Cargo.toml 'serde = "1.0.1"')"

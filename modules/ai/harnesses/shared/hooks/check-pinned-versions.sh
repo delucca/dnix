@@ -55,7 +55,7 @@ unpinned_requirement() {
       [ -z "$acc" ] && continue
       line="$acc $line"; acc=""
     elif [[ $line == *\\ ]]; then
-      acc="$acc${line%\\} "; continue
+      acc="$acc${line%\\}"; continue
     else
       line="$acc$line"; acc=""
     fi
@@ -70,13 +70,15 @@ case "$BASE" in
     if [ "$WHOLE" = 1 ] && printf '%s' "$CONTENT" | jq -e 'type == "object"' >/dev/null 2>&1; then
       exact='[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?'
       BAD=$(printf '%s' "$CONTENT" | jq -r --arg exact "$exact" '
+        def decoded: gsub("%(?<h>[0-9A-Fa-f]{2})"; (.h | ascii_downcase | explode | map(if . >= 97 then . - 87 else . - 48 end) | .[0] * 16 + .[1]) | [.] | implode);
+        def semver: contains("#") and (split("#")[1:] | join("#") | decoded | split("::") | any(startswith("semver:")));
         [(.dependencies, .devDependencies, .optionalDependencies, .overrides, .resolutions, (.pnpm | objects | .overrides))
          | objects | .. | strings
          | select(((test("^" + $exact + "$")
              or test("^npm:(@[^/@]+/)?[^/@]+@" + $exact + "$")
              or test("^\\$[A-Za-z0-9_.@/-]+$")
              or test("^(file|link|workspace|catalog|git|http|https|github|gitlab|bitbucket)[:+]")
-             or test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(#.*)?$")) and (test("#semver:") | not)) | not)] | length' 2>/dev/null || echo 0)
+             or test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(#.*)?$")) and (semver | not)) | not)] | length' 2>/dev/null || echo 0)
       [ "${BAD:-0}" != 0 ] && BLOCK=1
     elif echo "$CONTENT" | grep -qE "$FLOATING"; then BLOCK=1; fi ;;
   requirements*.txt)
