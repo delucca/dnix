@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SHARED = Path(sys.argv.pop(1) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3])
 os.environ["HOME"] = tempfile.mkdtemp()
@@ -21,6 +22,7 @@ spec.loader.exec_module(nia)
 
 
 class Recorder:
+    real_find_uvx = staticmethod(nia.find_uvx)
     calls = []
     opened = 0
     key_reads = 0
@@ -122,6 +124,26 @@ class ManageTests(unittest.TestCase):
         code, _ = run("manage", "list")
         self.assertEqual(code, 0)
         self.assertEqual(Recorder.calls, [("manage_resource", {"action": "list"})])
+
+
+class CommandTests(unittest.TestCase):
+    def test_server_runs_isolated_and_resolves_no_later_than_the_cutoff(self):
+        cmd = nia.build_cmd("uvx")
+        self.assertIn("--isolated", cmd)
+        self.assertRegex(cmd[cmd.index("--exclude-newer") + 1], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+    def test_options_come_before_the_package(self):
+        cmd = nia.build_cmd("uvx")
+        package = next(i for i, a in enumerate(cmd) if a.startswith("nia-mcp-server@"))
+        self.assertLess(cmd.index("--exclude-newer"), package)
+        self.assertLess(cmd.index("--isolated"), package)
+
+    def test_missing_uvx_message_does_not_advise_piping_a_script_to_sh(self):
+        err = io.StringIO()
+        with mock.patch.object(nia.shutil, "which", return_value=None), \
+                contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            Recorder.real_find_uvx()
+        self.assertNotIn("| sh", err.getvalue())
 
 
 if __name__ == "__main__":

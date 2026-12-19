@@ -108,7 +108,7 @@ fails. No API key is stored on disk or in the skill's source.
 
 ## Dependencies
 
-`uv` must be on PATH (`brew install uv`). The script declares `httpx` as an
+`uv` must be on PATH (dnix's ai module installs it; otherwise `brew install uv`). The script declares `httpx` as an
 inline dependency and `uv run --script` installs it automatically on first run.
 
 The secret reader must be on PATH, for the API key.

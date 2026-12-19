@@ -249,6 +249,10 @@ in
     ${pkgs.python3}/bin/python3 ${./test_script_pins.py} ${shared} 2>&1 | tee $out
   '';
 
+  ai-use-google-workspace = pkgs.runCommand "ai-use-google-workspace" { } ''
+    ${pkgs.python3}/bin/python3 ${shared}/skills/use-google-workspace/tests/test_google_workspace.py ${shared} 2>&1 | tee $out
+  '';
+
   ai-use-proxmox = pkgs.runCommand "ai-use-proxmox" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-proxmox/tests/test_proxmox.py ${shared} 2>&1 | tee $out
   '';

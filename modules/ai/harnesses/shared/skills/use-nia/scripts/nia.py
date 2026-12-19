@@ -25,6 +25,7 @@ from pathlib import Path
 NIA_API_URL = "https://apigcp.trynia.ai/"
 
 NIA_MCP_VERSION = "1.1.2"
+UV_EXCLUDE_NEWER = "2026-12-19T00:00:00Z"
 
 OUT_DIR = Path.home() / ".cache" / "nia-cm"
 INLINE_LIMIT = 4000  # bytes; above this spill to disk and print path
@@ -44,12 +45,15 @@ def find_uvx() -> str:
         print(
             "uvx not found on PATH.\n"
             "\n"
-            "Install uv (provides uvx): brew install uv  (macOS)\n"
-            "                           curl -LsSf https://astral.sh/uv/install.sh | sh  (debian)\n",
+            "uv provides uvx. dnix's ai module installs it; add it to PATH, or run: brew install uv  (macOS)\n",
             file=sys.stderr,
         )
         sys.exit(1)
     return uvx
+
+
+def build_cmd(uvx: str) -> list[str]:
+    return [uvx, "--isolated", "--exclude-newer", UV_EXCLUDE_NEWER, f"nia-mcp-server@{NIA_MCP_VERSION}"]
 
 
 def fetch_api_key() -> str:
@@ -103,7 +107,7 @@ def with_client(fn):
     def wrapper(*args, **kwargs):
         uvx = find_uvx()
         api_key = fetch_api_key()
-        cmd = [uvx, f"nia-mcp-server@{NIA_MCP_VERSION}"]
+        cmd = build_cmd(uvx)
         env = {
             "NIA_API_KEY": api_key,
             "NIA_API_URL": NIA_API_URL,

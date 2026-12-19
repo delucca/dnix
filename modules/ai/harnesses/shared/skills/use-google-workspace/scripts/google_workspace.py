@@ -35,6 +35,7 @@ from pathlib import Path
 WORKSPACE_MCP_VERSION = "1.21.1"
 # httplib2 ignores the proxy variables, without a word, when PySocks is missing.
 PYSOCKS_VERSION = "1.7.1"
+UV_EXCLUDE_NEWER = "2026-12-19T00:00:00Z"
 
 # Which Google services to load, at which permission level, and the feature
 # tier. A level sets the OAuth scopes and hides the tools it does not cover, so
@@ -62,8 +63,7 @@ def find_uvx() -> str:
         print(
             "uvx not found on PATH.\n"
             "\n"
-            "Install uv (provides uvx): brew install uv  (macOS)\n"
-            "                           curl -LsSf https://astral.sh/uv/install.sh | sh  (debian)\n",
+            "uv provides uvx. dnix's ai module installs it; add it to PATH, or run: brew install uv  (macOS)\n",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -80,6 +80,7 @@ def build_cmd(uvx: str) -> list[str]:
     return [
         uvx,
         "--isolated",  # otherwise uv makes ~/.local/share/uv/tools, which a sandbox may refuse
+        "--exclude-newer", UV_EXCLUDE_NEWER,
         "--with", f"pysocks=={PYSOCKS_VERSION}",
         f"workspace-mcp@{WORKSPACE_MCP_VERSION}",
         "--transport", "stdio",
