@@ -24,12 +24,12 @@ done
 
 
 def fetch(langs_written, pattern):
-    bin_dir = tempfile.mkdtemp()
-    stand_in = Path(bin_dir) / "yt-dlp"
-    stand_in.write_text(YT_DLP)
-    stand_in.chmod(stand_in.stat().st_mode | stat.S_IXUSR)
-    env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], FAKE_LANGS=langs_written)
-    done = subprocess.run(["bash", str(FETCH), "https://example.invalid", pattern], env=env, capture_output=True, text=True)
+    with tempfile.TemporaryDirectory() as bin_dir:
+        stand_in = Path(bin_dir) / "yt-dlp"
+        stand_in.write_text(YT_DLP)
+        stand_in.chmod(stand_in.stat().st_mode | stat.S_IXUSR)
+        env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], FAKE_LANGS=langs_written)
+        done = subprocess.run(["bash", str(FETCH), "https://example.invalid", pattern], env=env, capture_output=True, text=True)
     return done.returncode, done.stdout
 
 

@@ -630,14 +630,18 @@ class ChildEnv(unittest.TestCase):
     def test_a_wrapped_launch_without_the_socket_asks_launchd(self):
         done = mock.Mock(stdout="/tmp/launchd.sock\n")
         env = dict((k, v) for k, v in os.environ.items() if k != "SSH_AUTH_SOCK")
-        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(self.ca.subprocess, "run", return_value=done):
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(self.ca.subprocess, "run", return_value=done) as run:
             self.assertEqual(self.ca.child_env(True, "/tmp")["SSH_AUTH_SOCK"], "/tmp/launchd.sock")
+            run.assert_called_once_with(
+                ["/bin/launchctl", "asuser", str(os.getuid()), "/bin/launchctl", "getenv", "SSH_AUTH_SOCK"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
             self.assertNotIn("SSH_AUTH_SOCK", self.ca.child_env(False, "/tmp"))
 
 
 class Spawn(unittest.TestCase):
     def test_codex_runs_with_astra_high(self):
         e = Env()
+        e.extra["SSH_AUTH_SOCK"] = "/tmp/agent.sock"
         prompt = os.path.join(TMP, "lens-%d.md" % time.time_ns())
         with open(prompt, "w") as fh:
             fh.write("Review this.\n")
@@ -646,7 +650,9 @@ class Spawn(unittest.TestCase):
         p = subprocess.run([PY, "-I", CA, "spawn", "--harness", "codex", "--prompt", prompt, "--out", out, "--workdir", work],
                            env=e.env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(p.returncode, 0, p.stderr)
-        argv = e.calls()[0]["argv"]
+        call = e.calls()[0]
+        self.assertNotIn("SSH_AUTH_SOCK", call["env"])
+        argv = call["argv"]
         self.assertEqual(argv[argv.index("-m") + 1], "gpt-6-astra")
         self.assertIn('model_reasoning_effort="high"', argv)
         self.assertEqual(argv[argv.index("-C") + 1], work)
