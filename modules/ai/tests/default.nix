@@ -239,6 +239,7 @@ in
 
   ai-use-slack = pkgs.runCommand "ai-use-slack" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-slack/tests/test_slack.py ${shared} 2>&1 | tee $out
+    ${pkgs.python3.withPackages (ps: [ ps.requests ps.websocket-client ])}/bin/python3 ${shared}/skills/use-slack/tests/test_slack_real.py ${shared} 2>&1 | tee -a $out
   '';
 
   ai-use-context7 = pkgs.runCommand "ai-use-context7" { } ''

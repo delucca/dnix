@@ -174,9 +174,10 @@ uv run $SCRIPT raw reactions.get --args '{"channel":"C012345","timestamp":"17000
 ```
 
 Escape hatch for endpoints the subcommands don't wrap. `raw` posts to
-`/api/<method>` with your JSON params plus the workspace token. The script
-names the read methods `raw` runs without `--yes`; any other needs `--yes`,
-which stands for the person's approval.
+`/api/<method>` with your JSON params plus the workspace token. The read
+methods `raw` runs without `--yes` are listed in `RAW_READS` in
+`scripts/slack.py`; any other method needs `--yes`. Before passing `--yes`,
+show the user the exact method and the `--args` JSON, and get their approval.
 
 ## Output handling
 

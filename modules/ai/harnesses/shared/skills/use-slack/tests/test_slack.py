@@ -18,9 +18,6 @@ SHARED = Path(sys.argv.pop(1) if len(sys.argv) > 1 else Path(__file__).resolve()
 os.environ["HOME"] = tempfile.mkdtemp()
 SCRIPTS = SHARED / "skills/use-slack/scripts"
 
-REAL_SUBPROCESS = subprocess
-
-
 class RequestException(Exception):
     pass
 
@@ -122,8 +119,8 @@ def _no_app(*args, **kw):
     raise AssertionError("the test started or asked something of the app")
 
 
-# The test's own node runs through the real subprocess; only the script's is guarded.
-slack.subprocess = types.SimpleNamespace(**{**vars(REAL_SUBPROCESS), "Popen": _no_app, "run": _no_app, "check_output": _no_app})
+# The test's own node runs through the real subprocess module; only the script's is guarded.
+slack.subprocess = types.SimpleNamespace(**{**vars(subprocess), "Popen": _no_app, "run": _no_app, "check_output": _no_app})
 
 TOKEN_BODY = '{"api_token":"xoxc-1234567890-abcdefghijklmnop"}'
 TOKEN = "xoxc-1234567890-abcdefghijklmnop"
@@ -392,6 +389,16 @@ class CdpTests(unittest.TestCase):
                 self.assertEqual(self.reason(), "cdp_socket_not_loopback")
                 self.assertEqual((self.sockets, self.opened), ([], []))
 
+    def test_a_later_page_is_tried_when_the_first_is_off_the_loopback(self):
+        targets = [{"type": "page", "url": PAGE, "webSocketDebuggerUrl": "ws://evil.example:9229/devtools/page/A"},
+                   {"type": "page", "url": PAGE},
+                   {"type": "page", "url": PAGE, "webSocketDebuggerUrl": "ws://127.0.0.1:9229/devtools/page/B"}]
+        NET.reset({DISCOVERY: Reply(200, text=json.dumps(targets))})
+        self.client.connect()
+        self.assertEqual([u for u, _ in self.opened], ["ws://127.0.0.1:9229/devtools/page/B"])
+        NET.reset({DISCOVERY: Reply(200, text=json.dumps(targets[:2]))})
+        self.assertEqual(self.reason(), "cdp_socket_not_loopback")
+
     def test_a_malformed_target_entry_is_skipped(self):
         NET.reset({DISCOVERY: Reply(200, text=json.dumps(["x", 3, None, {"type": "page", "url": PAGE}]))})
         self.assertEqual(self.reason(), "cdp_target_missing_ws_url")
@@ -450,6 +457,22 @@ eval(expression).then((result) => console.log(JSON.stringify({ result, calls }))
 """
 
 
+RETRY_RUNNER = """
+const expression = require("fs").readFileSync(0, "utf8");
+const replies = JSON.parse(process.argv[1]);
+globalThis.location = { origin: "https://app.slack.com" };
+globalThis.FormData = class { append() {} };
+const waits = [];
+globalThis.setTimeout = (fn, ms) => { waits.push(ms); fn(); };
+let n = 0;
+globalThis.fetch = async () => {
+  const [status, retryAfter, text] = replies[Math.min(n++, replies.length - 1)];
+  return { status, headers: { get: () => retryAfter }, text: async () => text };
+};
+eval(expression).then((result) => console.log(JSON.stringify({ result, waits, fetches: n })));
+"""
+
+
 class PageFetchTests(unittest.TestCase):
     def setUp(self):
         self.client = slack.CdpClient()
@@ -459,10 +482,36 @@ class PageFetchTests(unittest.TestCase):
     def run_in_node(self, origin):
         node = shutil.which("node")
         self.assertIsNotNone(node, "node is required for this test")
-        done = REAL_SUBPROCESS.run([node, "-e", NODE_RUNNER, origin], input=self.expressions[-1],
+        done = subprocess.run([node, "-e", NODE_RUNNER, origin], input=self.expressions[-1],
                                    capture_output=True, text=True, timeout=20)
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
+
+    def retried(self, replies):
+        self.client.slack_api("/api/conversations.info", "tok")
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is required for this test")
+        done = subprocess.run([node, "-e", RETRY_RUNNER, json.dumps(replies)], input=self.expressions[-1],
+                                   capture_output=True, text=True, timeout=20)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_a_429_waits_for_retry_after_capped_at_thirty_seconds(self):
+        seen = self.retried([[429, "5", ""], [429, "999", ""], [429, None, ""], [200, None, '{"ok":true}']])
+        self.assertEqual((seen["result"], seen["waits"], seen["fetches"]), ({"ok": True}, [5000, 30000, 2000], 4))
+
+    def test_a_ratelimited_body_backs_off_and_retries(self):
+        limited = [200, None, '{"ok":false,"error":"ratelimited"}']
+        seen = self.retried([limited, limited, [200, None, '{"ok":true}']])
+        self.assertEqual((seen["result"], seen["waits"], seen["fetches"]), ({"ok": True}, [1000, 2000], 3))
+
+    def test_retries_stop_after_four_attempts(self):
+        seen = self.retried([[429, "1", ""]])
+        self.assertEqual((seen["result"], seen["fetches"]), ({"ok": False, "error": "exceeded_max_retries"}, 4))
+
+    def test_a_reply_that_is_not_json_is_an_error_value(self):
+        seen = self.retried([[502, None, "<html>"]])
+        self.assertEqual(seen["result"], {"ok": False, "error": "non_json_response:502"})
 
     def test_only_an_https_slack_page_is_the_renderer(self):
         def page(url):

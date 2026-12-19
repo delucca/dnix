@@ -86,6 +86,8 @@ CDP_PORT = 9229
 
 APP_ORIGIN = "https://app.slack.com"
 
+_RAW_METHOD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*")
+
 # urlparse drops tabs and newlines before it reads a URL, so a URL with a
 # control or a space is refused before anything parses it.
 _CONTROL_RE = re.compile(r"[\x00-\x20\x7f-\x9f]")
@@ -131,15 +133,13 @@ def _debug_instance_running() -> bool:
 def _cdp_targets(timeout: float = 2) -> list[dict[str, Any]] | None:
     """The debug port's targets, or None when nothing answers on it. The
     session ignores the environment's proxies and follows no redirect."""
-    session = requests.Session()
-    session.trust_env = False
     try:
-        r = session.get(f"http://{CDP_HOST}:{CDP_PORT}/json", timeout=timeout, allow_redirects=False)
-        body = r.json() if r.status_code == 200 else None
+        with requests.Session() as session:
+            session.trust_env = False
+            r = session.get(f"http://{CDP_HOST}:{CDP_PORT}/json", timeout=timeout, allow_redirects=False)
+            body = r.json() if r.status_code == 200 else None
     except (requests.RequestException, ValueError):
         return None
-    finally:
-        session.close()
     return [t for t in body if isinstance(t, dict)] if isinstance(body, list) else None
 
 
@@ -460,15 +460,16 @@ class CdpClient:
         pages = [t for t in targets if _is_workspace_page(t)]
         if not pages:
             raise SlackChannelError("no_slack_page_in_cdp")
-        target = pages[0]
-        ws_url = target.get("webSocketDebuggerUrl")
-        if not ws_url:
-            raise SlackChannelError("cdp_target_missing_ws_url")
-        m = re.fullmatch(
-            rf"ws://(?:127\.0\.0\.1|localhost|\[::1\]):{CDP_PORT}(/devtools/page/[A-Za-z0-9-]+)", ws_url,
-        ) if isinstance(ws_url, str) else None
-        if not m:
-            raise SlackChannelError("cdp_socket_not_loopback")
+        pattern = rf"ws://(?:127\.0\.0\.1|localhost|\[::1\]):{CDP_PORT}(/devtools/page/[A-Za-z0-9-]+)"
+        for page in pages:
+            ws_url = page.get("webSocketDebuggerUrl")
+            m = re.fullmatch(pattern, ws_url) if isinstance(ws_url, str) else None
+            if m:
+                break
+        else:
+            raise SlackChannelError(
+                "cdp_socket_not_loopback" if any(p.get("webSocketDebuggerUrl") for p in pages)
+                else "cdp_target_missing_ws_url")
         # The socket is the script's own: no proxy setting of the library or
         # of the environment can move a socket that is already connected.
         sock = None
@@ -540,7 +541,7 @@ class CdpClient:
         field (Slack accepts this in lieu of the Authorization header; matches
         what the desktop client does). Handles 429 + ratelimited with backoff.
         """
-        if not re.fullmatch(r"/api/[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*", path):
+        if not (path.startswith("/api/") and _RAW_METHOD_RE.fullmatch(path[5:])):
             raise SlackChannelError("bad_api_path")
         params_with_token = {**{k: str(v) for k, v in params.items()}, "token": token}
         js_params = json.dumps(params_with_token)
@@ -1016,7 +1017,6 @@ RAW_READS = frozenset({
     "users.conversations", "users.getPresence", "users.info", "users.list",
     "users.lookupByEmail", "users.profile.get",
 })
-_RAW_METHOD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*")
 
 
 def _reject_constant(name: str) -> None:
