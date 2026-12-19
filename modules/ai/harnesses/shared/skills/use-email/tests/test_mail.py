@@ -6,7 +6,10 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import socket
+import ssl
+import subprocess
 import sys
 import tempfile
 import threading
@@ -121,6 +124,274 @@ class ReadOnly(unittest.TestCase):
         out = run(["search", "x"], FakeIMAP())
         self.assertIn("other:", out)
         self.assertIn("personal:", out)
+
+
+class FailingFake(FakeIMAP):
+    def __init__(self, search=None, logout=None, **kw):
+        super().__init__(**kw)
+        self.search_answer = search
+        self.logout_error = logout
+
+    def uid(self, command, *args):
+        if self.search_answer is not None and command == "SEARCH":
+            if isinstance(self.search_answer, Exception):
+                raise self.search_answer
+            return self.search_answer
+        return super().uid(command, *args)
+
+    def logout(self):
+        if self.logout_error:
+            raise self.logout_error
+        super().logout()
+
+
+def search_with(connects, argv=("search", "x")):
+    """Run a search with connect() answering per account: a fake, or an exception to raise."""
+    asked = []
+
+    def connect(name):
+        asked.append(name)
+        answer = connects.get(name, SystemExit(3))
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    out, err = io.StringIO(), io.StringIO()
+    code = None
+    with mock.patch.object(mail, "connect", side_effect=connect), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            mail.main(list(argv))
+        except SystemExit as e:
+            code = e.code
+    return out.getvalue(), err.getvalue(), code, asked
+
+
+class SearchFailures(unittest.TestCase):
+    def test_one_failing_account_does_not_end_the_search(self):
+        out, _, code, _ = search_with({"personal": FakeIMAP(), "other": SystemExit(1)})
+        self.assertIn("personal:", out)
+        self.assertIsNone(code)
+
+    def test_the_secret_reader_s_message_is_printed(self):
+        out, err, code, _ = search_with({
+            "personal": FakeIMAP(), "other": SystemExit("the other app password unavailable: no reader")})
+        self.assertIn("the other app password unavailable: no reader", err)
+        self.assertIn("personal:", out)
+        self.assertIsNone(code)
+
+    def test_search_exits_1_when_every_account_fails(self):
+        _, _, code, asked = search_with({"personal": SystemExit(1), "other": SystemExit(1)})
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted(asked), ["other", "personal"])
+
+    def test_a_failed_search_counts_as_a_failure(self):
+        fakes = {n: FailingFake(search=("NO", [b"x"])) for n in ("personal", "other")}
+        out, _, code, _ = search_with(fakes)
+        self.assertEqual(code, 1)
+        self.assertIn("personal: search failed", out)
+        self.assertIn("other: search failed", out)
+
+    def test_a_socket_error_is_a_failure_not_a_traceback(self):
+        fakes = {n: FailingFake(search=OSError("reset")) for n in ("personal", "other")}
+        out, _, code, _ = search_with(fakes)
+        self.assertEqual(code, 1)
+        self.assertIn("personal: search failed: reset", out)
+
+    def test_a_logout_that_fails_loses_nothing(self):
+        out, _, code, _ = search_with({
+            "personal": FailingFake(logout=OSError("gone")), "other": FailingFake(logout=OSError("gone"))})
+        self.assertIn("personal:", out)
+        self.assertIsNone(code)
+
+    def test_a_missing_account_or_folder_exits_3(self):
+        _, _, code, _ = search_with({}, ("search", "x", "--account", "nope"))
+        self.assertEqual(code, 3)
+
+        class NoFolder(FakeIMAP):
+            def select(self, mailbox, readonly=False):
+                return "NO", [b"no such folder"]
+
+        _, _, code, _ = search_with({"personal": NoFolder()}, ("search", "x", "--account", "personal", "--folder", "Gone"))
+        self.assertEqual(code, 3)
+
+    def test_a_bad_date_exits_2_before_any_sign_in(self):
+        _, _, code, asked = search_with({"personal": FakeIMAP(), "other": FakeIMAP()}, ("search", "--since", "tomorrow"))
+        self.assertEqual(code, 2)
+        self.assertEqual(asked, [])
+
+
+def openssl(*args, cwd):
+    subprocess.run(["openssl", *args], cwd=cwd, check=True, capture_output=True)
+
+
+class Handshake(unittest.TestCase):
+    """Real TLS handshakes against a local peer that speaks enough IMAP to take a LOGIN."""
+
+    @classmethod
+    def setUpClass(cls):
+        if shutil.which("openssl") is None:
+            raise AssertionError("openssl is not on PATH: these tests need it")
+        cls.dir = Path(tempfile.mkdtemp())
+        for ca in ("ca1", "ca2"):
+            openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", f"{ca}.key", "-out", f"{ca}.pem",
+                    "-days", "2", "-subj", f"/CN={ca}",
+                    "-addext", "basicConstraints=critical,CA:TRUE",
+                    "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                    "-addext", "subjectKeyIdentifier=hash", cwd=cls.dir)
+        for host in ("localhost", "other.example"):
+            (cls.dir / f"{host}.ext").write_text(
+                f"subjectAltName=DNS:{host}\nbasicConstraints=critical,CA:FALSE\n"
+                "keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n"
+                "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n")
+            openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", f"{host}.key", "-out", f"{host}.csr",
+                    "-subj", f"/CN={host}", cwd=cls.dir)
+            openssl("x509", "-req", "-in", f"{host}.csr", "-CA", "ca1.pem", "-CAkey", "ca1.key", "-CAcreateserial",
+                    "-out", f"{host}.pem", "-days", "2", "-extfile", f"{host}.ext", cwd=cls.dir)
+
+    def setUp(self):
+        self.received = []
+
+    def serve(self, host):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(self.dir / f"{host}.pem", self.dir / f"{host}.key")
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(5)
+        self.addCleanup(listener.close)
+
+        def session(raw):
+            try:
+                with context.wrap_socket(raw, server_side=True) as conn:
+                    conn.sendall(b"* OK ready\r\n")
+                    for line in conn.makefile("rb"):
+                        text = line.decode().strip()
+                        self.received.append(text)
+                        tag, _, command = text.partition(" ")
+                        if command.startswith("CAPABILITY"):
+                            conn.sendall(b"* CAPABILITY IMAP4rev1\r\n")
+                        conn.sendall(f"{tag} OK done\r\n".encode())
+                        if command.startswith("LOGOUT"):
+                            break
+            except (OSError, ssl.SSLError):
+                pass
+
+        def loop():
+            while True:
+                try:
+                    raw, _ = listener.accept()
+                except OSError:
+                    return
+                threading.Thread(target=session, args=(raw,), daemon=True).start()
+
+        threading.Thread(target=loop, daemon=True).start()
+        return listener.getsockname()[1]
+
+    def relay(self, target):
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(5)
+        self.addCleanup(listener.close)
+
+        def pump(a, b):
+            try:
+                while data := a.recv(4096):
+                    b.sendall(data)
+            except OSError:
+                pass
+            finally:
+                for s in (a, b):
+                    with contextlib.suppress(OSError):
+                        s.shutdown(socket.SHUT_RDWR)
+
+        def session(client):
+            request = b""
+            while b"\r\n\r\n" not in request:
+                request += client.recv(4096)
+            upstream = socket.create_connection(("127.0.0.1", target))
+            client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            threading.Thread(target=pump, args=(upstream, client), daemon=True).start()
+            pump(client, upstream)
+
+        def loop():
+            while True:
+                try:
+                    client, _ = listener.accept()
+                except OSError:
+                    return
+                threading.Thread(target=session, args=(client,), daemon=True).start()
+
+        threading.Thread(target=loop, daemon=True).start()
+        return listener.getsockname()[1]
+
+    def sign_in(self, cert_host, ca, proxy=False, bundles=None, extra_env=None):
+        port = self.serve(cert_host)
+        env = {"SSL_CERT_FILE": str(ca), "NIX_SSL_CERT_FILE": str(ca)}
+        env.update(extra_env or {})
+        if proxy:
+            env["HTTPS_PROXY"] = f"http://127.0.0.1:{self.relay(port)}"
+        acct = {"host": "localhost", "port": port, "user": "u"}
+        err = io.StringIO()
+        patches = [mock.patch.dict(os.environ, env), mock.patch.object(mail, "account", return_value=acct),
+                   mock.patch.object(mail.credential, "read", return_value="pw")]
+        if bundles is not None:
+            patches.append(mock.patch.object(mail, "CA_BUNDLES", bundles, create=True))
+        with contextlib.ExitStack() as stack:
+            for p in patches:
+                stack.enter_context(p)
+            stack.enter_context(contextlib.redirect_stderr(err))
+            try:
+                conn = mail.connect("personal")
+            except SystemExit as e:
+                return e.code, err.getvalue()
+        conn.logout()
+        return None, err.getvalue()
+
+    def logged_in(self):
+        return any(" LOGIN " in line for line in self.received)
+
+    def assert_trusted(self, **kw):
+        code, err = self.sign_in(**kw)
+        self.assertIsNone(code, err)
+        self.assertTrue(self.logged_in())
+
+    def assert_refused(self, **kw):
+        code, err = self.sign_in(**kw)
+        self.assertEqual(code, 1)
+        self.assertIn("certificate", err)
+        self.assertFalse(self.logged_in())
+
+    def test_trusted_direct(self):
+        self.assert_trusted(cert_host="localhost", ca=self.dir / "ca1.pem")
+
+    def test_unknown_ca_direct(self):
+        self.assert_refused(cert_host="localhost", ca=self.dir / "ca2.pem")
+
+    def test_wrong_name_direct(self):
+        self.assert_refused(cert_host="other.example", ca=self.dir / "ca1.pem")
+
+    def test_trusted_through_a_proxy(self):
+        self.assert_trusted(cert_host="localhost", ca=self.dir / "ca1.pem", proxy=True)
+
+    def test_unknown_ca_through_a_proxy(self):
+        self.assert_refused(cert_host="localhost", ca=self.dir / "ca2.pem", proxy=True)
+
+    def test_wrong_name_through_a_proxy(self):
+        self.assert_refused(cert_host="other.example", ca=self.dir / "ca1.pem", proxy=True)
+
+    def test_a_distribution_bundle_is_used_when_openssl_finds_none(self):
+        self.assert_trusted(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca1.pem"),),
+                            extra_env={"SSL_CERT_DIR": tempfile.mkdtemp()})
+
+    def test_a_distribution_bundle_is_still_checked(self):
+        self.assert_refused(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca2.pem"),),
+                            extra_env={"SSL_CERT_DIR": tempfile.mkdtemp()})
+
+    def test_a_configured_ca_directory_is_not_replaced_by_a_bundle(self):
+        cert_dir = Path(tempfile.mkdtemp())
+        shutil.copy(self.dir / "ca2.pem", cert_dir / "ca2.pem")
+        self.assert_refused(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca1.pem"),),
+                            extra_env={"SSL_CERT_DIR": str(cert_dir)})
 
 
 class Reading(unittest.TestCase):

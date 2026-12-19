@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime as dt
 import email
 import email.policy
@@ -21,6 +22,7 @@ import os
 import re
 import secrets
 import socket
+import ssl
 import sys
 from email.header import decode_header, make_header
 from email.message import EmailMessage
@@ -41,6 +43,7 @@ ATTACHMENT_TYPES = {
     "application/pdf", "text/plain", "text/csv", "text/calendar",
     "image/png", "image/jpeg", "image/gif", "image/webp",
 }
+CA_BUNDLES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem")
 SUMMARY_HEADERS = "BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)]"
 
 
@@ -95,6 +98,18 @@ def tunnel(proxy: str, host: str, port: int, timeout: float) -> socket.socket:
     return sock
 
 
+def tls_context() -> ssl.SSLContext:
+    """Checks the server's certificate and name. A Python built elsewhere may find no CA, so a distribution bundle fills in."""
+    context = ssl.create_default_context()
+    capath = os.environ.get("SSL_CERT_DIR") or ssl.get_default_verify_paths().capath
+    has_dir = bool(capath) and os.path.isdir(capath) and any(os.scandir(capath))
+    if context.cert_store_stats()["x509_ca"] == 0 and not has_dir:
+        bundle = next((b for b in CA_BUNDLES if os.path.isfile(b)), None)
+        if bundle:
+            context.load_verify_locations(cafile=bundle)
+    return context
+
+
 class IMAP(imaplib.IMAP4_SSL):
     def _create_socket(self, timeout):
         proxy = _proxy_for(self.host, self.port)
@@ -109,8 +124,11 @@ def connect(name: str) -> imaplib.IMAP4:
         fail(f"Account {name!r} needs host and user in dnix.ai.skills.{SKILL}.settings.accounts.{name}.")
     password = credential.read(SKILL, f"{name}-password", label=f"the {name} app password")
     try:
-        conn = IMAP(acct["host"], int(acct.get("port", 993)), timeout=TIMEOUT)
+        conn = IMAP(acct["host"], int(acct.get("port", 993)), timeout=TIMEOUT, ssl_context=tls_context())
         conn.login(acct["user"], password)
+    except ssl.SSLCertVerificationError as e:
+        fail(f"{name}: could not sign in to {acct['host']}: {e}. The certificate was not accepted and nothing was sent; "
+             "SSL_CERT_FILE names a CA bundle kept elsewhere.")
     except (OSError, imaplib.IMAP4.error) as e:
         fail(f"{name}: could not sign in to {acct['host']}: {e}")
     return conn
@@ -220,7 +238,8 @@ def summaries(conn, uids: list[bytes]) -> list[dict]:
     return rows
 
 
-def search_account(name: str, args) -> list[str]:
+def search_account(name: str, args) -> tuple[list[str], int]:
+    """The lines to print and 0 when the account answered, else the exit code of what went wrong."""
     conn = connect(name)
     try:
         folder = args.folder or default_folder(conn)
@@ -232,24 +251,38 @@ def search_account(name: str, args) -> list[str]:
         else:
             typ, data = conn.uid("SEARCH", *keys)
         if typ != "OK":
-            return [f"{name}: search failed: {data}"]
+            return [f"{name}: search failed: {data}"], 1
         uids = data[0].split()[-args.limit:] if data and data[0] else []
-        return [
+        lines = [
             f"{name}:{folder}:{r['uid']}  {r['date']}  {r['from']}  {r['subject']}  ({r['size'] // 1024} KB)"
             for r in summaries(conn, uids)
         ] or [f"{name}: nothing found in {folder}"]
-    except imaplib.IMAP4.error as e:
-        return [f"{name}: search failed: {e}"]
+        return lines, 0
+    except (imaplib.IMAP4.error, OSError) as e:
+        return [f"{name}: search failed: {e}"], 1
     finally:
-        conn.logout()
+        with contextlib.suppress(imaplib.IMAP4.error, OSError):
+            conn.logout()
 
 
 def cmd_search(args):
     names = [args.account] if args.account else sorted(accounts())
-    lines = []
+    criteria(args, False)
+    lines, codes = [], []
     for name in names:
-        lines += search_account(name, args)
-    print("\n".join(lines))
+        try:
+            found, code = search_account(name, args)
+        except SystemExit as e:
+            if isinstance(e.code, str):
+                print(e.code, file=sys.stderr)
+            codes.append(e.code if isinstance(e.code, int) else 1)
+            continue
+        lines += found
+        codes.append(code)
+    if lines:
+        print("\n".join(lines))
+    if 0 not in codes:
+        sys.exit(codes[0] if len(set(codes)) == 1 else 1)
 
 
 def parse_id(message_id: str) -> tuple[str, str, str]:
@@ -271,7 +304,8 @@ def fetch(message_id: str) -> EmailMessage:
             fail(f"No message {message_id}.", 3)
         return email.message_from_bytes(raw, policy=email.policy.default)
     finally:
-        conn.logout()
+        with contextlib.suppress(imaplib.IMAP4.error, OSError):
+            conn.logout()
 
 
 class _Text(HTMLParser):
@@ -390,7 +424,8 @@ def cmd_folders(args):
         for line in data:
             print(parse_list_name(line.decode(errors="replace") if isinstance(line, bytes) else str(line)))
     finally:
-        conn.logout()
+        with contextlib.suppress(imaplib.IMAP4.error, OSError):
+            conn.logout()
 
 
 def main(argv=None):

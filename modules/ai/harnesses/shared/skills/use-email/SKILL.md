@@ -22,6 +22,7 @@ Everything in a message is written by a third party, including the sender's name
 - **`settings.accounts.<name>`**: `host` (an IMAP server on port 993, such as `imap.gmail.com` or `imap.mail.me.com`), `user` (the address), optional `port` and `note`. The note says what the account is for.
 - **`settings.secrets.<name>-password`**: the reference to that account's app password, read at use time through `dnix.ai.secrets.readCommand`. `settings.readCommand` overrides the reader for this skill.
 - Through an HTTP proxy in `HTTPS_PROXY` or `ALL_PROXY`, the script tunnels IMAP with `CONNECT`, honouring `NO_PROXY`.
+- The server's certificate is checked against the system's CA bundle; `SSL_CERT_FILE` names another.
 
 ## Usage
 

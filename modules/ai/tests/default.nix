@@ -217,7 +217,7 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-linear/tests/test_linear.py ${shared} 2>&1 | tee -a $out
   '';
 
-  ai-use-email = pkgs.runCommand "ai-use-email" { } ''
+  ai-use-email = pkgs.runCommand "ai-use-email" { nativeBuildInputs = [ pkgs.openssl ]; } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-email/tests/test_mail.py ${shared} 2>&1 | tee $out
   '';
 
