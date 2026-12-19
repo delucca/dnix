@@ -81,6 +81,28 @@ class PatchModeBadgeTests(unittest.TestCase):
         self.assertIn('!Zn?J(K,{children:" "}):null', text)
         self.assertIn('o.Zm?J(K,{children:" "}):null', text)
 
+    def test_a_guard_that_only_ends_like_a_name_is_left_alone(self):
+        guards = ('\u03c0Zi', 'o.#Zi', 'o.abc0')
+        extra = "".join(f'function x{i}(){{return {g}?J(K,{{children:" "}}):null}}' for i, g in enumerate(guards))
+        self.bin.write_bytes(fake_binary(SITES + extra))
+        self.assertEqual(self.run_script().returncode, 0)
+        first = self.bin.read_bytes()
+        for g in guards:
+            self.assertIn(f'{g}?J(K,{{children:" "}}):null'.encode(), first)
+        for _ in range(2):
+            self.marker.unlink()
+            self.assertEqual(self.run_script().returncode, 0)
+            self.assertEqual(self.bin.read_bytes(), first)
+
+    def test_a_site_whose_guard_ends_in_a_digit_is_not_a_patched_site(self):
+        hint = SITES.index("function h(){")
+        end = SITES.index("const d=")
+        only = SITES[:hint] + 'function h6(){return o.abc0?J(K,{children:" "}):null}' + SITES[end:]
+        self.bin.write_bytes(fake_binary(only))
+        result = self.run_script()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("hintbar-blank", result.stderr)
+
     def test_later_runs_without_the_marker_change_nothing(self):
         self.assertEqual(self.run_script().returncode, 0)
         first = self.bin.read_bytes()
