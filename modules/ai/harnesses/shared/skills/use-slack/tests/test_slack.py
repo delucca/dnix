@@ -2,6 +2,7 @@
 """Test use-slack's transport against stand-ins for requests, websocket and the app."""
 
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -27,6 +28,9 @@ class Reply:
         self.headers = headers or {}
         self.text = text
 
+    def json(self):
+        return json.loads(self.text)
+
 
 class Net:
     """Answers from a table of address to reply and records every call."""
@@ -41,7 +45,7 @@ class Net:
 
     def request(self, url, via, trust_env, **kw):
         self.calls.append({"url": url, "via": via, "trust_env": trust_env, **kw})
-        reply = self.table.get(url, Reply(404))
+        reply = self.table.get(url, Reply(404, text="[]"))
         if kw.get("allow_redirects") and reply.status_code in (301, 302, 303, 307, 308):
             return self.request(reply.headers["Location"], via, trust_env, **kw)
         return reply
@@ -180,6 +184,137 @@ class BootstrapTests(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(self.fetch({f"https://{host}/ssb/redirect": Reply(403, text=TOKEN_BODY)}, url), TOKEN)
                 self.assertEqual([c["url"] for c in NET.calls], [f"https://{host}/ssb/redirect"])
+
+
+PAGE = "https://app.slack.com/client/T1/C1"
+DISCOVERY = "http://127.0.0.1:9229/json"
+
+
+class FakeSocket:
+    def __init__(self):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+class FakeWebSocket:
+    def __init__(self, status=101):
+        self.status = status
+        self.closed = False
+
+    def getstatus(self):
+        return self.status
+
+    def close(self):
+        self.closed = True
+
+
+class CdpTests(unittest.TestCase):
+    def setUp(self):
+        self.sockets = []
+        self.opened = []
+        self.ws = FakeWebSocket()
+        self.ws_error = None
+
+        def tcp(address, timeout=None):
+            if address != ("127.0.0.1", 9229):
+                raise AssertionError(f"connected to {address}")
+            self.sockets.append(FakeSocket())
+            return self.sockets[-1]
+
+        def open_ws(url, **kw):
+            self.opened.append((url, kw))
+            if self.ws_error:
+                raise self.ws_error
+            return self.ws
+
+        slack.socket = types.SimpleNamespace(create_connection=tcp)
+        websocket.create_connection = open_ws
+        slack._ensure_slack_cdp_ready = lambda: None
+        self.client = slack.CdpClient()
+
+    def serve(self, ws_url, status=200):
+        target = {"type": "page", "url": PAGE}
+        if ws_url is not None:
+            target["webSocketDebuggerUrl"] = ws_url
+        NET.reset({DISCOVERY: Reply(status, text=json.dumps([target]))})
+
+    def reason(self):
+        with self.assertRaises(slack.SlackChannelError) as caught:
+            self.client.connect()
+        return caught.exception.reason
+
+    def test_discovery_asks_the_loopback_port_and_follows_nothing(self):
+        NET.reset({DISCOVERY: redirect("http://evil.example/json")})
+        self.assertIsNone(slack._cdp_targets())
+        self.assertEqual(self.reason(), "cdp_unreachable")
+        self.assertEqual(len(NET.calls), 2)
+        for call in NET.calls:
+            self.assertEqual((call["url"], call["via"], call["trust_env"], call["allow_redirects"]),
+                             (DISCOVERY, "session", False, False))
+
+    def test_a_reply_that_is_not_a_list_is_nothing(self):
+        for text in ('{"a": 1}', "not json", "null"):
+            NET.reset({DISCOVERY: Reply(200, text=text)})
+            self.assertIsNone(slack._cdp_targets())
+            self.assertEqual(self.reason(), "cdp_unreachable")
+
+    def test_a_socket_address_off_the_loopback_port_is_refused(self):
+        for ws_url in (
+            "ws://evil.example:9229/devtools/page/A", "ws://127.0.0.1:9230/devtools/page/A",
+            "wss://127.0.0.1:9229/devtools/page/A", "ws://127.0.0.1:9229@evil.example/devtools/page/A",
+            "ws://user@127.0.0.1:9229/devtools/page/A", "ws://127.0.0.1:9229/devtools/page/A?x=1",
+            "ws://127.0.0.1:9229/devtools/browser/A", "ws://127.0.0.1:9229/devtools/page/../A",
+            "ws://[::1:9229/devtools/page/A", "ws://127.0.0.1:99999999999/devtools/page/A",
+            "ws://127.0.0.1:9229/devtools/page/A\n", "ws://127.0.0.1:9229/devtools/page/A#f", 5, ["x"],
+        ):
+            with self.subTest(ws_url=ws_url):
+                self.serve(ws_url)
+                self.assertEqual(self.reason(), "cdp_socket_not_loopback")
+                self.assertEqual((self.sockets, self.opened), ([], []))
+
+    def test_a_malformed_target_entry_is_skipped(self):
+        NET.reset({DISCOVERY: Reply(200, text=json.dumps(["x", 3, None, {"type": "page", "url": PAGE}]))})
+        self.assertEqual(self.reason(), "cdp_target_missing_ws_url")
+
+    def test_the_socket_is_the_script_s_own_whatever_the_proxy_says(self):
+        for names in (("HTTP_PROXY", "http_proxy"), ("ALL_PROXY", "all_proxy")):
+            with self.subTest(names=names):
+                saved = {n: os.environ.get(n) for n in names}
+                os.environ.update({n: "http://proxy.example:3128" for n in names})
+                try:
+                    self.sockets.clear()
+                    self.opened.clear()
+                    self.serve("ws://localhost:9229/devtools/page/AB-1")
+                    self.client.connect()
+                finally:
+                    for n, v in saved.items():
+                        os.environ.pop(n, None) if v is None else os.environ.__setitem__(n, v)
+                url, kw = self.opened[0]
+                self.assertEqual(url, "ws://127.0.0.1:9229/devtools/page/AB-1")
+                self.assertIs(kw["socket"], self.sockets[0])
+                self.assertEqual((kw["redirect_limit"], kw["suppress_origin"]), (0, True))
+                self.assertFalse([k for k in kw if "proxy" in k])
+                self.assertEqual(len(self.sockets), 1)
+                self.assertTrue(all(c["trust_env"] is False for c in NET.calls))
+
+    def test_a_socket_that_was_not_upgraded_is_refused(self):
+        self.ws = FakeWebSocket(302)
+        self.serve("ws://127.0.0.1:9229/devtools/page/A")
+        self.assertEqual(self.reason(), "cdp_ws_not_upgraded")
+        self.assertTrue(self.ws.closed)
+
+    def test_a_handshake_that_fails_closes_the_script_s_socket(self):
+        self.ws_error = OSError("refused")
+        self.serve("ws://127.0.0.1:9229/devtools/page/A")
+        self.assertTrue(self.reason().startswith("cdp_ws_connect_failed"))
+        self.assertTrue(self.sockets[0].closed)
+
+    def test_a_tcp_connection_that_fails_is_a_channel_error(self):
+        self.serve("ws://127.0.0.1:9229/devtools/page/A")
+        slack.socket = types.SimpleNamespace(create_connection=lambda *a, **k: (_ for _ in ()).throw(OSError("no")))
+        self.assertTrue(self.reason().startswith("cdp_ws_connect_failed"))
 
 
 if __name__ == "__main__":

@@ -46,6 +46,7 @@ import argparse
 import json
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -78,6 +79,7 @@ SLACK_APP_PATH = "/Applications/Slack.app"
 XOXC_RE = re.compile(r"xoxc-[0-9A-Za-z-]{20,}")
 SSB_API_TOKEN_RE = re.compile(r'"api_token"\s*:\s*"(xoxc-[^"]+)"')
 
+CDP_HOST = "127.0.0.1"
 CDP_PORT = 9229
 
 USER_AGENT = (
@@ -118,19 +120,31 @@ def _debug_instance_running() -> bool:
         return False
 
 
-def _cdp_targets() -> list[dict[str, Any]] | None:
-    """The debug port's targets, or None when nothing answers on it."""
+def _cdp_targets(timeout: float = 2) -> list[dict[str, Any]] | None:
+    """The debug port's targets, or None when nothing answers on it. The
+    session ignores the environment's proxies and follows no redirect."""
+    session = requests.Session()
+    session.trust_env = False
     try:
-        r = requests.get(f"http://localhost:{CDP_PORT}/json", timeout=2)
-        return r.json() if r.status_code == 200 else None
+        r = session.get(f"http://{CDP_HOST}:{CDP_PORT}/json", timeout=timeout, allow_redirects=False)
+        body = r.json() if r.status_code == 200 else None
     except (requests.RequestException, ValueError):
         return None
+    finally:
+        session.close()
+    return [t for t in body if isinstance(t, dict)] if isinstance(body, list) else None
 
 
 def _is_workspace_page(t: dict[str, Any]) -> bool:
     # The signed-out window is also on app.slack.com (/ssb/first, /ssb/signin).
-    u = urlparse(t.get("url") or "")
-    return t.get("type") == "page" and u.netloc == "app.slack.com" and u.path.startswith("/client")
+    url = t.get("url")
+    if t.get("type") != "page" or not isinstance(url, str):
+        return False
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return False
+    return u.netloc == "app.slack.com" and u.path.startswith("/client")
 
 
 def _cdp_has_slack_page() -> bool:
@@ -412,12 +426,9 @@ class CdpClient:
     def connect(self) -> None:
         """Locate a Slack page target on the debug port and open a WS."""
         _ensure_slack_cdp_ready()
-        try:
-            targets = requests.get(
-                f"http://localhost:{CDP_PORT}/json", timeout=3,
-            ).json()
-        except requests.RequestException as e:
-            raise SlackChannelError(f"cdp_unreachable: {type(e).__name__}:{e}")
+        targets = _cdp_targets(timeout=3)
+        if targets is None:
+            raise SlackChannelError("cdp_unreachable")
         pages = [t for t in targets if _is_workspace_page(t)]
         if not pages:
             raise SlackChannelError("no_slack_page_in_cdp")
@@ -425,15 +436,31 @@ class CdpClient:
         ws_url = target.get("webSocketDebuggerUrl")
         if not ws_url:
             raise SlackChannelError("cdp_target_missing_ws_url")
+        m = re.fullmatch(
+            rf"ws://(?:127\.0\.0\.1|localhost|\[::1\]):{CDP_PORT}(/devtools/page/[A-Za-z0-9-]+)", ws_url,
+        ) if isinstance(ws_url, str) else None
+        if not m:
+            raise SlackChannelError("cdp_socket_not_loopback")
+        # The socket is the script's own: no proxy setting of the library or
+        # of the environment can move a socket that is already connected.
+        sock = None
         try:
+            sock = socket.create_connection((CDP_HOST, CDP_PORT), 20)
             # Chromium's DevTools endpoint rejects any Origin that is not
             # allowlisted via --remote-allow-origins. websocket-client would
             # otherwise derive one from the URL, so suppress it entirely.
-            self._ws = websocket.create_connection(
-                ws_url, timeout=20, suppress_origin=True,
+            ws = websocket.create_connection(
+                f"ws://{CDP_HOST}:{CDP_PORT}{m.group(1)}", socket=sock, timeout=20,
+                suppress_origin=True, redirect_limit=0,
             )
         except Exception as e:
+            if sock is not None:
+                sock.close()
             raise SlackChannelError(f"cdp_ws_connect_failed:{type(e).__name__}:{e}")
+        if ws.getstatus() != 101:
+            ws.close()
+            raise SlackChannelError("cdp_ws_not_upgraded")
+        self._ws = ws
 
     def close(self) -> None:
         if self._ws is not None:
