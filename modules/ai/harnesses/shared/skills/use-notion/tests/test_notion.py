@@ -26,6 +26,7 @@ ROOT = "11111111-1111-1111-1111-111111111111"
 CHILD = "22222222-2222-2222-2222-222222222222"
 FILE_A = "https://file.notion.com/alpha/a.png?sig=1"
 FILE_B = "https://file.notion.com/alpha/b.png?sig=2"
+FILE_A12 = "https://file.notion.com/alpha/a.png?sig=12"
 
 
 def text(payload):
@@ -90,6 +91,21 @@ class StubTransport:
 
     def close(self):
         self.closed = True
+
+
+class TreeTransport(StubTransport):
+    def __init__(self, tree, fail=None):
+        super().__init__("")
+        self.tree = tree
+        self.fail = fail or {}
+
+    def read_markdown(self, ref):
+        if ref in self.fail:
+            raise self.fail[ref]
+        return f"# Page {ref[:8]}"
+
+    def child_pages(self, ref):
+        return self.tree.get(ref, [])
 
 
 class Export(unittest.TestCase):
@@ -200,6 +216,55 @@ class Assets(Export):
             summary = self.export(transport, assets=True)
         self.assertIn("2 downloaded, 0 failed", summary)
         self.assertEqual(len(list((self.out / "assets").iterdir())), 2)
+
+    def test_a_download_that_raises_fails_alone(self):
+        import http.client
+        transport = self.stub()
+        with mock.patch.object(notion, "_http_download", side_effect=http.client.IncompleteRead(b"x")):
+            summary = self.export(transport, assets=True)
+        self.assertIn("0 downloaded, 2 failed", summary)
+        self.assertEqual(len(self.files()), 1)
+
+    def test_a_fetcher_that_raises_without_a_message_names_the_error(self):
+        def fetch(url):
+            raise TimeoutError()
+
+        summary = self.export(self.stub(fetch), assets=True)
+        self.assertIn("TimeoutError", summary)
+
+    def test_a_link_is_rewritten_only_when_it_is_the_downloaded_one(self):
+        transport = StubTransport(f"# Root\n\n![a]({FILE_A})\n![b]({FILE_A12})\n",
+                                  lambda url: b"x" if url == FILE_A else None)
+        self.export(transport, assets=True)
+        [name] = self.files()
+        body = (self.out / name).read_text()
+        self.assertIn(FILE_A12, body)
+        self.assertEqual(body.count("assets/"), 1)
+
+
+class Walk(Export):
+    def test_an_unreadable_page_without_a_message_names_the_error(self):
+        kids = ["33333333-3333-3333-3333-333333333333"]
+        transport = TreeTransport({ROOT: kids}, {kids[0]: TimeoutError()})
+        summary = self.export(transport)
+        self.assertIn("TimeoutError", summary)
+        self.assertEqual(len(self.files()), 1)
+
+    def test_a_walk_stopped_at_the_cap_reports_what_is_left(self):
+        kids = [f"{i:08d}-0000-0000-0000-000000000000" for i in range(1, 6)]
+        transport = TreeTransport({ROOT: kids})
+        with mock.patch.object(notion, "EXPORT_MAX_PAGES", 3):
+            summary = self.export(transport)
+        self.assertEqual(len(self.files()), 3)
+        self.assertRegex(summary, r"not read:\s+3")
+        self.assertIn("3 pages", summary)
+
+    def test_a_long_skip_list_says_how_many_more(self):
+        kids = [f"{i:08d}-0000-0000-0000-000000000000" for i in range(1, 13)]
+        transport = TreeTransport({ROOT: kids}, {k: RuntimeError("no access") for k in kids})
+        summary = self.export(transport)
+        self.assertIn("skipped:       12", summary)
+        self.assertIn("and 2 more", summary)
 
 
 if __name__ == "__main__":

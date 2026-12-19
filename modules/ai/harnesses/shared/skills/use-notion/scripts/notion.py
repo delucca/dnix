@@ -830,6 +830,10 @@ ASSET_MAX_BYTES = 50 * 1024 * 1024
 ASSET_URL = re.compile(r"https://file\.notion\.com/[^\s)\"']+")
 
 
+def _reason(e: BaseException) -> str:
+    return (str(e).splitlines() or [type(e).__name__])[0]
+
+
 def _slugify(title: str) -> str:
     """ASCII, lowercase, hyphenated -- filenames come from a client workspace."""
     norm = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
@@ -924,14 +928,11 @@ def _download_assets(pages: dict, transport, out_dir: Path) -> dict:
     resolved: dict = {}
     failed: list = []
     for url in sorted(urls):
-        if callable(fetch):
-            try:
-                data = fetch(url)
-            except Exception as e:
-                failed.append((url, (str(e).splitlines() or [type(e).__name__])[0]))
-                continue
-        else:
-            data = _http_download(url)
+        try:
+            data = fetch(url) if callable(fetch) else _http_download(url)
+        except Exception as e:
+            failed.append((url, _reason(e)))
+            continue
         if not data:
             failed.append((url, "no data"))
             continue
@@ -941,10 +942,7 @@ def _download_assets(pages: dict, transport, out_dir: Path) -> dict:
         resolved[url] = f"assets/{name}"
     if resolved:
         for p in pages.values():
-            md = p["markdown"]
-            for url, rel in resolved.items():
-                md = md.replace(url, rel)
-            p["markdown"] = md
+            p["markdown"] = ASSET_URL.sub(lambda m: resolved.get(m.group(0), m.group(0)), p["markdown"])
     return {"downloaded": len(resolved), "failed": len(failed), "urls_failed": failed}
 
 
@@ -956,7 +954,7 @@ def _children(transport, page_id: str, md: str, skipped: list) -> list[str]:
     try:
         return lister(page_id)
     except (SystemExit, Exception) as e:
-        skipped.append((f"{page_id} (children)", (str(e).splitlines() or [type(e).__name__])[0][:120]))
+        skipped.append((f"{page_id} (children)", _reason(e)[:120]))
         return []
 
 
@@ -969,6 +967,7 @@ def cmd_export(args) -> None:
     pages: dict = {}       # id -> {id, title, markdown, children}
     skipped: list = []     # (id, reason)
     asset_summary = {"downloaded": 0, "failed": 0, "urls_failed": []}
+    left: set = set()
     try:
         root_id = to_id(args.root)
         queue = [(root_id, 0)]
@@ -987,7 +986,7 @@ def cmd_export(args) -> None:
                     skipped.append((pid, (str(e).splitlines() or ["exited"])[0][:120]))
                     break
                 except Exception as e:
-                    msg = str(e).splitlines()[0]
+                    msg = _reason(e)
                     # A 429 is transient: a big walk trips Notion's rate limit, and
                     # dropping the page would silently truncate the tree. Back off and
                     # retry before giving up on it.
@@ -1004,6 +1003,7 @@ def cmd_export(args) -> None:
             for cid in children:
                 if cid not in pages:
                     queue.append((cid, d + 1))
+        left = {c for c, _ in queue if c not in pages and not any(c == s[0] for s in skipped)}
         # Assets need the transport's auth, so download before closing it.
         if args.assets and pages:
             asset_summary = _download_assets(pages, t, out_dir)
@@ -1052,10 +1052,16 @@ def cmd_export(args) -> None:
                      f"{asset_summary['failed']} failed")
         for u, reason in asset_summary["urls_failed"][:5]:
             lines.append(f"    ! {u[:90]}: {reason}")
+        if asset_summary["failed"] > 5:
+            lines.append(f"    ... and {asset_summary['failed'] - 5} more")
     if skipped:
         lines.append(f"  skipped:       {len(skipped)}")
         for sid, reason in skipped[:10]:
             lines.append(f"    - {sid}: {reason}")
+        if len(skipped) > 10:
+            lines.append(f"    ... and {len(skipped) - 10} more")
+    if left:
+        lines.append(f"  not read:      {len(left)} (stopped at {EXPORT_MAX_PAGES} pages)")
     print("\n".join(lines))
 
 

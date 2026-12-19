@@ -134,8 +134,10 @@ uv run $SCRIPT export <root> --out <folder> [--depth 3] [--assets]
 
 Writes one `.md` file per page into `--out`, following child pages down `--depth`
 levels (default 3), and prints a summary: pages written, total size, how many carry
-a `[[truncated: ...]]` note, assets, and every page or asset that was skipped. A page
-that cannot be read is skipped and listed; an unreadable root is an error. `--assets`
+a `[[truncated: ...]]` note, assets, and the pages and assets that were skipped (the first ten pages and
+five assets, then a count of the rest). A page that cannot be read is skipped; an
+unreadable root is an error. The walk stops at 500 pages and the summary says how
+many it left unread. `--assets`
 saves `file.notion.com` files under `assets/` and points the page at them.
 
 On `local`, child pages directly under a page are followed; one inside a toggle or a
