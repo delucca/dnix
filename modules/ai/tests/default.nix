@@ -229,6 +229,10 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-home-assistant/tests/test_home_assistant.py ${shared} 2>&1 | tee $out
   '';
 
+  ai-claude-patch-mode-badge = pkgs.runCommand "ai-claude-patch-mode-badge" { nativeBuildInputs = [ pkgs.perl pkgs.bash ]; } ''
+    ${pkgs.python3}/bin/python3 ${../harnesses/claude/tests/test_patch_mode_badge.py} ${../harnesses/claude/patch-mode-badge} 2>&1 | tee $out
+  '';
+
   ai-use-proxmox = pkgs.runCommand "ai-use-proxmox" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-proxmox/tests/test_proxmox.py ${shared} 2>&1 | tee $out
   '';

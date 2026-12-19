@@ -126,7 +126,7 @@ counts=$(perl -0777 -pe '
   # the memoized value directly as a bare variable (`GUARD`), so the trailing
   # `()` is now optional -- captured as part of the same group so the falsy
   # token length still covers whichever form is present.
-  my $c = s/([\w\$]{1,20}(?:\(\))?)(\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{children:" "\}\):null)/my $g=length($1);("!" x ($g-1)).(($g-1)%2?"1":"0").$2/ge;
+  my $c = s/(?<![\w\$!.])([A-Za-z_\$][\w\$]{0,19}(?:\(\))?)(\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{children:" "\}\):null)/my $g=length($1);("!" x ($g-1)).(($g-1)%2?"1":"0").$2/ge;
   # (D) roster top gap: the hoisted `VAR=1` behind `marginTop:VAR`  ->  `VAR=0`
   # Anchor on the `"column"` flexDirection the chain declares one slot earlier,
   # then confirm through the lookahead that the very next name is the one that
@@ -139,8 +139,9 @@ counts=$(perl -0777 -pe '
   # branch always wins (leaves any earlier `&&` terms in the guard untouched).
   # The `(?<!!)` is load-bearing: without it the pattern re-matches the `!0` tail of
   # its own output, and a second pass rewrites falsy `!!0` into TRUTHY `!!1`, quietly
-  # restoring the indicator. Only (E) can self-match -- (A)/(B)/(C)/(D) all key off a
-  # literal the rewrite removes (`&&`, the backreferenced name, `()`, `=1`).
+  # restoring the indicator. Only (C) and (E) can self-match -- (A)/(B)/(D) key off a
+  # literal the rewrite removes (`&&`, the backreferenced name, `=1`); (C) stops at
+  # its own `!`/digit output and at a negated or member guard through its boundary.
   my $e  = s/(?<!!)!([\w\$]{1,20})(\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{\},"fg-agents"\))/("!" x length($1)).((length($1)+1)%2?"0":"1").$2/ge;
   $e    += s/(?<!!)!([\w\$]{1,20})(\?[\w\$]{1,20}(?:\.jsx)?\([\w\$]{1,20},\{\},"bg-detach"\))/("!" x length($1)).((length($1)+1)%2?"0":"1").$2/ge;
   # 2.1.304: the fg push takes `{children:VAR}` behind a trailing `VAR!==null`
