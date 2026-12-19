@@ -34,27 +34,34 @@ if printf '%s' "$INPUT" | jq -e 'if .toolCall then ((.toolCall.args // {}) | (.C
 FLOATING='["'\''][[:space:]]*[~^][0-9]|["'\''][[:space:]]*(latest|\*)["'\'']|[>~]=[[:space:]]*[0-9]|(^|[^=])>[[:space:]]*[0-9]'
 BLOCK=0
 
-# A whole requirements file is judged one logical line at a time.
 unpinned_requirement() {
   local line acc="" pin direct
-  pin='^[A-Za-z0-9][A-Za-z0-9._-]*[[:space:]]*(\[[^]]*\])?[[:space:]]*\(?===?[[:space:]]*[A-Za-z0-9._+!-]+\)?$'
+  pin='^[A-Za-z0-9][A-Za-z0-9._-]*[[:space:]]*(\[[^]]*\])?[[:space:]]*\(?[[:space:]]*===?[[:space:]]*[A-Za-z0-9._+!-]+[[:space:]]*,?[[:space:]]*\)?$'
   direct='^[A-Za-z0-9][A-Za-z0-9._-]*[[:space:]]*(\[[^]]*\])?[[:space:]]*@[[:space:]]'
-  while IFS= read -r line || [ -n "$line" ]; do
-    if [[ $line == *\\ ]]; then acc="$acc${line%\\} "; continue; fi
-    line="$acc$line"; acc=""
-    line="${line#"${line%%[![:space:]]*}"}"
-    [[ $line == '#'* ]] && continue
+  judge() {
+    line="${1#"${1%%[![:space:]]*}"}"
     line="${line%%[[:space:]]#*}"
     line="${line%%[[:space:]]--*}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [ -z "$line" ] && continue
-    [[ $line == -* || $line == ./* || $line == ../* || $line == /* || $line == '~'* || $line == *://* || $line == *.whl || $line == *.tar.gz || $line == *.zip ]] && continue
-    [[ $line =~ $direct ]] && continue
     line="${line%%;*}"
     line="${line%"${line##*[![:space:]]}"}"
-    [[ $line =~ $pin ]] && continue
+    [ -z "$line" ] && return 1
+    [[ $line == -* || $line == ./* || $line == ../* || $line == /* || $line == '~'* || $line == *://* || $line == *.whl || $line == *.tar.gz || $line == *.zip ]] && return 1
+    [[ $line =~ $direct ]] && return 1
+    [[ $line =~ $pin ]] && return 1
     return 0
+  }
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ $line =~ ^[[:space:]]*# ]]; then
+      [ -z "$acc" ] && continue
+      line="$acc $line"; acc=""
+    elif [[ $line == *\\ ]]; then
+      acc="$acc${line%\\} "; continue
+    else
+      line="$acc$line"; acc=""
+    fi
+    judge "$line" && return 0
   done <<<"$1"
+  [ -n "$acc" ] && judge "$acc" && return 0
   return 1
 }
 
@@ -63,11 +70,13 @@ case "$BASE" in
     if [ "$WHOLE" = 1 ] && printf '%s' "$CONTENT" | jq -e 'type == "object"' >/dev/null 2>&1; then
       exact='[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?'
       BAD=$(printf '%s' "$CONTENT" | jq -r --arg exact "$exact" '
-        [(.dependencies, .devDependencies, .optionalDependencies) | objects | to_entries[] | .value | strings
-         | select((test("^" + $exact + "$")
+        [(.dependencies, .devDependencies, .optionalDependencies, .overrides, .resolutions, (.pnpm | objects | .overrides))
+         | objects | .. | strings
+         | select(((test("^" + $exact + "$")
              or test("^npm:(@[^/@]+/)?[^/@]+@" + $exact + "$")
+             or test("^\\$[A-Za-z0-9_.@/-]+$")
              or test("^(file|link|workspace|catalog|git|http|https|github|gitlab|bitbucket)[:+]")
-             or test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(#.*)?$")) | not)] | length' 2>/dev/null || echo 0)
+             or test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(#.*)?$")) and (test("#semver:") | not)) | not)] | length' 2>/dev/null || echo 0)
       [ "${BAD:-0}" != 0 ] && BLOCK=1
     elif echo "$CONTENT" | grep -qE "$FLOATING"; then BLOCK=1; fi ;;
   requirements*.txt)

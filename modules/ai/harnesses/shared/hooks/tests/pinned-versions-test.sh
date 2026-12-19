@@ -91,5 +91,44 @@ check "agy write: engines pass" 0 "" \
 check "agy write: a bare requirement is denied" 0 "$deny" \
   '{"toolCall":{"name":"write_file","args":{"Path":"/r/requirements.txt","Content":"requests"}}}'
 
+check "write: spaces and parentheses around a pin pass" 0 "" "$(w requirements.txt 'foo ( == 1.2.3 )
+bar	==	2.0')"
+check "write: a trailing comma after a pin passes" 0 "" "$(w requirements.txt 'foo==1.0,')"
+check "write: a version split across continued lines passes" 0 "" "$(w requirements.txt 'foo== \
+  1.0
+bar \
+  ==2.0')"
+check "write: a comment line inside a continuation ends it" 0 "" "$(w requirements.txt 'foo==1.0 \
+# note
+bar==2.0')"
+check "write: a bare requirement after a comment ending in a backslash blocks" 2 "" "$(w requirements.txt '# note \
+requests')"
+check "write: a trailing comment ending in a backslash joins the next line" 2 "" "$(w requirements.txt 'requests # note \
+flask==1.0')"
+check "write: a continuation open at the end of the file is judged" 2 "" "$(w requirements.txt 'requests \')"
+check "write: a marker holding a URL does not hide a range" 2 "" \
+  "$(w requirements.txt 'requests>=2.0; platform_release != "a://b"')"
+check "write: a requirements-dev file is judged too" 2 "" "$(w requirements-dev.txt 'requests')"
+check "edit: a not-equal bound blocks" 2 "" "$(e requirements.txt 'requests!=2.0')"
+
+check "write: an optional dependency range blocks" 2 "" "$(w package.json '{"optionalDependencies":{"a":"^1.0.0"}}')"
+check "write: a bare owner/repo and a git+ url pass" 0 "" \
+  "$(w package.json '{"dependencies":{"a":"o/r#abc123","b":"git+https://h/o/r.git#v1.2.3","c":"link:../c","d":"catalog:"}}')"
+check "write: overrides are judged like dependencies" 2 "" "$(w package.json '{"overrides":{"a":"^1.0.0"}}')"
+check "write: a nested override range blocks" 2 "" "$(w package.json '{"overrides":{"a":{"b":">=1.0.0"}}}')"
+check "write: nested overrides, a reference and a pin pass" 0 "" \
+  "$(w package.json '{"overrides":{"a":{".":"1.0.0","b":"2.0.0"},"c":"$c"}}')"
+check "write: resolutions are judged like dependencies" 2 "" "$(w package.json '{"resolutions":{"**/a":"~1.2.3"}}')"
+check "write: pnpm overrides are judged like dependencies" 2 "" "$(w package.json '{"pnpm":{"overrides":{"a":">=1"}}}')"
+check "write: pnpm settings that are not overrides pass" 0 "" "$(w package.json '{"pnpm":{"onlyBuiltDependencies":["a"]}}')"
+check "write: a range hidden in a github ref blocks" 2 "" "$(w package.json '{"dependencies":{"a":"github:u/r#semver:>=1.0.0"}}')"
+check "write: a range hidden in an owner/repo ref blocks" 2 "" "$(w package.json '{"dependencies":{"a":"u/r#semver:^1"}}')"
+check "write: a range hidden in a git+ ref blocks" 2 "" "$(w package.json '{"dependencies":{"a":"git+https://h/o/r.git#semver:1.x"}}')"
+check "write: a tag in a github ref passes" 0 "" "$(w package.json '{"dependencies":{"a":"github:u/r#v1.2.3"}}')"
+check "write: Cargo.toml still blocks a range" 2 "" "$(w Cargo.toml 'serde = "~1.2"')"
+check "write: Cargo.toml passes a version" 0 "" "$(w Cargo.toml 'serde = "1.0.1"')"
+check "write: Gemfile still blocks a range" 2 "" "$(w Gemfile "gem 'rails', '> 7.0'")"
+check "write: Gemfile passes a version" 0 "" "$(w Gemfile "gem 'rails', '7.0.1'")"
+
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]
