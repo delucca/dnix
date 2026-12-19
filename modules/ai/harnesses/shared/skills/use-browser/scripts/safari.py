@@ -300,8 +300,7 @@ def cmd_tabs(args) -> None:
 def cmd_navigate(args) -> None:
     url = args.url if re.match(r"^[a-z][a-z0-9+.-]*:", args.url, re.I) else f"https://{args.url}"
     if args.tab:
-        target, _ = run_js(args.tab, MARK)
-        tab_id = call("navigate", tab=target, url=url)["tab"]
+        tab_id = call("navigate", js=True, tab=args.tab, url=url, mark=envelope(MARK))["tab"]
     else:
         tab_id = call("navigate", url=url)["tab"]
     loaded = poll(tab_id, LOADED, args.timeout)

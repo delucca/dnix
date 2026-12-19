@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,42 @@ safari = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(safari)
 safari.POLL = 0
 safari.RAISE_DELAY = 0
+
+
+HARNESS = r"""
+const fs = require("fs");
+const [runner, mode] = process.argv.slice(2);
+const seen = [];
+const tabs = [1, 2, 3].map((n) => ({
+  index: () => n,
+  name: () => `tab ${n}`,
+  get url() { return () => "about:blank"; },
+  set url(value) { seen.push(["url", n, value]); },
+}));
+const tabsOf = () => tabs;
+tabsOf.url = () => tabs.map(() => "about:blank");
+tabsOf.name = () => tabs.map((t) => t.name());
+const win = { id: () => 7, tabs: tabsOf, currentTab: () => tabs[0] };
+const safari = {
+  windows: () => [win],
+  doJavaScript(code, where) {
+    seen.push(["js", where.in.index(), code]);
+    if (mode === "throws") throw new Error("JavaScript from Apple Events is off");
+    return undefined;
+  },
+};
+const noSafari = () => { throw new Error("no Safari here"); };
+const ops = new Function("ObjC", "$", "Application", `${fs.readFileSync(runner, "utf8")}\nreturn ops;`)({ import() {} }, {}, noSafari);
+const request = { tab: "7:3", url: "https://example.com" };
+if (mode !== "nomark") request.mark = "MARK";
+let reply;
+try {
+  reply = ops.navigate(safari, request);
+} catch (error) {
+  reply = { error: error.message };
+}
+console.log(JSON.stringify({ seen, reply }));
+"""
 
 
 class Done:
@@ -203,14 +240,37 @@ class SafariCliTest(unittest.TestCase):
         self.assertIn(str(Path(self.home.name) / ".cache/safari-cm"), out)
         self.assertIn("-l7", fake.argvs[-1])
 
-    def test_navigate_marks_the_old_page_before_loading_in_place(self):
-        fake = Fake([page(True, tab="7:3"), {"ok": True, "tab": "7:3"}, page(True, tab="7:3"),
+    def test_navigate_marks_and_loads_in_one_request(self):
+        fake = Fake([{"ok": True, "tab": "7:3"}, page(True, tab="7:3"),
                      {"ok": True, "tab": "7:3", "title": "Example", "url": "https://example.com/"}])
         code, out, _ = run(fake, "navigate", "--tab", "old", "example.com")
         self.assertEqual(code, 0)
-        self.assertIn("__useSafariNav = true", fake.requests[0]["code"])
-        self.assertEqual(fake.requests[1], {"op": "navigate", "tab": "7:3", "url": "https://example.com"})
+        self.assertEqual([r["op"] for r in fake.requests], ["navigate", "js", "info"])
+        first = fake.requests[0]
+        self.assertEqual((first["tab"], first["url"]), ("old", "https://example.com"))
+        self.assertIn("__useSafariNav = true", first["mark"])
         self.assertEqual(out, "7:3  Example  https://example.com/\n")
+
+    def test_the_runner_marks_and_loads_on_one_resolved_tab(self):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is needed to run the Safari runner")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        harness = Path(folder.name) / "harness.js"
+        harness.write_text(HARNESS)
+
+        def navigate(mode):
+            done = subprocess.run([node, str(harness), str(SCRIPT.parent / "safari.js"), mode], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return json.loads(done.stdout)
+
+        quiet = navigate("quiet")
+        self.assertEqual(quiet["seen"], [["js", 3, "MARK"], ["url", 3, "https://example.com"]])
+        self.assertEqual(quiet["reply"]["tab"], "7:3")
+        throws = navigate("throws")
+        self.assertEqual([entry[0] for entry in throws["seen"]], ["js"])
+        self.assertIn("error", throws["reply"])
+        self.assertEqual(navigate("nomark")["seen"], [["url", 3, "https://example.com"]])
 
 
 if __name__ == "__main__":

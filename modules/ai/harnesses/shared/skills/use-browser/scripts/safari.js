@@ -82,6 +82,7 @@ const ops = {
   navigate(safari, req) {
     if (req.tab) {
       const { w, t } = resolveTab(safari, req.tab);
+      if (req.mark) safari.doJavaScript(req.mark, { in: t });
       t.url = req.url;
       return { tab: idOf(w, t) };
     }

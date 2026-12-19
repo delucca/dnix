@@ -211,7 +211,7 @@ in
   ai-figcraft = craft "figcraft";
   ai-glyphs = craft "glyphs";
 
-  ai-use-browser = pkgs.runCommand "ai-use-browser" { } ''
+  ai-use-browser = pkgs.runCommand "ai-use-browser" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-browser/tests/test_use_browser.py ${shared} 2>&1 | tee $out
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-browser/tests/test_safari.py ${shared} 2>&1 | tee -a $out
   '';
