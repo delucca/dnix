@@ -99,7 +99,7 @@ Write the approved body to a temp file first — it is multi-line and quoting it
 
 Then confirm to the user with the ticket link. If the report records a decision, remind the user to fold it into the ticket description — decisions buried in comments get lost (this skill never edits the description itself).
 
-If the post fails, show the error and keep the approved body visible so it isn't lost. One retry at most, then stop and report.
+If the post fails, show the error and keep the approved body visible so it isn't lost. A failure after the write was sent may still have posted the comment: read the ticket's comments back before any retry, and retry only when the body is absent. One retry at most, then stop and report.
 
 ## Failure modes
 
@@ -107,7 +107,7 @@ If the post fails, show the error and keep the approved body visible so it isn't
 - **No ticket identifiable** — ask. Never post to a guessed key.
 - **No post-watermark evidence** — draft the short honest variant ("no material progress since <date>; next: <action>") and still preview it. Silence on a stalled ticket is worse than a modest update.
 - **No humanizing skill, or it errored** — preview the raw draft, labeled as such; user decides.
-- **Post request fails** — surface the error with the body preserved; one retry, then stop.
+- **Post request fails** — surface the error with the body preserved; read the comments back, and if the body is absent retry once, then stop.
 
 ## References
 

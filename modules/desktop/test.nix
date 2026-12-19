@@ -21,6 +21,7 @@ let
   off = evaluate { } { };
   removed = builtins.tryEval (evaluate { enable = true; disableSiriShortcut = true; } { }).home.activationPackage.drvPath;
 
+  hasAgent = c: ((c.launchd or { }).agents or { }) ? chrome-devtools;
   names = c: map (p: p.name or "") c.home.packages;
   hasPackage = c: prefix: lib.any (lib.hasPrefix prefix) (names c);
   ghostty = c: lib.any (p: lib.hasPrefix "ghostty" (p.name or "")) c.dnix.macApps.apps;
@@ -36,11 +37,11 @@ let
     "karabinerConfig exists only with capsLayer" =
       layered.home.activation ? karabinerConfig && !(on.home.activation ? karabinerConfig);
     "on Linux there are no launchd agent, Chrome scripts or Darwin activations" =
-      !(hasPackage linux "chrome_up") && !(hasPackage linux "chrome_down")
+      !(hasAgent linux) && !(hasPackage linux "chrome_up") && !(hasPackage linux "chrome_down")
       && !(linux.home.activation ? macApps) && !(linux.home.activation ? homeFolders) && !(linux.home.activation ? karabinerConfig);
     "disableSiriShortcut fails evaluation" = !removed.success;
     "off sets nothing" =
-      !(off.home.activation ? macApps) && !(off.home.activation ? homeFolders)
+      !(hasAgent off) && !(off.home.activation ? macApps) && !(off.home.activation ? homeFolders)
       && !(hasPackage off "chrome_up") && !off.programs.git.enable && !(off.xdg.configFile ? "ghostty/config");
   };
   failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);

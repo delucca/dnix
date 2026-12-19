@@ -16,6 +16,16 @@ BASH = shutil.which("bash")
 
 PASSING = '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && : >"$2"; shift; done\nexit 0\n'
 FAILING = '#!/bin/sh\necho "Parse error on line 1" >&2\nexit 1\n'
+BSD_MKTEMP = """#!/bin/sh
+# BSD mktemp randomises only a trailing run of X; any other template is taken literally and must not exist.
+for last; do :; done
+case "$last" in
+  *XXXXXX) exec REAL "$@" ;;
+esac
+[ -e "$last" ] && { echo "mktemp: mkstemp failed on $last: File exists" >&2; exit 1; }
+if [ "$1" = -d ]; then mkdir "$last"; else : >"$last"; fi
+printf '%s\\n' "$last"
+"""
 MARKING = '#!/bin/sh\necho npx-ran\nexit 0\n'
 
 
@@ -29,8 +39,11 @@ class Env:
         self.fake.mkdir()
         tools = self.root / "tools"
         tools.mkdir()
-        for name in ("mktemp", "rm", "cat"):
+        for name in ("rm", "cat"):
             (tools / name).symlink_to(shutil.which(name))
+        mktemp = tools / "mktemp"
+        mktemp.write_text(BSD_MKTEMP.replace("REAL", shutil.which("mktemp")))
+        mktemp.chmod(0o755)
         self.tools = tools
         self.input = self.root / "a.mmd"
         self.input.write_text("graph TD\n  A --> B\n")
@@ -89,6 +102,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(env.run().returncode, 2)
         r = env.run(MERMAID_USE_NPX="1")
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("npx-ran", r.stdout)
 
     def test_mmdc_wins_over_npx(self):
         env = Env(self)

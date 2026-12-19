@@ -118,7 +118,7 @@ Follow these writing principles:
 
 An agent is installed as one file and nothing beside it is, so it has no `references/` or `scripts/`. What would not fit goes into a skill the agent invokes.
 
-### 2e — Write the files
+### 2e — Write the file
 
 Write the file. Use `Write` for a new file.
 
@@ -145,7 +145,7 @@ Invoke `bilbo:reference` with a query naming the topic (agent architecture best 
 ### 4b — Present results
 
 Show the user:
-1. The generated agent (full AGENT.md and any supporting files).
+1. The generated agent (the full AGENT.md).
 2. The library review findings.
 3. Any changes you recommend based on the review.
 
@@ -163,14 +163,14 @@ If `bilbo:reference` finds no library source on the topic, say so, note that the
 
 After the user approves:
 
-1. Confirm all files are written to disk.
+1. Confirm the file is written to disk.
 2. Run `wc -l` on the AGENT.md to report final line count.
 3. Wire it up: add the new file to git's index, then switch the host (or tell the user to). After a description change, run the `ai-codex-skill-budget` check.
 
 ## Output
 
 Report concisely:
-- Agent path and file list
+- Agent path
 - AGENT.md line count
 - Architecture pattern used
 - Library review summary (if performed)
