@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import shutil
@@ -611,6 +612,49 @@ class Harness(unittest.TestCase):
         self.assertEqual(self.under("sh", False), "unknown")
 
 
+class DetectHarness(unittest.TestCase):
+    """detect_harness over a table of pid -> "ppid comm", with no ps."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("cross_audit_under_test", CA)
+        cls.ca = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cls.ca
+        spec.loader.exec_module(cls.ca)
+
+    def detect(self, table, claudecode=False, getppid=100, error=None):
+        def fake_run(args, **kw):
+            if error:
+                raise error
+            return subprocess.CompletedProcess(args, 0, stdout=table.get(int(args[-1]), "") + "\n")
+
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        if claudecode:
+            env["CLAUDECODE"] = "1"
+        with mock.patch.object(self.ca.subprocess, "run", fake_run), \
+                mock.patch.object(self.ca.os, "getppid", lambda: getppid), \
+                mock.patch.dict(os.environ, env, clear=True):
+            return self.ca.detect_harness()
+
+    def test_nearest_ancestor_wins_over_claudecode(self):
+        table = {100: "90 sh", 90: "80 codex", 80: "1 claude"}
+        self.assertEqual(self.detect(table, claudecode=True), "codex")
+
+    def test_wrapped_names(self):
+        self.assertEqual(self.detect({100: "1 .agy-wrapped"}), "agy")
+        self.assertEqual(self.detect({100: "1 antigravity-cli"}), "agy")
+        self.assertEqual(self.detect({100: "1 codex-aarch64-apple-darwin"}), "codex")
+
+    def test_no_known_ancestor_falls_back_on_the_environment(self):
+        table = {100: "90 sh", 90: "1 zsh"}
+        self.assertEqual(self.detect(table, claudecode=True), "claude")
+        self.assertEqual(self.detect(table, claudecode=False), "unknown")
+
+    def test_a_missing_ps_falls_back_the_same_way(self):
+        self.assertEqual(self.detect({}, claudecode=True, error=OSError("no ps")), "claude")
+        self.assertEqual(self.detect({}, claudecode=False, error=OSError("no ps")), "unknown")
+
+
 class ChildEnv(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, SCRIPTS)
@@ -675,4 +719,4 @@ class Spawn(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)

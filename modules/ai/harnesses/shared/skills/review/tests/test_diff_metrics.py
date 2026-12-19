@@ -1,4 +1,6 @@
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -8,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 DM, RAW, BARE_PY = [os.path.abspath(a) for a in sys.argv[1:4]]
 del sys.argv[1:]
@@ -1203,5 +1206,51 @@ class Cli(Case):
         self.assertEqual(p.returncode, 2)
 
 
+class TokenPids(unittest.TestCase):
+    """token_pids on darwin over a canned ps listing, with no ps."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("diff_metrics_under_test", RAW)
+        cls.dm = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cls.dm
+        spec.loader.exec_module(cls.dm)
+
+    def sweep(self, listing=None, error=None, ps=True):
+        def fake_run(args, **kw):
+            if error:
+                raise error
+            return subprocess.CompletedProcess(args, 0, stdout=listing)
+
+        with mock.patch.object(self.dm.sys, "platform", "darwin"), \
+                mock.patch.object(self.dm.subprocess, "run", fake_run), \
+                mock.patch.object(self.dm.os.path, "exists", lambda p: ps), \
+                mock.patch.object(self.dm.shutil, "which", lambda n: "/usr/bin/ps" if ps else None), \
+                mock.patch.object(self.dm.sys, "stderr", io.StringIO()) as err:
+            return self.dm.token_pids("tok1"), err.getvalue()
+
+    def test_the_pids_of_the_lines_that_hold_the_token(self):
+        listing = (
+            "  101 /bin/sh A=1 TIMEBOX_TOKEN=tok1 PATH=/bin\n"
+            "  102 /bin/sh TIMEBOX_TOKEN=tok2\n"
+            "  103 sleep 60 TIMEBOX_TOKEN=tok1\n"
+            "  %d python TIMEBOX_TOKEN=tok1\n" % os.getpid()
+        )
+        self.assertEqual(self.sweep(listing), ([101, 103], ""))
+
+    def test_nothing_matches(self):
+        self.assertEqual(self.sweep("  101 sh\n"), ([], ""))
+
+    def test_a_missing_ps_gives_no_pids_and_a_note(self):
+        pids, note = self.sweep(ps=False)
+        self.assertEqual(pids, [])
+        self.assertIn("no ps", note)
+
+    def test_ps_failing_to_run_gives_no_pids_and_a_note(self):
+        pids, note = self.sweep(error=OSError("denied"))
+        self.assertEqual(pids, [])
+        self.assertIn("denied", note)
+
+
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)
