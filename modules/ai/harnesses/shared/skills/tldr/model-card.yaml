@@ -24,7 +24,7 @@ compatibility:
 
 harness_compatibility:
   claude-code: verified   # dogfood ran in the claude-code harness
-  codex: untested         # served via ~/.codex/skills stub; no harness-specific calls
+  codex: untested         # no harness-specific calls
 
 trigger_eval:
   should_trigger:
