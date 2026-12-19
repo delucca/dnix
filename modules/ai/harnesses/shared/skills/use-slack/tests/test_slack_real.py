@@ -103,6 +103,8 @@ class ProxiedEnvironment(unittest.TestCase):
         slack._ensure_slack_cdp_ready = lambda: None
 
     def proxied(self, names):
+        for n in PROXY_NAMES:
+            os.environ.pop(n, None)
         for n in names:
             os.environ[n] = self.proxy
 

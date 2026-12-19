@@ -369,6 +369,12 @@ class CdpTests(unittest.TestCase):
             self.assertEqual((call["url"], call["via"], call["trust_env"], call["allow_redirects"]),
                              (DISCOVERY, "session", False, False))
 
+    def test_a_discovery_redirect_is_nothing_and_opens_no_socket(self):
+        self.serve("ws://127.0.0.1:9229/devtools/page/A", status=302)
+        self.assertIsNone(slack._cdp_targets())
+        self.assertEqual(self.reason(), "cdp_unreachable")
+        self.assertEqual((self.sockets, self.opened), ([], []))
+
     def test_a_reply_that_is_not_a_list_is_nothing(self):
         for text in ('{"a": 1}', "not json", "null"):
             NET.reset({DISCOVERY: Reply(200, text=text)})
@@ -586,7 +592,7 @@ class RawTests(unittest.TestCase):
             return slack.cmd_raw(namespace)
 
     def test_writes_need_yes(self):
-        for method in ("chat.postMessage", "users.profile.set", "users.setPhoto", "reactions.add",
+        for method in ("chat.postMessage", "users.profile.set", "users.setPhoto", "users.setPresence", "reactions.add",
                        "conversations.invite", "files.upload"):
             with self.subTest(method=method):
                 self.assertEqual(self.raw(method), 2)
