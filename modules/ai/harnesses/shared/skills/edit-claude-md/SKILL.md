@@ -49,6 +49,8 @@ Resolve `$ARGUMENTS` to a target file:
 
 If the project root is ambiguous (no `.git` in CWD or its ancestors), ask before assuming.
 
+Then run `test -L <target>` and `ls -l <target>`. A target that is a link into `/nix/store` is generated: audit it, never edit it. The change goes into the section that renders it (a `NN-name.md` under `modules/ai/harnesses/shared/instructions/`, or the consumer's `dnix.ai.instructionDirs` or `dnix.ai.instructions.<name>`), followed by a switch.
+
 ## Step 1 — Inventory what's actually loaded
 
 Before any edit, list every CLAUDE.md the harness will load. Edits must be coherent across the whole hierarchy, not just the target file.
@@ -298,6 +300,7 @@ Keep under 50 lines. Personal preferences only. No project-specific content. No 
 - Never delete a rule the user explicitly added without confirming
 - Never add code style guidelines (use a linter)
 - Never duplicate content from another file in the hierarchy — `@import` instead
+- Never edit a CLAUDE.md that is a link into `/nix/store`: change the option that renders it
 - Never edit a managed-policy CLAUDE.md without explicit user confirmation (org-wide impact)
 - Never write to `CLAUDE.local.md` without confirming the user wants the rule kept private to this worktree (vs. shared via project `CLAUDE.md` or user-global)
 - Never add a negation-only rule without providing the alternative approach

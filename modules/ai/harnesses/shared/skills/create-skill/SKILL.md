@@ -40,7 +40,7 @@ Ask the user to clarify anything ambiguous. Use `AskUserQuestion` to keep the in
 ### 1c — Scope and boundaries
 
 - **What should this skill NOT do?** Negative triggers prevent false positives.
-- **Where should the skill live?** Common (all machines), personal (personal only). Default to common unless it is clearly machine-specific.
+- **Where should the skill live?** Shared (shipped with dnix, reusable by any consumer) or the consumer's own (a folder in the consuming flake). Default to shared unless it holds a host name, identity or address.
 - **Should it accept arguments?** If so, what kind (file path, topic, flags)?
 
 If the user gave enough context in `$ARGUMENTS` or conversation history to answer most of these, fill in the answers yourself and confirm with a brief summary rather than asking each question individually. Adapt to the user's pace — do not over-interview.
@@ -53,10 +53,10 @@ Resolve the target path based on the scope from Phase 1:
 
 | Scope | Path |
 |---|---|
-| common | `<tier>/skills/<skill-name>/` in the repo that provides the skill set, in its shared tier |
-| personal | the same path in its machine-specific tier |
+| shared | `modules/ai/harnesses/shared/skills/<skill-name>/` in the dnix repository. No host names, identities or addresses: those belong to the consumer |
+| consumer's | a folder in the consuming flake, wired with `dnix.ai.skills.<skill-name>.source` |
 
-If running outside the repo that provides the skill set, use `.claude/skills/<skill-name>/` relative to the project root.
+If running outside both, use `.claude/skills/<skill-name>/` relative to the project root.
 
 Check that the directory does not already exist. If it does, ask the user whether to overwrite or pick a different name.
 
@@ -154,7 +154,7 @@ After the user approves:
 
 1. Confirm all files are written to disk.
 2. Run `wc -l` on the SKILL.md to report final line count.
-3. Wire it up: switch the host from the repo that provides the skill set (or tell the user to). Phase 2 wrote the skill into that repo's source tree; a NEW skill is not linked into `~/.claude` or `~/.codex` until a switch, because the farm is enumerated from the store copy.
+3. Wire it up: add the new files to git's index, then switch the host (or tell the user to). With `dnix.ai.devTree` an edit to an existing skill is live, but a NEW skill still needs a switch. After a description change, run the `ai-codex-skill-budget` check.
 
 ## Output
 

@@ -61,7 +61,7 @@ Ask the user to clarify anything ambiguous. Use `AskUserQuestion` to keep the in
 
 ### 1e — Scope and placement
 
-- **Where should this agent live?** Common (all machines), personal (personal only). Default to common unless clearly machine-specific.
+- **Where should this agent live?** Shared (shipped with dnix, reusable by any consumer) or the consumer's own (a file in the consuming flake). Default to shared unless it holds a host name, identity or address.
 
 If the user gave enough context in `$ARGUMENTS` or conversation history to answer most of these, fill in the answers yourself and confirm with a brief summary rather than asking each question individually. Adapt to the user's pace.
 
@@ -73,10 +73,10 @@ Resolve the target path based on the scope from Phase 1:
 
 | Scope | Path |
 |---|---|
-| common | `<tier>/agents/<agent-name>.md` in the repo that provides the agent set, in its shared tier |
-| personal | the same path in its machine-specific tier |
+| shared | `modules/ai/harnesses/shared/agents/<agent-name>.md` in the dnix repository. No host names, identities or addresses: those belong to the consumer |
+| consumer's | a file in the consuming flake, wired with `dnix.ai.agents.<agent-name>.source` |
 
-If running outside the repo that provides the agent set, use `.claude/agents/<agent-name>.md` relative to the project root.
+If running outside both, use `.claude/agents/<agent-name>.md` relative to the project root.
 
 Check that the file does not already exist. If it does, ask the user whether to overwrite or pick a different name.
 
@@ -114,17 +114,13 @@ Follow these writing principles:
 - **Positive phrasing** — "Stay scoped to the assigned task" over "Don't work on unrelated code"
 - **No filler** — no "comprehensive", "robust", "seamless", "leverage"
 
-### 2d — Create supporting files if needed
+### 2d — No supporting files
 
-Agents are self-contained in a single flat `<agent-name>.md` file — the stub and codex-agent-toml wiring both hard-require that shape. Only add supporting files when:
-- **`references/`**: The agent needs a complex checklist, schema reference, or detailed error-handling guide that would exceed the AGENT.md length
-- **`scripts/`**: The agent runs deterministic validation that should not be left to LLM interpretation
-
-Reference all supporting files from AGENT.md with `{baseDir}/references/filename.md` paths.
+An agent is installed as one file and nothing beside it is, so it has no `references/` or `scripts/`. What would not fit goes into a skill the agent invokes.
 
 ### 2e — Write the files
 
-Create the directory structure and write all files. Use `Write` for new files.
+Write the file. Use `Write` for a new file.
 
 ## Phase 3 — Self-review
 
@@ -169,7 +165,7 @@ After the user approves:
 
 1. Confirm all files are written to disk.
 2. Run `wc -l` on the AGENT.md to report final line count.
-3. Wire it up: switch the host from the repo that provides the agent set (or tell the user to). Phase 2 wrote the agent into that repo's source tree; a NEW agent is not linked into `~/.claude` or `~/.codex` until a switch, because the farm is enumerated from the store copy.
+3. Wire it up: add the new file to git's index, then switch the host (or tell the user to). After a description change, run the `ai-codex-skill-budget` check.
 
 ## Output
 
