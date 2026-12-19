@@ -25,7 +25,7 @@ This skill is a pipeline — each phase gates the next. If a phase fails or need
 Run in parallel:
 
 - `git fetch --prune origin` — every later merged/unmerged judgment depends on fresh remote state
-- `git worktree list --porcelain` — record the main checkout (first entry) and all linked worktrees after it. Read the checkout off this listing rather than building a path from the repo's name, which does not carry its group: it is the clone the repo was checked out to. Call it **CHECKOUT**. It is never a cleanup candidate
+- `git worktree list --porcelain` — record the main checkout (first entry) and all linked worktrees after it. Read the checkout off this listing rather than building a path from the repo's name: it is the clone the repo was checked out to. Call it **CHECKOUT**. It is never a cleanup candidate
 - `git status --porcelain=v1` and `git branch --show-current` — current state
 
 Stop and ask the user before continuing if:
@@ -66,7 +66,7 @@ Order matters: worktrees first (a branch checked out in a worktree cannot be del
 
 If the session is currently inside a worktree the harness cut (under `<tree>/.claude/worktrees/`), call `ExitWorktree` first — a worktree cannot be removed from within itself. Inside any other worktree, remove it with `git -C <CHECKOUT> worktree remove <path>` and run every later command in the `git -C <CHECKOUT> ...` form: the shell's working directory dies with the tree, and `cd` is outside this skill's `Bash(git:*)`.
 
-For every linked worktree (all but CHECKOUT), whether it was cut by hand into `~/Developer/<group>/.worktrees/<repo>.<task>` or by the harness under `<tree>/.claude/worktrees/`:
+For every linked worktree (all but CHECKOUT), whether it was cut by hand or by the harness under `<tree>/.claude/worktrees/`:
 
 - Clean (`git -C <path> status --porcelain` empty) **and** its branch is an ancestor of TARGET → `git worktree remove <path>`
 - Dirty or holding an unmerged branch → add to the ASK list

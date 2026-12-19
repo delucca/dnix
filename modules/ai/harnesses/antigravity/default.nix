@@ -1,8 +1,8 @@
 # agy has no managed layer and rewrites its settings.json sparsely, so every
 # switch merges dnix.ai.antigravity.settings in rather than owning the file. It
 # deletes a key set to its default, so enableTerminalSandbox is never set. agy
-# walks rules only up to the repo root, so the Developer tree's AGENTS.md rides
-# in the global file.
+# walks rules only up to the repo root, so instructions kept above it ride in
+# the global file through extraInstructions.
 { config, lib, pkgs, ... }:
 
 let
@@ -33,6 +33,12 @@ in
       default = { };
       description = "~/.gemini/config/hooks.json, by group name.";
     };
+
+    extraInstructions = lib.mkOption {
+      type = lib.types.lines;
+      default = "";
+      description = "Text appended to ~/.gemini/AGENTS.md after the shared instructions and one newline, exactly as given, for rules kept above a repository root, which agy does not read.";
+    };
   };
 
   config = lib.mkIf (ai.enable && cfg.enable) {
@@ -52,7 +58,7 @@ in
 
     home.file = {
       ".gemini/AGENTS.md".text = ai.instructionsText
-        + lib.optionalString config.dnix.developer.enable ("\n" + config.dnix.developer.agentsText);
+        + lib.optionalString (cfg.extraInstructions != "") ("\n" + cfg.extraInstructions);
       ".gemini/config/agents".source = agents;
       ".gemini/config/hooks.json".text = builtins.toJSON cfg.hooks + "\n";
     }

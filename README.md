@@ -34,8 +34,6 @@ The [flake outputs](flake.nix) export these modules individually; there is no co
 | `homeManagerModules.ai` | [Agent harnesses, shared skills and instructions](modules/ai/README.md) |
 | `homeManagerModules.aws` | [AWS profiles with runtime credentials](modules/aws/README.md) |
 | `homeManagerModules.desktop` | [Desktop apps, Chrome, Ghostty and Git](modules/desktop/README.md) |
-| `homeManagerModules.developer` | [Repository roster and Developer tree](modules/developer/README.md) |
-| `homeManagerModules.notebooks` | [Notebook instructions and optional backups](modules/notebooks/README.md) |
 | `homeManagerModules.shell` | [Zsh, completion and prompt defaults](modules/shell/README.md) |
 | `homeManagerModules.ssh` | [SSH aliases with LAN and Tailscale routing](modules/ssh/README.md) |
 | `darwinModules.ai` | [System policy files for the primary user's agent harnesses](modules/ai/README.md) |

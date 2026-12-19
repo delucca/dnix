@@ -187,11 +187,11 @@ class SafariCliTest(unittest.TestCase):
         self.assertIn("code=secret", run(Fake([reply]), "tabs", "--full")[1])
 
     def test_screenshot_gives_focus_back_even_when_capture_fails(self):
-        front = {"ok": True, "tab": "7:2", "windowId": 7, "prev": "org.gnu.Emacs"}
+        front = {"ok": True, "tab": "7:2", "windowId": 7, "prev": "com.apple.Terminal"}
         fake = Fake([front, {"ok": True}], capture_rc=1)
         code, _, err = run(fake, "screenshot")
         self.assertEqual(code, 1)
-        self.assertEqual(fake.requests[1], {"op": "activate", "bundle": "org.gnu.Emacs"})
+        self.assertEqual(fake.requests[1], {"op": "activate", "bundle": "com.apple.Terminal"})
         self.assertIn("Screen Recording", err)
 
     def test_screenshot_saves_under_the_private_cache(self):

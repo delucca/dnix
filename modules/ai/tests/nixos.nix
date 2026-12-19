@@ -17,7 +17,7 @@ let
         };
         dnix.ai.user = "worker";
         home-manager.users.worker = {
-          imports = [ ../default.nix ../../developer ];
+          imports = [ ../default.nix ];
           dnix.ai = { enable = true; antigravity.enable = true; } // ai;
           home.stateVersion = "26.05";
         };
@@ -33,22 +33,9 @@ let
   home = c: c.home-manager.users.worker;
   secrets = c: (home c).dnix.ai.instructions.secrets.text;
   evaluates = c: lib.isString (builtins.unsafeDiscardStringContext c.system.build.toplevel.drvPath);
-  alone = system: developer: (home-manager.lib.homeManagerConfiguration {
-    pkgs = nixpkgs.legacyPackages.${system};
-    modules = [
-      ../../developer
-      {
-        home = { username = "person"; homeDirectory = "/home/person"; stateVersion = "26.05"; };
-        dnix.developer = developer;
-      }
-    ];
-  }).config;
-  roster = {
-    enable = true;
-    gitPath = "/opt/git/bin";
-    repositories = [ { path = "group/repo"; url = "https://example.com/group/repo.git"; } ];
-  };
-  clonePaths = c: lib.drop 1 (lib.splitString "PATH=\"" c.home.activation.developerClone.data);
+  told = guest { antigravity = { enable = true; extraInstructions = lib.mkMerge [ (lib.mkBefore "## One") "## Two\n" ]; }; };
+  bare = guest { antigravity = { enable = true; extraInstructions = "## Tree"; }; };
+  agyFile = c: (home c).home.file.".gemini/AGENTS.md".text;
 
   cases = {
     "a guest evaluates" = evaluates open;
@@ -88,18 +75,11 @@ let
     "only a machine that may write is told how to write an item" =
       lib.hasInfix "item create" (secrets writes) && !(lib.hasInfix "item create" (secrets reads));
     "the SECRETS instruction names the vault" = !(lib.hasInfix "@vault@" (secrets writes));
-    "on Linux the clones find the machine's git first and nixpkgs' git and ssh last" =
-      let
-        p = lib.splitString ":" (home open).dnix.developer.gitPath;
-        linux = nixpkgs.legacyPackages.x86_64-linux;
-      in !(lib.any (lib.hasInfix "homebrew") p)
-        && lib.elem "/run/current-system/sw/bin" p
-        && lib.concatStringsSep ":" (lib.drop (lib.length p - 2) p) == lib.makeBinPath [ linux.git linux.openssh ];
-    "on the Mac the clones' PATH is unchanged" =
-      (alone "aarch64-darwin" { }).dnix.developer.gitPath == "/home/person/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
-    "a gitPath the consumer sets is every clone command's PATH on both systems" =
-      lib.all (system: let s = clonePaths (alone system roster); in s != [ ] && lib.all (lib.hasPrefix "/opt/git/bin\"") s)
-        [ "x86_64-linux" "aarch64-darwin" ];
+    "agy's global file is the shared instructions alone by default" =
+      agyFile open == (home open).dnix.ai.instructionsText;
+    "agy's extra instructions follow the shared ones after one newline, merged in order and otherwise as given" =
+      agyFile told == (home told).dnix.ai.instructionsText + "\n## One\n## Two\n"
+      && agyFile bare == (home bare).dnix.ai.instructionsText + "\n## Tree";
   };
   failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
 in

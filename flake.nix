@@ -1,5 +1,5 @@
 {
-  description = "Daniel's shared nix modules";
+  description = "Shared Nix modules for developer environments, agent tools and Proxmox services";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
@@ -14,8 +14,6 @@
       ai = ./modules/ai;
       aws = ./modules/aws;
       desktop = ./modules/desktop;
-      developer = ./modules/developer;
-      notebooks = ./modules/notebooks;
       shell = ./modules/shell;
       ssh = ./modules/ssh;
     };
@@ -39,7 +37,6 @@
       import ./modules/ai/tests { inherit pkgs nixpkgs home-manager; } // {
         aws = import ./modules/aws/test.nix { inherit pkgs; };
         node = import ./modules/node/test.nix { inherit pkgs; };
-        notebooks = import ./modules/notebooks/test.nix { inherit pkgs home-manager; };
         observability = import ./modules/observability/test.nix { inherit pkgs; };
       };
   };

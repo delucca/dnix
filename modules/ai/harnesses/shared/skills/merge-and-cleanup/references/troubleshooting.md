@@ -11,7 +11,7 @@ Usually a stale lock or an initialized submodule inside the worktree.
 
 ## `git worktree remove` ran from inside the tree
 
-The shell reports "no such file or directory" for every command afterwards. `cd ~/Developer`; the removal itself succeeded.
+The shell reports "no such file or directory" for every command afterwards. Run every later command as `git -C <CHECKOUT> ...`; the removal itself succeeded.
 
 ## Push rejected as non-fast-forward in Phase 2
 
