@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test mail.py against a fake IMAP connection, with settings in a throwaway ~/.config/ai."""
 
+import atexit
 import contextlib
 import importlib.util
 import io
@@ -20,6 +21,7 @@ from unittest import mock
 
 SHARED = Path(sys.argv.pop(1) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3])
 HOME = tempfile.mkdtemp()
+atexit.register(shutil.rmtree, HOME, ignore_errors=True)
 os.environ["HOME"] = HOME
 for name in list(os.environ):
     if name.lower().endswith("_proxy"):
@@ -198,6 +200,22 @@ class SearchFailures(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("personal: search failed: reset", out)
 
+    def test_a_failed_fetch_counts_as_a_failure(self):
+        class NoFetch(FakeIMAP):
+            def uid(self, command, *args):
+                if command == "FETCH":
+                    return "NO", [b"nope"]
+                return super().uid(command, *args)
+
+        out, _, code, _ = search_with({"personal": NoFetch(), "other": NoFetch()})
+        self.assertEqual(code, 1)
+        self.assertNotIn("nothing found", out)
+        self.assertIn("personal: search failed", out)
+        out, _, code, _ = search_with({"personal": NoFetch(), "other": FakeIMAP()})
+        self.assertIsNone(code)
+        self.assertIn("personal: search failed", out)
+        self.assertIn("other:", out)
+
     def test_a_logout_that_fails_loses_nothing(self):
         out, _, code, _ = search_with({
             "personal": FailingFake(logout=OSError("gone")), "other": FailingFake(logout=OSError("gone"))})
@@ -233,6 +251,7 @@ class Handshake(unittest.TestCase):
         if shutil.which("openssl") is None:
             raise AssertionError("openssl is not on PATH: these tests need it")
         cls.dir = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, cls.dir, ignore_errors=True)
         for ca in ("ca1", "ca2"):
             openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", f"{ca}.key", "-out", f"{ca}.pem",
                     "-days", "2", "-subj", f"/CN={ca}",
@@ -379,19 +398,42 @@ class Handshake(unittest.TestCase):
     def test_wrong_name_through_a_proxy(self):
         self.assert_refused(cert_host="other.example", ca=self.dir / "ca1.pem", proxy=True)
 
+    def cert_dir(self, *cas, hashed=True):
+        """A capath holding each CA, under its OpenSSL hash name or, unhashed, under its own."""
+        path = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, path, ignore_errors=True)
+        for ca in cas:
+            name = f"{ca}.pem"
+            if hashed:
+                digest = subprocess.run(["openssl", "x509", "-hash", "-noout", "-in", self.dir / name],
+                                        check=True, capture_output=True, text=True).stdout.strip()
+                name = f"{digest}.0"
+            shutil.copy(self.dir / f"{ca}.pem", path / name)
+        return path
+
     def test_a_distribution_bundle_is_used_when_openssl_finds_none(self):
         self.assert_trusted(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca1.pem"),),
-                            extra_env={"SSL_CERT_DIR": tempfile.mkdtemp()})
+                            extra_env={"SSL_CERT_DIR": str(self.cert_dir())})
 
     def test_a_distribution_bundle_is_still_checked(self):
         self.assert_refused(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca2.pem"),),
-                            extra_env={"SSL_CERT_DIR": tempfile.mkdtemp()})
+                            extra_env={"SSL_CERT_DIR": str(self.cert_dir())})
 
-    def test_a_configured_ca_directory_is_not_replaced_by_a_bundle(self):
-        cert_dir = Path(tempfile.mkdtemp())
-        shutil.copy(self.dir / "ca2.pem", cert_dir / "ca2.pem")
+    def test_a_hashed_ca_directory_is_not_replaced_by_a_bundle(self):
         self.assert_refused(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca1.pem"),),
-                            extra_env={"SSL_CERT_DIR": str(cert_dir)})
+                            extra_env={"SSL_CERT_DIR": str(self.cert_dir("ca2"))})
+
+    def test_every_directory_of_a_list_is_respected(self):
+        listed = os.pathsep.join([str(self.cert_dir()), str(self.cert_dir("ca2"))])
+        self.assert_refused(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca1.pem"),),
+                            extra_env={"SSL_CERT_DIR": listed})
+        listed = os.pathsep.join([str(self.cert_dir()), str(self.cert_dir("ca1"))])
+        self.assert_trusted(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca2.pem"),),
+                            extra_env={"SSL_CERT_DIR": listed})
+
+    def test_a_capath_of_unhashed_bundle_files_does_not_hide_the_bundle(self):
+        self.assert_trusted(cert_host="localhost", ca=self.dir / "missing.pem", bundles=(str(self.dir / "ca1.pem"),),
+                            extra_env={"SSL_CERT_DIR": str(self.cert_dir("ca2", hashed=False))})
 
 
 class Reading(unittest.TestCase):
@@ -424,6 +466,7 @@ class Reading(unittest.TestCase):
 class Attachments(unittest.TestCase):
     def test_saves_allowed_type_with_a_safe_name(self):
         out_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, out_dir, ignore_errors=True)
         out = run(["attachment", "personal:INBOX:9", "1", "--out", str(out_dir)], FakeIMAP())
         self.assertEqual(Path(out.strip()), out_dir / "fatura dez.pdf")
         self.assertEqual((out_dir / "fatura dez.pdf").read_bytes(), b"%PDF-1.4 fake")

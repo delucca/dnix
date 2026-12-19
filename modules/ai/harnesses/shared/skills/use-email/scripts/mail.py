@@ -44,6 +44,7 @@ ATTACHMENT_TYPES = {
     "image/png", "image/jpeg", "image/gif", "image/webp",
 }
 CA_BUNDLES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem")
+HASHED = re.compile(r"[0-9a-f]{8}\.(?:r)?\d+$")
 SUMMARY_HEADERS = "BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)]"
 
 
@@ -98,12 +99,19 @@ def tunnel(proxy: str, host: str, port: int, timeout: float) -> socket.socket:
     return sock
 
 
+def _hashed_certs_in(directories: list[str]) -> bool:
+    """OpenSSL looks a CA up in a capath by its hash name, so only such files count."""
+    for directory in directories:
+        if os.path.isdir(directory) and any(HASHED.match(e.name) for e in os.scandir(directory)):
+            return True
+    return False
+
+
 def tls_context() -> ssl.SSLContext:
     """Checks the server's certificate and name. A Python built elsewhere may find no CA, so a distribution bundle fills in."""
     context = ssl.create_default_context()
-    capath = os.environ.get("SSL_CERT_DIR") or ssl.get_default_verify_paths().capath
-    has_dir = bool(capath) and os.path.isdir(capath) and any(os.scandir(capath))
-    if context.cert_store_stats()["x509_ca"] == 0 and not has_dir:
+    configured = os.environ.get("SSL_CERT_DIR") or ssl.get_default_verify_paths().capath or ""
+    if context.cert_store_stats()["x509_ca"] == 0 and not _hashed_certs_in(configured.split(os.pathsep)):
         bundle = next((b for b in CA_BUNDLES if os.path.isfile(b)), None)
         if bundle:
             context.load_verify_locations(cafile=bundle)
@@ -218,7 +226,7 @@ def summaries(conn, uids: list[bytes]) -> list[dict]:
         return []
     typ, data = conn.uid("FETCH", b",".join(uids).decode(), f"(UID RFC822.SIZE {SUMMARY_HEADERS})")
     if typ != "OK":
-        return []
+        raise imaplib.IMAP4.error(f"FETCH answered {typ}: {data}")
     rows = []
     for item in data:
         if not isinstance(item, tuple):
