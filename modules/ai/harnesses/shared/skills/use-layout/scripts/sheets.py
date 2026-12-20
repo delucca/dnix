@@ -133,7 +133,7 @@ class Plan:
         self.page.add("shapes", {"kind": "polygon", "viewport": self.vid, "points": [[x, y, self.z] for x, y in points], **style})
 
 
-def elevation_scenes(views, base=None, style=None, tags_off=None, aspect=1.55):
+def elevation_scenes(views, base=None, style=None, tags_off=None, aspect=1.55, section_prefix="Plano "):
     """The argument of the scenes routine for a list of elevations and sections, and the facts Elevation needs.
 
     Each view: {"name", "looking": west|east|south|north, "plane": where the cut sits on the axis looked along,
@@ -153,7 +153,7 @@ def elevation_scenes(views, base=None, style=None, tags_off=None, aspect=1.55):
         target[depth_axis] = view["plane"] + normal[depth_axis] * 1000
         point[depth_axis] = view["plane"]
         scene = {"name": view["name"],
-                 "section": {"name": "Plano " + view["name"], "point_mm": point, "normal": normal},
+                 "section": {"name": section_prefix + view["name"], "point_mm": point, "normal": normal},
                  "camera": {"eye_mm": eye, "target_mm": target, "up": [0, 0, 1],
                             "height_mm": round(max(z1 - z0, (high - low) / aspect) * 1.12)}}
         for key, value in (("base", base), ("style", style), ("tags_off", tags_off)):

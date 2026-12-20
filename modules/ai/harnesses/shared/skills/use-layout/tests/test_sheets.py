@@ -66,6 +66,8 @@ class ElevationTests(unittest.TestCase):
         west, east, south = scenes["scenes"]
         self.assertEqual(west["section"], {"name": "Plano West view", "point_mm": [-2400, 0, 0], "normal": [-1, 0, 0]})
         self.assertGreater(west["camera"]["eye_mm"][0], -2400)
+        self.assertEqual([s["section"]["name"] for s in sheets.elevation_scenes(self.VIEWS, section_prefix="Cut ")[0]["scenes"]],
+                         ["Cut West view", "Cut East view", "Cut South view"])
         self.assertLess(west["camera"]["target_mm"][0], -2400)
         self.assertEqual(west["camera"]["eye_mm"][1:], [15000.0, 2550.0])
         self.assertLess(east["camera"]["eye_mm"][0], -1900)

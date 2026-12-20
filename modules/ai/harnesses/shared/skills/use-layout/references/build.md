@@ -79,7 +79,7 @@ problems = [line for item in spec["pages"] for line in sheets.lint(item)]
 ```
 
 - `Plan` needs the scene camera's target as `centre`, from `use-sketchup`'s `model_info`.
-- `elevation_scenes` turns a list of walls (side looked at, where the cut sits, horizontal and vertical range) into the argument of `use-sketchup`'s `scenes` routine and the facts `Elevation` needs; `Elevation` then places the viewport and gives `widths`, `heights` and `callout`.
+- `elevation_scenes` turns a list of walls (side looked at, where the cut sits, horizontal and vertical range) into the argument of `use-sketchup`'s `scenes` routine and the facts `Elevation` needs; `section_prefix` (default `"Plano "`) starts the name of each section plane; `Elevation` then places the viewport and gives `widths`, `heights` and `callout`.
 - `sheets.py lint SPEC.json` estimates text width and lists callouts, texts and table cells that would leave the frame or a cell; it exits 1 when it finds one. Its limits default to A4 landscape (`--left 17.5 --right 289.5 --bottom 196`): pass the frame of the paper in use. Read what it says and decide; do not chain the build to its exit code, because one estimate is loose (a table reported at x = 290 mm was fine). It cannot see text that lands on a drawing: the export shows that.
 
 ## Viewports: render, scale, line weight
