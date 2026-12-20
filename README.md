@@ -53,6 +53,8 @@ The Darwin `nix` module uses `dnix.nix.enable = true`. The guest and node module
 `checks.aarch64-darwin` covers the agent tools, AWS, node helpers, observability and the shell, ssh, desktop, nix and remote-login modules.
 These package and check outputs are exported only for `aarch64-darwin`; that does not describe the platform support of every module.
 
+A consumer's checks read the shared AI tree and the Codex skill budget script as `lib.ai.shared` and `lib.ai.codexSkillBudget`, never by a path inside this repository.
+
 Run all checks from the repository root with `nix flake check`, or one with `nix build .#checks.aarch64-darwin.<name>`. [AGENTS.md](AGENTS.md) has the rules for contributors.
 
 ## Project policies

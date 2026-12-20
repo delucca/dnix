@@ -72,4 +72,4 @@ From the repository root:
 nix flake check
 ```
 
-The [AI checks](tests/default.nix) register tests beside their implementations. `ai-nixos` evaluates the module for an x86_64-linux guest without building it. The `ai-codex-skill-budget` check measures the shipped skill descriptions; consumers should also check their full installed set with the [budget script](harnesses/codex/tests/codex-skill-budget.py). Keep routing descriptions short, including their exclusions, because Codex can truncate the skill list when it exceeds its description budget.
+The [AI checks](tests/default.nix) register tests beside their implementations. `ai-nixos` evaluates the module for an x86_64-linux guest without building it. The `ai-codex-skill-budget` check measures the shipped skill descriptions; consumers should also check their full installed set with the [budget script](harnesses/codex/tests/codex-skill-budget.py), exported as `lib.ai.codexSkillBudget`. Keep routing descriptions short, including their exclusions, because Codex can truncate the skill list when it exceeds its description budget.

@@ -28,6 +28,10 @@
       node = ./modules/node;
       observability = ./modules/observability;
     };
+    lib.ai = {
+      shared = ./modules/ai/harnesses/shared;
+      codexSkillBudget = ./modules/ai/harnesses/codex/tests/codex-skill-budget.py;
+    };
     packages.aarch64-darwin.setup-s3 = let pkgs = nixpkgs.legacyPackages.aarch64-darwin; in pkgs.writeShellApplication {
       name = "setup-s3";
       runtimeInputs = [ pkgs.awscli2 pkgs.rclone pkgs.jq ];
@@ -36,6 +40,12 @@
     checks.aarch64-darwin = let pkgs = nixpkgs.legacyPackages.aarch64-darwin; in
       import ./modules/ai/tests { inherit pkgs nixpkgs home-manager; } // {
         aws = import ./modules/aws/test.nix { inherit pkgs; };
+        ai-exports = pkgs.runCommand "ai-exports" { } ''
+          test -d ${self.lib.ai.shared}/skills
+          test -d ${self.lib.ai.shared}/lib
+          test -f ${self.lib.ai.codexSkillBudget}
+          touch $out
+        '';
         node = import ./modules/node/test.nix { inherit pkgs; };
         shell = import ./modules/shell/test.nix { inherit pkgs nixpkgs home-manager; };
         ssh = import ./modules/ssh/test.nix { inherit pkgs nixpkgs home-manager; };
