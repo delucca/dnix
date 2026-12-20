@@ -1,6 +1,6 @@
 # Shared skill helpers
 
-These Python modules provide adapters used by several skills. They are installed at `~/.config/ai/common/lib/` by the [AI module](../../../README.md).
+These Python modules provide adapters used by several skills. They are installed at `~/.config/ai/common/lib/` by the [AI module](../../README.md).
 
 | Helper | Responsibility |
 |---|---|
@@ -25,4 +25,4 @@ From the repository root on `aarch64-darwin`:
 nix build .#checks.aarch64-darwin.ai-credential .#checks.aarch64-darwin.ai-mcp-stdio .#checks.aarch64-darwin.ai-emit
 ```
 
-[Credential tests](tests/test_credential.py) cover settings and secret-reader failures. [MCP client tests](tests/test_mcp_stdio.py) cover a tool that fails and the text of a result. [Emit tests](tests/test_emit.py) cover the inline limit, the spill file and the cache folder. The Craft adapter is exercised by the [FigCraft](../skills/use-figcraft/tests/test_figcraft.py) and [VectorCraft](../skills/use-vectorcraft/tests/test_vectorcraft.py) tests. These checks are registered explicitly in [the AI test definitions](../../../tests/default.nix).
+[Credential tests](tests/test_credential.py) cover settings and secret-reader failures. [MCP client tests](tests/test_mcp_stdio.py) cover a tool that fails and the text of a result. [Emit tests](tests/test_emit.py) cover the inline limit, the spill file and the cache folder. The Craft adapter is exercised by the [FigCraft](../skills/use-figcraft/tests/test_figcraft.py) and [VectorCraft](../skills/use-vectorcraft/tests/test_vectorcraft.py) tests. These checks are registered explicitly in [the AI test definitions](../../tests/default.nix).

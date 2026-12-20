@@ -73,7 +73,7 @@ Resolve the target path based on the scope from Phase 1:
 
 | Scope | Path |
 |---|---|
-| shared | `modules/ai/harnesses/shared/agents/<agent-name>.md` in the dnix repository. No host names, identities or addresses: those belong to the consumer |
+| shared | `modules/ai/shared/agents/<agent-name>.md` in the dnix repository. No host names, identities or addresses: those belong to the consumer |
 | consumer's | a file in the consuming flake, wired with `dnix.ai.agents.<agent-name>.source` |
 
 If running outside both, use `.claude/agents/<agent-name>.md` relative to the project root.

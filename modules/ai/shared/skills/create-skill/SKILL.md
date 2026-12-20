@@ -53,7 +53,7 @@ Resolve the target path based on the scope from Phase 1:
 
 | Scope | Path |
 |---|---|
-| shared | `modules/ai/harnesses/shared/skills/<skill-name>/` in the dnix repository. No host names, identities or addresses: those belong to the consumer |
+| shared | `modules/ai/shared/skills/<skill-name>/` in the dnix repository. No host names, identities or addresses: those belong to the consumer |
 | consumer's | a folder in the consuming flake, wired with `dnix.ai.skills.<skill-name>.source` |
 
 If running outside both, use `.claude/skills/<skill-name>/` relative to the project root.

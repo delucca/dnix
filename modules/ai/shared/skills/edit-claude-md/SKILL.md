@@ -49,7 +49,7 @@ Resolve `$ARGUMENTS` to a target file:
 
 If the project root is ambiguous (no `.git` in CWD or its ancestors), ask before assuming.
 
-Then run `test -L <target>` and `ls -l <target>`. A target that is a link into `/nix/store` is generated: audit it, never edit it. The change goes into the section that renders it (a `NN-name.md` under `modules/ai/harnesses/shared/instructions/`, or the consumer's `dnix.ai.instructionDirs` or `dnix.ai.instructions.<name>`), followed by a switch.
+Then run `test -L <target>` and `ls -l <target>`. A target that is a link into `/nix/store` is generated: audit it, never edit it. The change goes into the section that renders it (a `NN-name.md` under `modules/ai/shared/instructions/`, or the consumer's `dnix.ai.instructionDirs` or `dnix.ai.instructions.<name>`), followed by a switch.
 
 ## Step 1 — Inventory what's actually loaded
 
