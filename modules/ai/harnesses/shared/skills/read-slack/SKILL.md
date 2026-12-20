@@ -15,7 +15,7 @@ It calls only the read methods in `READS`, and the page refuses any other: it ca
 
 - **Workspace:** `--url https://<name>.slack.com/` (a Grid's is `https://<org>.enterprise.slack.com/`), or `--workspace <name>` from `settings.workspaces.<name>.url`, or the only one there.
 - **Signing in:** when the tab is signed out, the script runs the workspace's sign-in command (`--sign-in "<command>"`, or `settings.workspaces.<name>.signIn`) and checks again. The command signs that Chrome in to the workspace by itself, such as a project's SSO skill. Without one it exits 3: the workspace is signed in by hand in that Chrome.
-- **Chrome:** `READ_SLACK_CDP=<http base>`, else `settings.workspaces.<name>.cdp`, else on Linux the narya-browser service's socket, else the debug Chrome on `127.0.0.1:9222`.
+- **Chrome:** `READ_SLACK_CDP=<http base>`, else `settings.workspaces.<name>.cdp`, else on Linux the signed-in Chrome's socket, else the debug Chrome on `127.0.0.1:9222`.
 
 ## Usage
 

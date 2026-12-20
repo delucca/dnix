@@ -217,7 +217,7 @@ def listening(sock):
 
 
 def start_outside(sock, session):
-    """narya-browser-daemons starts the session's daemon outside the sandbox, where the end of this command does not end it."""
+    """The machine's daemons service starts the session's daemon outside the sandbox, where the end of this command does not end it."""
     try:
         with socket.socket(socket.AF_UNIX) as service:
             service.settimeout(90)
@@ -227,7 +227,7 @@ def start_outside(sock, session):
     except OSError as error:
         reply = str(error)
     if reply != "ok":
-        fail(f"narya-browser-daemons did not start the browser's daemon: {reply}. The person must restart narya-browser.", 1)
+        fail(f"the daemons service at {sock} did not start the browser's daemon: {reply}. The person must check that service.", 1)
 
 
 def relay_port(owner):
@@ -247,7 +247,7 @@ def start_relay(port, sock):
         if debug_chrome_up(port):
             return
         time.sleep(0.1)
-    fail(f"the relay to {sock} did not answer on port {port}. The narya-browser service may be stuck: the person must restart it.", 1)
+    fail(f"the relay to {sock} did not answer on port {port}. The service that keeps the signed-in Chrome may be stuck: the person must restart it.", 1)
 
 
 def chrome_call(method, port=DEBUG_PORT, **params):
@@ -310,8 +310,8 @@ class Browser:
         if sys.platform != "darwin":
             sock = cdp_socket()
             if not sock.is_socket():
-                fail(f"the signed-in Chrome service is not running: {sock} is missing. It is the narya-browser service "
-                     f"(narya-browser-cdp.socket). The person must deploy or restart it.", 1)
+                fail(f"the signed-in Chrome service is not running: {sock} is missing. "
+                     f"The person must deploy or restart the service that makes that socket.", 1)
             self.port = relay_port(self.owner)
             start_relay(self.port, sock)
             if daemons_socket().is_socket():

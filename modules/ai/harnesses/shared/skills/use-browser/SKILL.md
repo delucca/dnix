@@ -3,7 +3,7 @@ name: use-browser
 description: Drives a browser to open pages, read, click, fill forms and take screenshots, in the agent's own browser or with the user's sign-ins. Use for open a URL, check a local app, screenshot a page, use a signed-in site. NOT for bot-protected pages (use-bright-data).
 argument-hint: "[--chrome|--signed-in|--safari] [open|snapshot|click|fill|read|screenshot|switch|show|close] [args]"
 allowed-tools: Bash(python3 */use-browser/scripts/use-browser.py *), Read
-compatibility: Requires python3, agent-browser and Lightpanda, which dnix installs. Chrome modes need Google Chrome or Chromium; --safari and show need macOS. On Linux, --signed-in --chrome needs the narya-browser service.
+compatibility: Requires python3, agent-browser and Lightpanda, which dnix installs. Chrome modes need Google Chrome or Chromium; --safari and show need macOS. On Linux, --signed-in --chrome needs a Chrome that a service of the machine keeps open and offers on a socket.
 ---
 
 # use-browser
@@ -21,7 +21,7 @@ python3 {baseDir}/scripts/use-browser.py close
 
 The page stays open between calls. Take a new snapshot after the page changes, because refs go stale. Check that an action worked by reading the page, since `Done` only means the input was sent. Run `close` when you finish.
 
-**Linux agent machines:** each Bash command runs in its own sandbox, which ends any browser started in it. `--signed-in --chrome` is a service, and the `narya-browser-daemons` service keeps its agent-browser outside the sandbox too, so its page, open menus, unsaved forms and `@eN` refs last from one command to the next, until `close` or 30 minutes without a command. Any other browser closes with the command, refs included ("Unknown ref"): open its page and act in one command, or act with a locator or a CSS selector: `find text "Continue" click`, `find label "Email" fill "x"`, `find role button click --name Submit`, `fill 'input[type=email]' "x"`. In apps such as Linear, `press Escape` closes a form you have not saved, not only the menu.
+**Linux agent machines:** each Bash command runs in its own sandbox, which ends any browser started in it. `--signed-in --chrome` is a service, and where the machine offers a daemons socket, its agent-browser is kept outside the sandbox too (by default `~/.agent-browser/chrome/daemons.sock`, overridden by `USE_BROWSER_DAEMONS_SOCKET` alone; the script sends it the session name and a newline, and it answers `ok` once that session's agent-browser runs outside the sandbox), so its page, open menus, unsaved forms and `@eN` refs last from one command to the next, until `close` or 30 minutes without a command. Any other browser closes with the command, refs included ("Unknown ref"): open its page and act in one command, or act with a locator or a CSS selector: `find text "Continue" click`, `find label "Email" fill "x"`, `find role button click --name Submit`, `fill 'input[type=email]' "x"`. In apps such as Linear, `press Escape` closes a form you have not saved, not only the menu.
 
 ## Pick the browser
 
@@ -72,7 +72,7 @@ The script runs the commands that act on the page and refuses the rest, among th
 `--signed-in --chrome` differs by system:
 
 - **macOS:** a background tab of the Chrome started by `chrome_up`, which takes the user's screen when it starts. The sign-ins are the user's.
-- **Linux:** your own persistent Chrome, the `narya-browser` service, outside the sandbox. The script reaches it through the socket `~/.agent-browser/chrome/cdp.sock` (`USE_BROWSER_CDP_SOCKET` overrides it). Sign-ins persist across turns and restarts. Its screen is no one's, so each agent's tab gets a window of its own and stays visible: a hidden tab runs no animation, and menus would not open. When a command says the tab stopped answering, the script has closed it and opened its page in a new one: take a new snapshot. `batch` and `chrome_up` are refused. With no socket the script names the service: you cannot start it, so tell the person to deploy or restart it.
+- **Linux:** your own persistent Chrome, kept by a service of the machine, outside the sandbox. The script reaches it through the socket `~/.agent-browser/chrome/cdp.sock` (`USE_BROWSER_CDP_SOCKET` overrides it). Sign-ins persist across turns and restarts. Its screen is no one's, so each agent's tab gets a window of its own and stays visible: a hidden tab runs no animation, and menus would not open. When a command says the tab stopped answering, the script has closed it and opened its page in a new one: take a new snapshot. `batch` and `chrome_up` are refused. With no socket the script says so: you cannot start the service, so tell the person to deploy or restart it.
 
 ```bash
 python3 {baseDir}/scripts/use-browser.py --signed-in open https://example.com/orders
@@ -90,7 +90,7 @@ Everything you do in the user's browsers is done as the user:
 
 The Linux Chrome is yours: you decide which accounts it is signed in to, and you may sign in when a task needs it. The rules above on go-ahead, account checks and secrets still apply. To sign in:
 
-1. Prefer a code sent by email: start the login, choose "email me a code", then run `narya ask "<what you need>"` for the code. The turn ends and the answer comes next turn. Type the code then.
+1. Prefer a code sent by email: start the login, choose "email me a code", then ask the person for the code, with the command this machine's instructions give for that; if they name none, tell the person what you need and end the turn. Type the code when the answer comes.
 2. Never type the person's password.
 3. Use "Continue with Google" only if the browser is already signed in to Google and the person agreed. Stop if Google asks for a new permission.
 4. If the login needs more (a captcha, SSO), ask the person to finish it by hand. They run `ssh -L 9222:<home>/.agent-browser/chrome/cdp.sock <guest>` and open `chrome://inspect` on their laptop.

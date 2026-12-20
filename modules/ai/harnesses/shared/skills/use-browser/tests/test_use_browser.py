@@ -509,7 +509,7 @@ class UseBrowserTest(unittest.TestCase):
                            env={**CLIENT, "USE_BROWSER_CDP_SOCKET": "/nonexistent/cdp.sock"})
         self.assertEqual((code, fake.calls), (1, []))
         self.assertIn("/nonexistent/cdp.sock", err)
-        self.assertIn("narya-browser-cdp.socket", err)
+        self.assertIn("makes that socket", err)
         self.assertIn("deploy or restart", err)
 
     def test_linux_keeps_the_sign_ins_in_and_no_tab_in_front(self):
@@ -556,6 +556,30 @@ class UseBrowserTest(unittest.TestCase):
             asked.clear()
             (code, _, _), fake, _, _ = self.linux("--signed-in", "--chrome", "close", env=env)
             self.assertEqual((code, fake.sent("debug"), asked), (0, [], []))
+
+    def test_a_daemons_service_that_refuses_is_named_and_chrome_is_not(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        sock = Path(folder.name) / "daemons.sock"
+        service = socket.socket(socket.AF_UNIX)
+        self.addCleanup(service.close)
+        service.bind(str(sock))
+        service.listen(1)
+
+        def refuse():
+            conn, _ = service.accept()
+            with conn:
+                conn.makefile().readline()
+                conn.sendall(b"refused: no such session\n")
+
+        threading.Thread(target=refuse, daemon=True).start()
+        err = io.StringIO()
+        with redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+            ub.start_outside(sock, "ub-0123456789-debug")
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn(f"the daemons service at {sock} did not start", err.getvalue())
+        self.assertIn("refused: no such session", err.getvalue())
+        self.assertNotIn("Chrome", err.getvalue())
 
     def test_linux_has_no_lightpanda_with_sign_ins(self):
         fake = Fake()

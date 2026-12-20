@@ -11,7 +11,7 @@ Enterprise Grids answer `enterprise_is_restricted` to the public API and many wo
 fetch() inside an app.slack.com tab, with the session token the web client keeps in that tab's localStorage. The token
 never leaves the page. Only the methods in READS can be called, here and again in the page.
 
-The Chrome: READ_SLACK_CDP=<http base>, else the workspace's `cdp`, else off macOS the narya-browser socket
+The Chrome: READ_SLACK_CDP=<http base>, else the workspace's `cdp`, else off macOS the signed-in Chrome's socket
 (~/.agent-browser/chrome/cdp.sock), else the debug Chrome on 127.0.0.1:9222.
 """
 from __future__ import annotations
@@ -37,7 +37,7 @@ import credential  # noqa: E402
 SKILL = "read-slack"
 APP = "https://app.slack.com/client"
 CDP_ENV = "READ_SLACK_CDP"
-NARYA_SOCKET = Path.home() / ".agent-browser" / "chrome" / "cdp.sock"
+CHROME_SOCKET = Path.home() / ".agent-browser" / "chrome" / "cdp.sock"
 DEBUG_CHROME = "http://127.0.0.1:9222"
 READS = frozenset({"auth.test", "client.userBoot", "conversations.history", "conversations.info", "conversations.replies",
                    "search.messages", "team.info", "users.info"})
@@ -127,10 +127,10 @@ def workspace(a) -> dict:
 class Endpoint:
     def __init__(self, cdp: str | None = None):
         base = os.environ.get(CDP_ENV) or cdp
-        sock = None if base or sys.platform == "darwin" or not NARYA_SOCKET.is_socket() else str(NARYA_SOCKET)
+        sock = None if base or sys.platform == "darwin" or not CHROME_SOCKET.is_socket() else str(CHROME_SOCKET)
         self.sock = sock
         self.base = (base or ("http://localhost" if sock else DEBUG_CHROME)).rstrip("/")
-        self.name = f"the narya-browser socket {sock}" if sock else self.base
+        self.name = f"the signed-in Chrome's socket {sock}" if sock else self.base
 
     def json(self, path: str):
         u = urllib.parse.urlparse(self.base)
@@ -145,7 +145,7 @@ class Endpoint:
             c.request("GET", path)
             return json.loads(c.getresponse().read())
         except (OSError, ValueError, http.client.HTTPException) as e:
-            raise Unavailable(f"Chrome is not reachable at {self.name} ({e}): on Linux the narya-browser service must run; "
+            raise Unavailable(f"Chrome is not reachable at {self.name} ({e}): on Linux the service that keeps the signed-in Chrome must run; "
                               "on the Mac start the debug Chrome on port 9222")
 
     def ws(self, path: str) -> str:
