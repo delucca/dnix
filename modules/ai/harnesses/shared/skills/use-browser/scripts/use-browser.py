@@ -602,7 +602,7 @@ class SignedTab:
         return code
 
 
-def box_open(browser, tab=None):
+def box_open(browser, tab=None, after=False):
     """The message of the box the page has open, or None. A reply that is not plainly "open" or "none" ends the command."""
     if tab:
         tab.guard()
@@ -614,7 +614,8 @@ def box_open(browser, tab=None):
     except (ValueError, KeyError, TypeError):
         known = False
     if not known:
-        fail("could not tell whether the page has a confirmation box open, so nothing was done.", 1)
+        fail("could not tell whether the page has a confirmation box open. The command may have completed, and a box it raised may still be open."
+             if after else "could not tell whether the page has a confirmation box open, so nothing was done.", 1)
     return (data.get("message") or "") if data["hasDialog"] else None
 
 
@@ -627,7 +628,7 @@ def refuse_open_box(browser, tab=None):
 
 def dismiss_new_box(browser, tab=None):
     """Called after a command: a box open now was raised by it, and is answered no."""
-    message = box_open(browser, tab)
+    message = box_open(browser, tab, after=True)
     if message is not None:
         if tab:
             tab.guard()
@@ -673,6 +674,7 @@ def switch(agent):
         with turn(chrome.session, TURN_WAIT, BUSY), tempfile.TemporaryDirectory(prefix="use-browser-") as private:
             state = str(Path(private) / "state.json")
             light.must("state", "save", state)
+            refuse_open_box(chrome)
             chrome.must("open")
             chrome.must("state", "load", state)
             chrome.must("open", url)

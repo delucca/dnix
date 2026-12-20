@@ -64,6 +64,8 @@ class Fake:
         reply = next((v for k, v in self.replies.items() if line.startswith(k)), {})
         if isinstance(reply, list):
             reply = reply.pop(0) if len(reply) > 1 else reply[0]
+        if isinstance(reply, tuple) and len(reply) == 3:
+            return subprocess.CompletedProcess(command, reply[0], json.dumps(reply[1]), "")
         if isinstance(reply, tuple):
             return subprocess.CompletedProcess(command, reply[0], "", reply[1])
         return subprocess.CompletedProcess(command, 0, json.dumps({"success": True, "data": reply}) if "--json" in rest else "ok\n", "")
@@ -354,43 +356,56 @@ class UseBrowserTest(unittest.TestCase):
                 self.assertEqual([s for s in fake.sent(lane) if s.startswith("dialog")], [f"dialog {verb}"], (flags, verb))
 
     def test_an_unreadable_box_status_stops_without_dismissing(self):
-        for reply in ((1, "boom"), {}, {"hasDialog": "true"}, {"hasDialog": None}):
+        stale = {"hasDialog": True, "message": "Stale"}
+        replies = ((1, "boom"), {}, {"hasDialog": "true"}, {"hasDialog": None},
+                   (1, {"success": True, "data": stale}, "exit"), (0, {"success": False, "data": stale}, "failed"))
+        for reply in replies:
             for sequence in ([reply], [{"hasDialog": False}, reply]):
+                before_dispatch = len(sequence) == 1
                 fake = Fake(dialog_status=sequence)
-                code, _, _ = run(fake, "--chrome", "click", "#a")
+                code, _, err = run(fake, "--chrome", "click", "#a")
+                sent = fake.sent("chrome")
                 self.assertEqual(code, 1, (reply, sequence))
-                self.assertFalse([s for s in fake.sent("chrome") if "dismiss" in s or "accept" in s])
+                self.assertFalse([x for x in sent if "dismiss" in x or "accept" in x])
+                if before_dispatch:
+                    self.assertNotIn("click #a", sent, reply)
+                    self.assertIn("nothing was done", err)
+                else:
+                    self.assertIn("click #a", sent)
+                    self.assertIn("may have completed", err)
+                    self.assertNotIn("nothing was done", err)
 
     def test_a_tab_rebound_around_the_box_check_is_not_dismissed(self):
-        run(Fake(), "--signed-in", "--chrome", "open", "http://a/")
-
-        class AfterStatus(Rebinding):
-            statuses = 0
+        class Later(Rebinding):
+            trigger, nth, seen_count = "", 0, 0
 
             def __call__(self, command, **kw):
                 done = super().__call__(command, **kw)
-                if command[0] == "agent-browser" and self.calls[-1][1][:2] == ["dialog", "status"]:
-                    self.statuses += 1
-                    if self.statuses == self.at:
+                if command[0] == "agent-browser" and self.trigger and " ".join(self.calls[-1][1]).startswith(self.trigger):
+                    self.seen_count += 1
+                    if self.seen_count == self.nth:
                         self.bind(command[2], "users")
                 return done
 
-        for at in (1, 2):
+        for trigger, nth in (("click", 1), ("dialog status", 2)):
             self.chrome.tabs = {"users": None}
-            fake = AfterStatus()
-            fake.at = at
-            run(fake, "--signed-in", "--chrome", "open", "http://a/")
-            fake.statuses, fake.calls = 0, []
+            fake = Later()
+            self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "http://a/")[0], 0)
             fake.replies["dialog status"] = [{"hasDialog": False}, {"hasDialog": True, "message": "Mine"}]
+            fake.trigger, fake.nth, fake.seen_count = trigger, nth, 0
             code, _, _ = run(fake, "--signed-in", "--chrome", "click", "#a")
-            self.assertEqual(code, 1, at)
-            self.assertFalse([s for s in fake.sent("debug") if "dismiss" in s], at)
-            self.assertEqual(fake.acted_on("users"), [], at)
+            self.assertEqual(code, 1, trigger)
+            self.assertIn("click #a", fake.sent("debug"), trigger)
+            self.assertFalse([x for x in fake.sent("debug") if "dismiss" in x], trigger)
+            self.assertEqual(fake.acted_on("users"), [], trigger)
 
-    def test_switch_dismisses_a_box_raised_while_opening_the_page(self):
-        fake = Fake(get_url={"url": "http://a/b"}, dialog_status={"hasDialog": True, "message": "Hi"})
+    def test_switch_refuses_a_box_already_open_and_dismisses_one_it_raised(self):
+        fake = Fake(get_url={"url": "http://a/b"}, dialog_status={"hasDialog": True, "message": "Mine"})
         self.assertEqual(run(fake, "switch")[0], 3)
-        self.assertIn("dialog dismiss", fake.sent("chrome"))
+        self.assertFalse([x for x in fake.sent("chrome") if x.startswith(("open", "dialog dismiss"))])
+        fake = Fake(get_url={"url": "http://a/b"}, dialog_status=[{"hasDialog": False}, {"hasDialog": True, "message": "Hi"}])
+        self.assertEqual(run(fake, "switch")[0], 3)
+        self.assertEqual(fake.sent("chrome").count("dialog dismiss"), 1)
         self.assertNotIn("close", fake.sent("light"))
 
     def test_lightpanda_handlers_block_every_time(self):
@@ -404,7 +419,7 @@ class UseBrowserTest(unittest.TestCase):
     def test_switch_moves_the_page_and_leaves_no_state_file(self):
         fake = Fake(get_url={"url": "http://a/b"})
         self.assertEqual(run(fake, "switch")[0], 0)
-        self.assertEqual([s.split()[0] for s in fake.sent("chrome")], ["open", "state", "open", "dialog"])
+        self.assertEqual([s.split()[0] for s in fake.sent("chrome")], ["dialog", "open", "state", "open", "dialog"])
         self.assertEqual(fake.sent("chrome")[-2:], ["open http://a/b", "dialog status --json"])
         self.assertEqual(fake.sent("light")[-1], "close")
         self.assertFalse(fake.state.exists())
