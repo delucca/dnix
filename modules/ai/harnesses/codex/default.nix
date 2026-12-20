@@ -104,14 +104,6 @@ in
     dnix.ai.codex.managedConfig = tomlFormat.generate "codex-managed_config.toml" cfg.settings;
     dnix.ai.codex.managedRequirements = tomlFormat.generate "codex-requirements.toml" cfg.requirements;
 
-    # ~/.codex/agents used to be one store link; home-manager backs up the
-    # files it sees through it instead of replacing it, which fails read-only.
-    home.activation.codexAgentsDir = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-      if [ -L "$HOME/.codex/agents" ] && [[ "$(readlink "$HOME/.codex/agents")" == /nix/store/* ]]; then
-        run rm "$HOME/.codex/agents"
-      fi
-    '';
-
     # Copied, not linked: a wrapper may merge its own hooks into this file and
     # write a .bak beside it, which a read-only link refuses. Codex keys hook
     # trust by this path, so it asks again only when the content changes.

@@ -19,7 +19,6 @@ let
   layered = evaluate { enable = true; capsLayer.enable = true; } { };
   linux = evaluateOn "x86_64-linux" { enable = true; capsLayer.enable = true; } { };
   off = evaluate { } { };
-  removed = builtins.tryEval (evaluate { enable = true; disableSiriShortcut = true; } { }).home.activationPackage.drvPath;
 
   hasAgent = c: ((c.launchd or { }).agents or { }) ? chrome-devtools;
   names = c: map (p: p.name or "") c.home.packages;
@@ -39,7 +38,6 @@ let
     "on Linux there are no launchd agent, Chrome scripts or Darwin activations" =
       !(hasAgent linux) && !(hasPackage linux "chrome_up") && !(hasPackage linux "chrome_down")
       && !(linux.home.activation ? macApps) && !(linux.home.activation ? homeFolders) && !(linux.home.activation ? karabinerConfig);
-    "disableSiriShortcut fails evaluation" = !removed.success;
     "off sets nothing" =
       !(hasAgent off) && !(off.home.activation ? macApps) && !(off.home.activation ? homeFolders)
       && !(hasPackage off "chrome_up") && !off.programs.git.enable && !(off.xdg.configFile ? "ghostty/config");

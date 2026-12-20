@@ -215,14 +215,6 @@ in
       agentFiles = lib.mapAttrs (_: e: e.source) (enabled cfg.agents);
     };
 
-    # ~/.config/ai used to be one link into the store; home-manager cannot
-    # turn that into the directory below in place.
-    home.activation.aiConfigDir = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-      if [ -L "$HOME/.config/ai" ]; then
-        run rm "$HOME/.config/ai"
-      fi
-    '';
-
     home.activation.aiWritable = lib.mkIf cfg.protectLogin.enable (lib.hm.dag.entryAfter [ "writeBoundary" ]
       (lib.concatMapStrings (p: "run mkdir -p \"$HOME/${lib.removePrefix "~/" p}\"\n")
         (lib.filter (lib.hasPrefix "~/") cfg.protectLogin.writable)));
