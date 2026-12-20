@@ -25,6 +25,7 @@ let
   open = guest { };
   protected = guest { protectLogin = { enable = true; writable = [ "~/Developer" ]; }; };
   reads = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; }; };
+  explicit = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; }; secrets.readCommand = [ "my" "read" ]; };
   writes = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; write = true; }; };
   worker = guest { linearWorker = { enable = true; settings.permissionMode = "auto"; instructions = ../README.md; }; };
   home = c: c.home-manager.users.worker;
@@ -75,6 +76,11 @@ let
       lib.hasInfix "the only way to a secret" (secrets reads) && !(lib.hasInfix "Touch ID" (secrets reads));
     "only a machine that may write is told how to write an item" =
       lib.hasInfix "item create" (secrets writes) && !(lib.hasInfix "item create" (secrets reads));
+    "the read command is unset without op-agent" = (home open).dnix.ai.secrets.readCommand == null;
+    "op-agent supplies the read command" = (home reads).dnix.ai.secrets.readCommand == [ "op-agent" "read" ];
+    "an explicit read command wins over op-agent's and is the one secrets.json holds" =
+      (home explicit).dnix.ai.secrets.readCommand == [ "my" "read" ]
+      && (home explicit).home.file.".config/ai/secrets.json".source.value == builtins.toJSON { readCommand = [ "my" "read" ]; };
     "the SECRETS instruction names the vault" = !(lib.hasInfix "@vault@" (secrets writes));
     "agy's global file is the shared instructions alone by default" =
       agyFile open == (home open).dnix.ai.instructionsText;

@@ -116,14 +116,6 @@ in
       description = "Extra lens briefs for the review skill, linked under ~/.config/ai/review-lenses/.";
     };
 
-    secrets.readCommand = lib.mkOption {
-      type = lib.types.nullOr (lib.types.listOf lib.types.str);
-      default = if cfg.opAgent.enable then [ "op-agent" "read" ] else null;
-      defaultText = lib.literalExpression ''if dnix.ai.opAgent.enable then [ "op-agent" "read" ] else null'';
-      example = [ "op" "read" ];
-      description = "The command a skill runs, with a secret's reference appended, to read it at use time. A skill that reads secrets needs it set.";
-    };
-
     skipPermissions.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;

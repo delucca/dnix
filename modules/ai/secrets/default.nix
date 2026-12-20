@@ -20,6 +20,14 @@ let
   '';
 in
 {
+  options.dnix.ai.secrets.readCommand = lib.mkOption {
+    type = lib.types.nullOr (lib.types.listOf lib.types.str);
+    default = if cfg.enable then [ "op-agent" "read" ] else null;
+    defaultText = lib.literalExpression ''if dnix.ai.opAgent.enable then [ "op-agent" "read" ] else null'';
+    example = [ "op" "read" ];
+    description = "The command a skill runs, with a secret's reference appended, to read it at use time. A skill that reads secrets needs it set.";
+  };
+
   options.dnix.ai.opAgent = {
     enable = lib.mkEnableOption "op-agent, a 1Password CLI wrapper that runs as a service account";
     tokenFile = lib.mkOption {

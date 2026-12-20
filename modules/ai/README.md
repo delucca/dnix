@@ -61,7 +61,7 @@ Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live 
 | Linked-directory sessions | [dsession](launchers/dsession/README.md) |
 | Sessions from a Linear issue | [dwork](launchers/dwork/README.md) |
 | Linear worker configuration | [launchers/linear-worker](launchers/linear-worker/README.md) |
-| 1Password service-account wrapper | [op-agent](secrets/default.nix) |
+| 1Password service-account wrapper, and `dnix.ai.secrets.readCommand` | [secrets](secrets/default.nix) |
 | macOS policy installation | [darwin.nix](darwin.nix) |
 | NixOS policy installation | [nixos.nix](nixos.nix) |
 
