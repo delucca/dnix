@@ -19,7 +19,7 @@ Add new source files to Git's index before evaluating the flake, because untrack
 
 ## AI changes
 
-Keep shared skill helpers in `modules/ai/harnesses/shared/lib` only when several skills use them; otherwise keep them beside the skill. Follow [the helper ownership guide](modules/ai/harnesses/shared/lib/README.md).
+Keep shared skill helpers in `modules/ai/shared/lib` only when several skills use them; otherwise keep them beside the skill. Follow [the helper ownership guide](modules/ai/shared/lib/README.md).
 
 After changing skill descriptions, run the `ai-codex-skill-budget` check. Consumers must check their installed skill set separately; this flake checks the shipped set.
 

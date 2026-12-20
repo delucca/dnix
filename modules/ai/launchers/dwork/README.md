@@ -11,7 +11,7 @@ Start a client session in a Linear issue's own folder, with the issue as its fir
 
 ## Use it
 
-Enable it beside the [use-linear](../harnesses/shared/skills/use-linear/SKILL.md) skill, whose script and settings it uses, or set `reader` to another command (see [What a reader provides](#what-a-reader-provides)):
+Enable it beside the [use-linear](../../shared/skills/use-linear/SKILL.md) skill, whose script and settings it uses, or set `reader` to another command (see [What a reader provides](#what-a-reader-provides)):
 
 ```nix
 dnix.ai = {
@@ -46,7 +46,7 @@ dwork ENG-12 --where
 
 ## What a reader provides
 
-`dwork` reaches the tracker through one command, `reader`, the way [organize-work](../harnesses/shared/skills/organize-work/references/tracker.md) reaches its tracker skill. This is the contract.
+`dwork` reaches the tracker through one command, `reader`, the way [organize-work](../../shared/skills/organize-work/references/tracker.md) reaches its tracker skill. This is the contract.
 
 - `<reader> issue <ISSUE> --json`. dwork passes `<ISSUE>` as the person typed it. The least a reader accepts:
   - an identifier, `[A-Za-z][A-Za-z0-9]*-[0-9]+` in any case, which it upper-cases;
@@ -120,4 +120,4 @@ From the repository root on `aarch64-darwin`:
 nix build .#checks.aarch64-darwin.ai-dwork
 ```
 
-The [tests](tests/test_dwork.py) use stand-ins for the script, `dsession` and the clients, and the runner's naming cases as data. The check also evaluates the module with dwork on and off. It is registered in [the AI checks](../tests/default.nix).
+The [tests](tests/test_dwork.py) use stand-ins for the script, `dsession` and the clients, and the runner's naming cases as data. The check also evaluates the module with dwork on and off. It is registered in [the AI checks](../../tests/default.nix).

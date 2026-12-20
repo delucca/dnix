@@ -1,8 +1,8 @@
 # ai
 
-One set of skills, agents and instructions for Claude Code, Codex and Antigravity CLI (`agy`). The Home Manager module renders each client's files and installs [dsession](dsession/README.md) for sessions spanning several directories. It can also keep the settings and instructions of [Linear's coding worker](harnesses/linear-worker/README.md), and install [dwork](dwork/README.md), which starts a session from a Linear issue.
+One set of skills, agents and instructions for Claude Code, Codex and Antigravity CLI (`agy`). The Home Manager module renders each client's files and installs [dsession](launchers/dsession/README.md) for sessions spanning several directories. It can also keep the settings and instructions of [Linear's coding worker](launchers/linear-worker/README.md), and install [dwork](launchers/dwork/README.md), which starts a session from a Linear issue.
 
-The shipped skills live in `harnesses/shared/skills/`, each with a `SKILL.md` whose front matter says what it is for. The agents live in `harnesses/shared/agents/` and most instruction sections in `harnesses/shared/instructions/`. The dependency and secrets sections come from `dependency-sources.md` and `op-agent/`.
+The shipped skills live in `shared/skills/`, each with a `SKILL.md` whose front matter says what it is for. The agents live in `shared/agents/` and most instruction sections in `shared/instructions/`. The dependency and secrets sections come from `dependency-sources.md` and `secrets/`.
 
 ## Enable it
 
@@ -41,28 +41,29 @@ On Linux, git ignores the empty files Claude's sandbox places in the session's f
 
 Add or override `dnix.ai.skills.<name>` and `dnix.ai.agents.<name>` with `source`, `settings` and `packages`; disable an entry with `enable = false`. A source is a skill directory or a Claude-format agent file. Settings render to `~/.config/ai/settings/<name>.json`. The harnesses own their generated files.
 
-Skills with a `secrets.nix` or `requires.nix` are disabled by default. Enable them after supplying their required settings. Secret-reading skills also need `dnix.ai.secrets.readCommand`, or [op-agent](op-agent/default.nix); the [credential helper](harnesses/shared/lib/credential.py) reads references at use time. A skill whose `settings.readCommand` is set reads its own secrets with that command instead, for secrets kept where the shared reader cannot see them. With `opAgent.tokenFile` the SECRETS instruction names op-agent as the only way to a secret, and `opAgent.write` adds how to create and edit items.
+Skills with a `secrets.nix` or `requires.nix` are disabled by default. Enable them after supplying their required settings. Secret-reading skills also need `dnix.ai.secrets.readCommand`, or [op-agent](secrets/default.nix); the [credential helper](shared/lib/credential.py) reads references at use time. A skill whose `settings.readCommand` is set reads its own secrets with that command instead, for secrets kept where the shared reader cannot see them. With `opAgent.tokenFile` the SECRETS instruction names op-agent as the only way to a secret, and `opAgent.write` adds how to create and edit items.
 
 Global instructions are ordered sections in `dnix.ai.instructions`, or `NN-name.md` files supplied through `instructionDirs`. Disable a shipped section by its name without the numeric prefix. Client-specific settings and hooks live under `dnix.ai.claude`, `dnix.ai.codex` and `dnix.ai.antigravity`. `dnix.ai.antigravity.extraInstructions` and `dnix.ai.codex.extraInstructions` append text to agy's and Codex's global files, for rules kept above a repository root, which neither reads. To drop the shipped NOTES section, set `dnix.ai.instructions.notes.enable = false`. `dnix.ai.reviewLenses` adds lens briefs for the review skill under `~/.config/ai/review-lenses/`.
 
-Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live `harnesses/shared` checkout for skill and helper edits without a switch. Agents are rendered per client and still come from the store. The shared instructions and `docs-researcher` agent expect the consumer to install bilbo separately.
+Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live `shared` checkout for skill and helper edits without a switch. Agents are rendered per client and still come from the store. The shared instructions and `docs-researcher` agent expect the consumer to install bilbo separately.
 
 ## Find the definitions
 
 | Concern | Source |
 |---|---|
 | Skills, agents, instructions and shared settings | [default.nix](default.nix) |
+| Shared tree, installed as `~/.config/ai/common` | [shared](shared) |
+| Helpers shared by skill scripts | [shared/lib](shared/lib/README.md) |
+| Pinned-versions hook, wired for Claude Code and agy | [check-pinned-versions.sh](shared/hooks/check-pinned-versions.sh) |
 | Claude configuration | [harnesses/claude](harnesses/claude/default.nix) |
 | Codex configuration | [harnesses/codex](harnesses/codex/default.nix) |
 | agy configuration | [harnesses/antigravity](harnesses/antigravity/default.nix) |
+| Linked-directory sessions | [dsession](launchers/dsession/README.md) |
+| Sessions from a Linear issue | [dwork](launchers/dwork/README.md) |
+| Linear worker configuration | [launchers/linear-worker](launchers/linear-worker/README.md) |
+| 1Password service-account wrapper | [op-agent](secrets/default.nix) |
 | macOS policy installation | [darwin.nix](darwin.nix) |
 | NixOS policy installation | [nixos.nix](nixos.nix) |
-| Linked-directory sessions | [dsession](dsession/README.md) |
-| Sessions from a Linear issue | [dwork](dwork/README.md) |
-| Linear worker configuration | [harnesses/linear-worker](harnesses/linear-worker/README.md) |
-| Helpers shared by skill scripts | [shared/lib](harnesses/shared/lib/README.md) |
-| 1Password service-account wrapper | [op-agent](op-agent/default.nix) |
-| Pinned-versions hook, wired for Claude Code and agy | [check-pinned-versions.sh](harnesses/shared/hooks/check-pinned-versions.sh) |
 
 ## Check changes
 

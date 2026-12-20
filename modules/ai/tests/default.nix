@@ -1,7 +1,7 @@
 { pkgs, nixpkgs, home-manager }:
 
 let
-  shared = ../harnesses/shared;
+  shared = ../shared;
   agentMd = import ../harnesses/antigravity/agent-md.nix { inherit pkgs; };
   agentToml = import ../harnesses/codex/agent-toml.nix { inherit pkgs; };
   yaml = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
@@ -22,7 +22,7 @@ let
 in
 {
   ai-dsession = pkgs.runCommand "ai-dsession" { } ''
-    ${pkgs.python3}/bin/python3 ${../dsession/tests/test_dsession.py} ${../dsession/dsession.py} 2>&1 | tee $out
+    ${pkgs.python3}/bin/python3 ${../launchers/dsession/tests/test_dsession.py} ${../launchers/dsession/dsession.py} 2>&1 | tee $out
   '';
 
   ai-dwork =
@@ -43,7 +43,7 @@ in
         "with dwork off nothing of it is installed" =
           !(off.home.file ? "Work/AGENTS.md") && !(off.xdg.configFile ? "dwork/config.json") && dwork off == [ ];
         "with dwork on the root's AGENTS.md is installed" =
-          builtins.readFile on.home.file."Work/AGENTS.md".source == builtins.readFile ../dwork/AGENTS.md;
+          builtins.readFile on.home.file."Work/AGENTS.md".source == builtins.readFile ../launchers/dwork/AGENTS.md;
         "dwork runs the use-linear script the module installs" = lib.last settings.linear == builtins.unsafeDiscardStringContext script && builtins.pathExists script;
         "the root and the harness have their defaults" = settings.root == "~/Work" && settings.harness == "claude";
         "without use-linear evaluation fails" = !(builtins.tryEval unlinked.home.packages).success;
@@ -54,12 +54,12 @@ in
         "the start comment is on" = settings.startComment;
         "cwd and issuesUnder default to nothing" = settings.cwd == null && settings.issuesUnder == "";
         "instructions installs the file given" =
-          builtins.readFile (evaluate { dwork = { enable = true; instructions = ../dwork/README.md; }; skills.use-linear = linear; }).home.file."Work/AGENTS.md".source == builtins.readFile ../dwork/README.md;
+          builtins.readFile (evaluate { dwork = { enable = true; instructions = ../launchers/dwork/README.md; }; skills.use-linear = linear; }).home.file."Work/AGENTS.md".source == builtins.readFile ../launchers/dwork/README.md;
         "issuesUnder without instructions fails" = !(works { dwork = { enable = true; issuesUnder = "work"; }; });
         "cwd without instructions fails" = !(works { dwork = { enable = true; cwd = "~/Developer"; }; });
-        "cwd with harness agy fails" = !(works { dwork = { enable = true; cwd = "~/Developer"; harness = "agy"; instructions = ../dwork/README.md; }; });
+        "cwd with harness agy fails" = !(works { dwork = { enable = true; cwd = "~/Developer"; harness = "agy"; instructions = ../launchers/dwork/README.md; }; });
         "cwd and issuesUnder with instructions are in the settings" =
-          let c = evaluate { dwork = { enable = true; cwd = "~/Developer"; issuesUnder = "work"; instructions = ../dwork/README.md; }; skills.use-linear = linear; };
+          let c = evaluate { dwork = { enable = true; cwd = "~/Developer"; issuesUnder = "work"; instructions = ../launchers/dwork/README.md; }; skills.use-linear = linear; };
           in (jsonOf c).cwd == "~/Developer" && (jsonOf c).issuesUnder == "work";
         "a launch command among the wrappers evaluates" =
           works { dsession.wrappers = [ wrapper ]; dwork = { enable = true; launch.claude = wrapper; }; };
@@ -75,7 +75,7 @@ in
       if failed != [ ] then "echo ${lib.escapeShellArg "failed: ${lib.concatStringsSep "; " failed}"} >&2; exit 1"
       else ''
         echo ${lib.escapeShellArg "${toString (lib.length (lib.attrNames cases))} module cases"} | tee $out
-        DWORK_AGENTS=${../dwork/AGENTS.md} ${pkgs.python3}/bin/python3 ${../dwork/tests/test_dwork.py} ${lib.head (dwork on)}/bin/dwork ${shared}/lib 2>&1 | tee -a $out
+        DWORK_AGENTS=${../launchers/dwork/AGENTS.md} ${pkgs.python3}/bin/python3 ${../launchers/dwork/tests/test_dwork.py} ${lib.head (dwork on)}/bin/dwork ${shared}/lib 2>&1 | tee -a $out
       ''
     );
 
@@ -142,7 +142,7 @@ in
       if failed != [ ] then "echo ${lib.escapeShellArg "failed: ${lib.concatStringsSep "; " failed}"} >&2; exit 1"
       else ''
         echo ${lib.escapeShellArg "${toString (lib.length (lib.attrNames cases))} module cases"} | tee $out
-        sh ${../harnesses/linear-worker/tests/merge-settings-test.sh} ${../harnesses/linear-worker/merge-settings.sh} ${pkgs.coreutils}/bin/timeout ${pkgs.python3}/bin/python3 ${pkgs.flock}/bin/flock ${activation} ${linuxPrelude} ${linuxPython} 2>&1 | tee -a $out
+        sh ${../launchers/linear-worker/tests/merge-settings-test.sh} ${../launchers/linear-worker/merge-settings.sh} ${pkgs.coreutils}/bin/timeout ${pkgs.python3}/bin/python3 ${pkgs.flock}/bin/flock ${activation} ${linuxPrelude} ${linuxPython} 2>&1 | tee -a $out
       ''
     );
 

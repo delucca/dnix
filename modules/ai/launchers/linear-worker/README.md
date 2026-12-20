@@ -18,7 +18,7 @@ dnix.ai = {
 };
 ```
 
-The module sets no key of `settings` itself: the folders, the mode, the tunnel and the enabled agents are the consumer's. `instructions` is a file, as for [dwork](../../dwork/README.md), and is not written while it is null.
+The module sets no key of `settings` itself: the folders, the mode, the tunnel and the enabled agents are the consumer's. `instructions` is a file, as for [dwork](../dwork/README.md), and is not written while it is null.
 
 ## What the switch does
 

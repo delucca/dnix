@@ -6,7 +6,7 @@ let
 
   # One store copy: skill scripts find ../../lib by resolving their own path,
   # so every skill must sit inside this tree, never in a store path of its own.
-  shared = builtins.path { path = ./harnesses/shared; name = "ai-shared"; };
+  shared = builtins.path { path = ./shared; name = "ai-shared"; };
   sharedLink = if cfg.devTree == null then "${shared}" else config.lib.file.mkOutOfStoreSymlink cfg.devTree;
 
   entries = kind: dir: lib.attrNames (lib.filterAttrs (_: t: t == kind) (builtins.readDir dir));
@@ -51,17 +51,17 @@ let
     (builtins.attrNames (builtins.readDir dir));
 
   skillPackages = name:
-    let f = ./harnesses/shared/skills + "/${name}/packages.nix";
+    let f = ./shared/skills + "/${name}/packages.nix";
     in lib.optionals (builtins.pathExists f) (import f { inherit pkgs; });
 
-  secretsFile = name: ./harnesses/shared/skills + "/${name}/secrets.nix";
+  secretsFile = name: ./shared/skills + "/${name}/secrets.nix";
   readsSecrets = name: builtins.pathExists (secretsFile name);
 
-  requiresFile = name: ./harnesses/shared/skills + "/${name}/requires.nix";
+  requiresFile = name: ./shared/skills + "/${name}/requires.nix";
   required = name: let f = requiresFile name; in if builtins.pathExists f then import f else [ ];
 in
 {
-  imports = [ ./dsession ./dwork ./op-agent ./harnesses/claude ./harnesses/codex ./harnesses/antigravity ./harnesses/linear-worker ];
+  imports = [ ./launchers/dsession ./launchers/dwork ./secrets ./harnesses/claude ./harnesses/codex ./harnesses/antigravity ./launchers/linear-worker ];
 
   options.dnix.ai = {
     enable = lib.mkEnableOption "the agent stack";
@@ -147,8 +147,8 @@ in
     devTree = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = "/home/me/src/dnix/modules/ai/harnesses/shared";
-      description = "A live checkout of harnesses/shared to link the shipped skills and ~/.config/ai/common from. Agents are rendered per harness, so they always come from the store.";
+      example = "/home/me/src/dnix/modules/ai/shared";
+      description = "A live checkout of shared to link the shipped skills and ~/.config/ai/common from. Agents are rendered per harness, so they always come from the store.";
     };
 
     resolved = lib.mkOption {
@@ -177,7 +177,7 @@ in
       message = "dnix.ai: instruction '${name}' has no source or text; a typo in its name?";
     }) cfg.instructions;
 
-    dnix.ai.skills = lib.genAttrs (entries "directory" ./harnesses/shared/skills) (name: {
+    dnix.ai.skills = lib.genAttrs (entries "directory" ./shared/skills) (name: {
       source = lib.mkDefault (if cfg.devTree == null then "${shared}/skills/${name}" else "${cfg.devTree}/skills/${name}");
       packages = skillPackages name;
     } // lib.optionalAttrs (readsSecrets name || required name != [ ]) {
@@ -188,10 +188,10 @@ in
 
     dnix.ai.agents = lib.listToAttrs (map (f: lib.nameValuePair (lib.removeSuffix ".md" f) {
       source = lib.mkDefault "${shared}/agents/${f}";
-    }) (lib.filter (lib.hasSuffix ".md") (entries "regular" ./harnesses/shared/agents)));
+    }) (lib.filter (lib.hasSuffix ".md") (entries "regular" ./shared/agents)));
 
     dnix.ai.instructions = lib.mkMerge [
-      (lib.listToAttrs (lib.concatMap sectionsOf ([ ./harnesses/shared/instructions ] ++ cfg.instructionDirs)))
+      (lib.listToAttrs (lib.concatMap sectionsOf ([ ./shared/instructions ] ++ cfg.instructionDirs)))
       {
         dependency-sources = {
           enable = lib.mkDefault cfg.skills.use-context7.enable;

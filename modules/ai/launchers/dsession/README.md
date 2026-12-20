@@ -4,7 +4,7 @@ Start or resume Codex, Claude Code or agy with instructions, skills and hooks fr
 
 ## Use it
 
-The [AI module](../README.md) installs `dsession`; `dnix.ai.dsession.enable` can enable it independently. The client executable must be on `PATH`.
+The [AI module](../../README.md) installs `dsession`; `dnix.ai.dsession.enable` can enable it independently. The client executable must be on `PATH`.
 
 ```sh
 dsession new --dir ../other-project -- codex
@@ -61,4 +61,4 @@ From the repository root on `aarch64-darwin`:
 nix build .#checks.aarch64-darwin.ai-dsession
 ```
 
-The [tests](tests/test_dsession.py) use temporary homes and fake clients to check arguments, overlays, trust and persistence. They are registered in [the AI checks](../tests/default.nix).
+The [tests](tests/test_dsession.py) use temporary homes and fake clients to check arguments, overlays, trust and persistence. They are registered in [the AI checks](../../tests/default.nix).
