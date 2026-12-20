@@ -2,7 +2,7 @@
 name: fetch-transcript
 description: Detects a resource's source type (YouTube, article, PDF, file) and dispatches to the right fetcher. Use for "get the text of this link". NOT for summarizing or scraping.
 allowed-tools: Skill, WebFetch, Read, Glob
-argument-hint: "[url | caminho do arquivo]"
+argument-hint: "[url | file path]"
 ---
 
 # fetch-transcript — source-type router for resource content
@@ -30,7 +30,7 @@ Adding a future fetcher (podcast, EPUB, …) = one row here plus its skill — k
 1. **Identify the resource** from `$ARGUMENTS` or the conversation. No URL or path at all → ask for one (or for pasted content directly).
 2. **Route** using the table and run the fetcher. One retry on a different route is fine (e.g., WebFetch came back empty → a scraping skill); more than that, fall through to step 4.
 3. **Sanity-check the result**: a transcript that is shorter than a couple of paragraphs for an hour-long resource, or that reads like cookie banners and navigation, is a failed fetch — treat it as step 4, do not hand garbage to the caller.
-4. **Fallback — ask the user**: "não consegui puxar a transcrição de `<recurso>` automaticamente — me cola aqui o texto/transcrição?" (YouTube's own transcript panel, the course's transcript tab, or copy-paste of the article all work). User-pasted content is treated exactly like fetched content from here on.
+4. **Fallback — ask the user**: "I could not fetch the transcript of `<resource>` automatically. Can you paste the text or transcript here?" (YouTube's own transcript panel, the course's transcript tab, or copy-paste of the article all work). User-pasted content is treated exactly like fetched content from here on.
 5. **Return** the content to the caller with a one-line provenance header: source, fetch method, and any quality caveat (e.g., auto-captions). Keep it in context as working material — never write it to disk unless explicitly asked.
 
 ## Troubleshooting

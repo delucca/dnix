@@ -75,7 +75,7 @@ uv run $SCRIPT raw read_pdf --args '{"sources": [{"path": "/tmp/doc.pdf"}], "inc
 
 **No persistent subprocess.** The MCP subprocess starts, handles one request, and terminates. No state leaks between calls.
 
-**Portable resolution.** The script prefers a packaged `pdf-reader-mcp` on PATH and otherwise uses `shutil.which("npx")`, so it works on nix machines, devpods and system installs alike.
+**Portable resolution.** The script prefers a packaged `pdf-reader-mcp` on PATH and otherwise uses `shutil.which("npx")`, so it works on nix machines, containers and system installs alike.
 
 **Pinned MCP version.** The script uses `@sylphx/pdf-reader-mcp@2.1.0` to ensure reproducible behavior. Update the version in the script when upgrading.
 

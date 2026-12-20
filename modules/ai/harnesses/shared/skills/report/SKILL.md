@@ -70,7 +70,7 @@ The two non-negotiables, stated here because everything else in the reference se
 
 If a text-humanizing skill is listed, invoke it on the draft via the `Skill` tool, instructing it to:
 
-- keep the source language (these tickets are in English; don't default to PT-BR),
+- keep the source language (the draft is in the language of the ticket it goes to, whichever that is),
 - preserve the label lines (`**Status:**`, `**Done:**`, ...), every link, and the bullet structure — humanize only the prose,
 - keep plain ASCII punctuation; tracker comments are no place for decorative characters.
 

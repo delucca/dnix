@@ -116,7 +116,7 @@ git push -u origin HEAD                # otherwise
 - Push refused, and every commit in `git log origin/main..HEAD` carries one of the trailers named in `publishedTrailers` (a list such as `["Differential Revision:"]` in `~/.config/ai/settings/wrap-up.json`) -> published: the review tool that amended that trailer into the commit holds the patch. A missing or empty list means no trailer exception.
 - Push refused and no such trailer -> stop and ask. The branch exists nowhere but this checkout, and Phase 3 would delete any linked worktree holding it.
 
-No rebase, no fast-forward of TARGET, no remote branch deletion: on a repo that is not yours, landing belongs to its review flow (Submit Queue, a merged PR), and the pushed branch is what that flow reads.
+No rebase, no fast-forward of TARGET, no remote branch deletion: on a repo that is not yours, landing belongs to its review flow (a merge queue, a merged PR), and the pushed branch is what that flow reads.
 
 Record the published ref now, before Phase 3 removes any linked worktree that holds it: the branch name and its tip SHA (`git rev-parse --short HEAD`), plus any `D<digits>` revision or PR number the session produced.
 

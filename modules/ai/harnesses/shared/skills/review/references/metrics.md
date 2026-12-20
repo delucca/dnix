@@ -9,14 +9,14 @@ Contents: running it; verbs; target flags; checks; tripwire severities; schema; 
 ## Running it
 
 Use the `diff-metrics` binary on PATH. Without it, run the same script by the shared path contract,
-which is identical under Claude Code, Codex, agy and devpods:
+which is identical under Claude Code, Codex, agy and a remote dev container:
 
 ```bash
 python3 -I ~/.config/ai/common/skills/review/scripts/diff_metrics.py <verb> ...
 ```
 
 The script needs Python 3.9+. lizard and scc come from `diff-metrics.nix`, so an unswitched machine or a
-devpod measures less and says so: a check whose tool is missing is `unmeasured` with the reason.
+remote dev container measures less and says so: a check whose tool is missing is `unmeasured` with the reason.
 
 ## Verbs
 

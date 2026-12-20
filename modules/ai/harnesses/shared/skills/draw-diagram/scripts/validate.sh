@@ -44,7 +44,7 @@ else
   exit 2
 fi
 
-# --no-sandbox lets headless Chrome run in containers / devpods / CI.
+# --no-sandbox lets headless Chrome run in containers / CI.
 work="$(mktemp -d "${TMPDIR:-/tmp}/draw-diagram.XXXXXX")" || exit 1
 trap 'rm -rf "$work"' EXIT
 puppet_cfg="$work/puppeteer.json"

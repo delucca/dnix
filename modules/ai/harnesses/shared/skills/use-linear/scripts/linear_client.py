@@ -227,7 +227,7 @@ def _get(url: str, token: dict):
 def _post(url: str, body: bytes, headers: dict[str, str]):
     request = urllib.request.Request(url, data=body, method="POST", headers={"User-Agent": SKILL, **headers})
     # The default handlers, so HTTPS_PROXY is honoured with CONNECT and the proxy resolves the name: the only
-    # way out of a cell. Only a redirect is refused, since urllib would send the Authorization header along.
+    # way out of a sandbox. Only a redirect is refused, since urllib would send the Authorization header along.
     try:
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=TIMEOUT) as reply:
             return reply.status, reply.headers, _parse(reply.read())
