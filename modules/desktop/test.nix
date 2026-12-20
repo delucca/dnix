@@ -19,9 +19,9 @@ let
   layered = evaluate { enable = true; capsLayer.enable = true; } { };
   linux = evaluateOn "x86_64-linux" { enable = true; capsLayer.enable = true; } { };
   off = evaluate { } { };
-  oldNames = evaluate { enable = true; } {
-    dnix.macApps.apps = [ nixpkgs.legacyPackages.aarch64-darwin.hello ];
-    dnix.homeFolders = { create = [ "a" ]; hidden = [ "b" ]; icloudLinks = [ "c" ]; };
+  withApps = evaluate { enable = true; } {
+    dnix.desktop.macApps.apps = [ nixpkgs.legacyPackages.aarch64-darwin.hello ];
+    dnix.desktop.homeFolders = { create = [ "a" ]; hidden = [ "b" ]; icloudLinks = [ "c" ]; };
   };
 
   hasAgent = c: ((c.launchd or { }).agents or { }) ? chrome-devtools;
@@ -37,15 +37,12 @@ let
       on.home.activation ? macApps && on.home.activation ? homeFolders;
     "on Darwin ghostty is among the Mac apps and its config is installed" =
       ghostty on && on.xdg.configFile ? "ghostty/config";
-    "a value set under an old name of macApps or homeFolders arrives under the new, beside ghostty" =
-      lib.elem "hello" (map (p: p.pname or "") oldNames.dnix.desktop.macApps.apps)
-      && ghostty oldNames
-      && oldNames.dnix.desktop.homeFolders.create == [ "a" ]
-      && oldNames.dnix.desktop.homeFolders.hidden == [ "b" ]
-      && oldNames.dnix.desktop.homeFolders.icloudLinks == [ "c" ];
-    "each old name of macApps and homeFolders warns that it was renamed" =
-      lib.all (name: lib.any (lib.hasInfix "has been renamed to `dnix.desktop.${name}'") oldNames.warnings)
-        [ "macApps.apps" "homeFolders.create" "homeFolders.hidden" "homeFolders.icloudLinks" ];
+    "apps and home folders set under the desktop arrive beside ghostty" =
+      lib.elem "hello" (map (p: p.pname or "") withApps.dnix.desktop.macApps.apps)
+      && ghostty withApps
+      && withApps.dnix.desktop.homeFolders.create == [ "a" ]
+      && withApps.dnix.desktop.homeFolders.hidden == [ "b" ]
+      && withApps.dnix.desktop.homeFolders.icloudLinks == [ "c" ];
     "karabinerConfig exists only with capsLayer" =
       layered.home.activation ? karabinerConfig && !(on.home.activation ? karabinerConfig);
     "on Linux there are no launchd agent, Chrome scripts or Darwin activations" =
