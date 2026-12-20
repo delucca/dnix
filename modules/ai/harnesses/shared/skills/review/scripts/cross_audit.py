@@ -32,7 +32,7 @@ ALLOW_ENV_PREFIXES = ("LC_", "XDG_")
 IDENTITY_VARS = (
     "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION",
     "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_EXECPATH",
-    "CLAUDE_PID", "CLAUDE_BUFFER_NAME",
+    "CLAUDE_PID",
 )
 CODEX_DISABLE = ("multi_agent", "computer_use", "browser_use", "browser_use_external", "in_app_browser", "apps")
 NOT_SIGNED_IN = re.compile(r"not logged in|not signed in|login required|unauthorized|authentication", re.I)
@@ -117,7 +117,7 @@ def harness_wrapper():
 
 
 def allowed_env_name(name, extra=()):
-    if name in IDENTITY_VARS or name.startswith("DMACS_") or name in ("OLDPWD", "SSH_AUTH_SOCK"):
+    if name in IDENTITY_VARS or name in ("OLDPWD", "SSH_AUTH_SOCK"):
         return False
     if name in ALLOW_ENV or name.startswith(ALLOW_ENV_PREFIXES + pass_env_prefixes()):
         return True

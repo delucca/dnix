@@ -137,7 +137,7 @@ class Env(object):
 
     def env(self):
         e = dict(os.environ, PATH=self.bin, HOME=self.home, PYTHONDONTWRITEBYTECODE="1", CLAUDECODE="1", CLAUDE_CODE_ENTRYPOINT="cli",
-                 DMACS_SOCKET="x", GIT_CONFIG_GLOBAL="/dev/null", SOPS_AGE_KEY_CMD="cat key", VOYAGE_API_KEY="v",
+                 GIT_CONFIG_GLOBAL="/dev/null", SOPS_AGE_KEY_CMD="cat key", VOYAGE_API_KEY="v",
                  ANTHROPIC_API_KEY="a", OLDPWD=self.repo, PWD=self.repo)
         e.pop("REVIEW_CROSS_AUDIT", None)
         cfg = {"log": self.log, "real": self.real}
@@ -239,7 +239,6 @@ class Run(unittest.TestCase):
         for c in e.calls():
             self.assertNotIn("CLAUDECODE", c["env"])
             self.assertNotIn("CLAUDE_CODE_ENTRYPOINT", c["env"])
-            self.assertFalse([k for k in c["env"] if k.startswith("DMACS_")])
             self.assertIn(os.path.realpath(e.out), os.path.realpath(c["cwd"]))
             self.assertTrue(c["cwd"].endswith("/bundle"))
             self.assertNotIn(e.repo, " ".join(c["argv"]))
@@ -471,6 +470,21 @@ class Hardening(unittest.TestCase):
         e.extra["MY_VAR"] = "1"
         e.run("codex", ["--untrusted"])
         self.assertNotIn("MY_VAR", e.calls()[0]["env"])
+
+    def test_the_deny_rules_hold_against_every_way_in(self):
+        e = Env()
+        os.makedirs(os.path.join(e.home, ".config", "ai", "settings"))
+        with open(os.path.join(e.home, ".config", "ai", "settings", "review.json"), "w") as fh:
+            json.dump({"passEnvPrefixes": ["CLAUDE_", "OLDPWD", "SSH_", "MY_"]}, fh)
+        e.extra["CROSS_AUDIT_PASS_ENV"] = "OTHER_SECRET,OTHER_TOKEN,OTHER_KEY_CMD,OTHER_VAR"
+        e.extra.update(CLAUDE_CODE_SESSION_ID="s", CLAUDE_PID="1", OLDPWD="/elsewhere", SSH_AUTH_SOCK="/tmp/sock", MY_VAR="1",
+                       OTHER_SECRET="x", OTHER_TOKEN="x", OTHER_KEY_CMD="x", OTHER_VAR="1")
+        e.run("claude")
+        for c in e.calls():
+            self.assertIn("MY_VAR", c["env"])
+            self.assertIn("OTHER_VAR", c["env"])
+            for refused in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "OLDPWD", "SSH_AUTH_SOCK", "OTHER_SECRET", "OTHER_TOKEN", "OTHER_KEY_CMD"):
+                self.assertNotIn(refused, c["env"])
 
     def test_a_single_auditor_still_gets_its_own_clone_copy(self):
         e = Env()
