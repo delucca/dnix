@@ -45,7 +45,7 @@ class Fake:
     """Stands in for agent-browser. `replies` maps the start of a command to its JSON data, or to (exit code, stderr)."""
 
     def __init__(self, **replies):
-        self.replies = {"session list": {"sessions": []}, **{k.replace("_", " "): v for k, v in replies.items()}}
+        self.replies = {"session list": {"sessions": []}, "dialog status": {"hasDialog": False}, **{k.replace("_", " "): v for k, v in replies.items()}}
         self.calls, self.commands = [], []
 
     def __call__(self, command, **_):
@@ -62,6 +62,8 @@ class Fake:
             self.state = Path(rest[2])
             self.state.write_text("secret")
         reply = next((v for k, v in self.replies.items() if line.startswith(k)), {})
+        if isinstance(reply, list):
+            reply = reply.pop(0) if len(reply) > 1 else reply[0]
         if isinstance(reply, tuple):
             return subprocess.CompletedProcess(command, reply[0], "", reply[1])
         return subprocess.CompletedProcess(command, 0, json.dumps({"success": True, "data": reply}) if "--json" in rest else "ok\n", "")
@@ -269,7 +271,7 @@ class UseBrowserTest(unittest.TestCase):
 
     def test_refuses_flags_that_would_reach_another_browser(self):
         for argv in (["--profile", "Default", "open", "http://a/"], ["open", "http://a/", "--auto-connect"],
-                     ["open", "http://a/", "--engine=chrome"], ["connect", "9222"], ["close", "--all"],
+                     ["open", "http://a/", "--engine=chrome"], ["connect", "9222"], ["close", "--all"], ["click", "#a", "--yes"], ["click", "#a", "--yes=1"],
                      ["--safari", "--chrome", "open", "http://a/"], ["open", "http://a/", "--restore", "signed-in"]):
             fake = Fake()
             self.assertEqual(run(fake, *argv)[0], 2, argv)
@@ -309,44 +311,101 @@ class UseBrowserTest(unittest.TestCase):
         code, _, err = run(fake, "click", "#delete")
         self.assertEqual(code, 3)
         self.assertIn("Delete?", err)
-        
+
     def test_yes_is_an_error_on_every_lane(self):
         for flags in ([], ["--signed-in"], ["--chrome"], ["--signed-in", "--chrome"], ["--safari"]):
-            fake = Fake()
-            self.assertEqual((run(fake, *flags, "--yes", "click", "#a")[0], fake.calls), (2, []), flags)
+            for argv in (["--yes", "click", "#a"], ["--yes=1", "click", "#a"], ["click", "#a", "--yes"], ["batch", "click #a --yes"]):
+                if flags == ["--safari"] and argv[0] == "batch":
+                    continue
+                fake = Fake()
+                self.assertEqual((run(fake, *flags, *argv)[0], fake.calls), (2, []), (flags, argv))
 
     def test_nothing_arms_approval(self):
-        for flags in ([], ["--chrome"]):
+        for flags in ([], ["--chrome"], ["--signed-in", "--chrome"]):
             fake = Fake()
             run(fake, *flags, "click", "#delete")
-            self.assertFalse([s for s in fake.sent("light") + fake.sent("chrome") if "__useBrowserYes" in s])
+            self.assertFalse([c for c in fake.commands if any("__useBrowserYes" in a for a in c)])
         self.assertNotIn("__useBrowserYes", (SCRIPT.parent / "lightpanda-init.js").read_text())
 
-    def test_a_chrome_box_opened_by_a_command_is_dismissed_and_fails(self):
-        fake = Fake(dialog_status={"hasDialog": True, "message": "Delete?"})
-        code, _, err = run(fake, "--chrome", "click", "#delete")
-        self.assertEqual(code, 3)
-        self.assertIn("Delete?", err)
-        self.assertIn("Ask the user", err)
+    def test_a_chrome_box_raised_by_a_command_is_dismissed_never_accepted(self):
+        for flags, lane in (("--chrome",), "chrome"), (("--signed-in", "--chrome"), "debug"):
+            boxes = [{"hasDialog": False}, {"hasDialog": True, "message": "Delete?"}]
+            fake = Fake(dialog_status=boxes)
+            code, _, err = run(fake, *flags, "click", "#delete")
+            self.assertEqual(code, 3, flags)
+            self.assertIn("Delete?", err)
+            self.assertIn("Ask the user", err)
+            self.assertEqual(fake.sent(lane).count("dialog dismiss"), 1)
+            self.assertFalse([s for s in fake.sent(lane) if "accept" in s])
+
+    def test_a_box_that_was_already_open_is_left_alone(self):
+        for flags in (["--chrome"], ["--signed-in", "--chrome"]):
+            fake = Fake(dialog_status={"hasDialog": True, "message": "Mine"})
+            code, _, err = run(fake, *flags, "click", "#a")
+            self.assertEqual(code, 3, flags)
+            self.assertIn("Mine", err)
+            self.assertFalse([c for c in fake.commands if "click" in c or "dismiss" in c])
+
+    def test_explicit_dialog_commands_run_as_asked(self):
+        for flags, lane in (("--chrome",), "chrome"), (("--signed-in", "--chrome"), "debug"):
+            for verb in ("status", "dismiss"):
+                fake = Fake(dialog_status={"hasDialog": True, "message": "Mine"})
+                self.assertEqual(run(fake, *flags, "dialog", verb)[0], 0, (flags, verb))
+                self.assertEqual([s for s in fake.sent(lane) if s.startswith("dialog")], [f"dialog {verb}"], (flags, verb))
+
+    def test_an_unreadable_box_status_stops_without_dismissing(self):
+        for reply in ((1, "boom"), {}, {"hasDialog": "true"}, {"hasDialog": None}):
+            for sequence in ([reply], [{"hasDialog": False}, reply]):
+                fake = Fake(dialog_status=sequence)
+                code, _, _ = run(fake, "--chrome", "click", "#a")
+                self.assertEqual(code, 1, (reply, sequence))
+                self.assertFalse([s for s in fake.sent("chrome") if "dismiss" in s or "accept" in s])
+
+    def test_a_tab_rebound_around_the_box_check_is_not_dismissed(self):
+        run(Fake(), "--signed-in", "--chrome", "open", "http://a/")
+
+        class AfterStatus(Rebinding):
+            statuses = 0
+
+            def __call__(self, command, **kw):
+                done = super().__call__(command, **kw)
+                if command[0] == "agent-browser" and self.calls[-1][1][:2] == ["dialog", "status"]:
+                    self.statuses += 1
+                    if self.statuses == self.at:
+                        self.bind(command[2], "users")
+                return done
+
+        for at in (1, 2):
+            self.chrome.tabs = {"users": None}
+            fake = AfterStatus()
+            fake.at = at
+            run(fake, "--signed-in", "--chrome", "open", "http://a/")
+            fake.statuses, fake.calls = 0, []
+            fake.replies["dialog status"] = [{"hasDialog": False}, {"hasDialog": True, "message": "Mine"}]
+            code, _, _ = run(fake, "--signed-in", "--chrome", "click", "#a")
+            self.assertEqual(code, 1, at)
+            self.assertFalse([s for s in fake.sent("debug") if "dismiss" in s], at)
+            self.assertEqual(fake.acted_on("users"), [], at)
+
+    def test_switch_dismisses_a_box_raised_while_opening_the_page(self):
+        fake = Fake(get_url={"url": "http://a/b"}, dialog_status={"hasDialog": True, "message": "Hi"})
+        self.assertEqual(run(fake, "switch")[0], 3)
         self.assertIn("dialog dismiss", fake.sent("chrome"))
-        self.assertNotIn("dialog accept", fake.sent("chrome"))
+        self.assertNotIn("close", fake.sent("light"))
 
-    def test_no_box_in_chrome_is_no_failure(self):
-        fake = Fake(dialog_status={"hasDialog": False})
-        self.assertEqual(run(fake, "--chrome", "click", "#delete")[0], 0)
-        self.assertNotIn("dialog dismiss", fake.sent("chrome"))
-
-    def test_lightpanda_blocks_confirm_and_prompt_without_any_flag(self):
-        init = (SCRIPT.parent / "lightpanda-init.js").read_text()
-        self.assertIn('block("confirm", message)', init)
-        self.assertIn('block("prompt", message)', init)
-        self.assertNotIn("return true", init)
+    def test_lightpanda_handlers_block_every_time(self):
+        script = "const w = {top: null}; w.top = w; globalThis.window = w; globalThis.document = {};\n" + \
+            (SCRIPT.parent / "lightpanda-init.js").read_text() + \
+            "\nconst out = []; for (const k of ['confirm', 'prompt']) { try { w[k]('Q'); out.push('returned'); } catch (e) { out.push(e.message); } }\n" \
+            "out.push(w.__useBrowserBlocked); console.log(JSON.stringify(out));"
+        done = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(done.stdout), ["use-browser blocked a confirm box: Q", "use-browser blocked a prompt box: Q", "prompt: Q"])
 
     def test_switch_moves_the_page_and_leaves_no_state_file(self):
         fake = Fake(get_url={"url": "http://a/b"})
         self.assertEqual(run(fake, "switch")[0], 0)
-        self.assertEqual([s.split()[0] for s in fake.sent("chrome")], ["open", "state", "open"])
-        self.assertEqual(fake.sent("chrome")[-1], "open http://a/b")
+        self.assertEqual([s.split()[0] for s in fake.sent("chrome")], ["open", "state", "open", "dialog"])
+        self.assertEqual(fake.sent("chrome")[-2:], ["open http://a/b", "dialog status --json"])
         self.assertEqual(fake.sent("light")[-1], "close")
         self.assertFalse(fake.state.exists())
 
@@ -360,7 +419,7 @@ class UseBrowserTest(unittest.TestCase):
         fake = Fake()
         for command in (["open", "http://a/"], ["open", "http://b/"], ["click", "@e1"]):
             self.assertEqual(run(fake, "--signed-in", "--chrome", *command)[0], 0)
-        self.assertEqual(fake.sent("debug"), ["close", "tab keep live", "open http://a/", "dialog status --json", "open http://b/", "dialog status --json", "click @e1", "dialog status --json"])
+        self.assertEqual(fake.sent("debug"), ["close", "tab keep live", "dialog status --json", "open http://a/", "dialog status --json", "dialog status --json", "open http://b/", "dialog status --json", "dialog status --json", "click @e1", "dialog status --json"])
         self.assertEqual(self.chrome.tabs, {"users": None, "made1": None})
         self.assertEqual(self.chrome.where, [{"background": True}])
         binding = json.loads(next(ub.SOCKETS.glob("*.target")).read_text())
@@ -477,7 +536,7 @@ class UseBrowserTest(unittest.TestCase):
             (code, _, _), fake, _, _ = self.linux("--signed-in", "--chrome", "open", "http://a/", env=env)
             self.assertEqual(code, 0)
             self.assertTrue(all(c[3:6] == ["--cdp", "9222", "--pin-tab"] for c in fake.commands))
-            self.assertEqual(fake.sent("debug"), ["tab keep live", "open http://a/", "dialog status --json"])
+            self.assertEqual(fake.sent("debug"), ["tab keep live", "dialog status --json", "open http://a/", "dialog status --json"])
             self.assertTrue(asked and all(s.endswith("-debug") for s in asked))
             asked.clear()
             (code, _, _), fake, _, _ = self.linux("--signed-in", "--chrome", "close", env=env)

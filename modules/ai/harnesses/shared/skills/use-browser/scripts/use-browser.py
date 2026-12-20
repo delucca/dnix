@@ -87,6 +87,7 @@ TURN_WAIT = 60
 BUSY = "another command is using this browser. Try again when it ends."
 BUSY_SIGNED = "another command is using the user's sign-ins right now. Try again when it ends."
 HUNG = "tab is not responding"
+NO_YES = "--yes does not exist. A confirmation box is the user's to answer."
 NOT_OURS = "the tab this session was bound to is not one it opened, so nothing was done in it. Open the page again with `open`."
 # Read as the caller wrote the word, so `key` and `goto` keep the take-back they had.
 CAN_ASK = POINTER | {"open", "goto", "navigate", "press", "select", "fill", "type", "find", "eval", "batch", "reload", "keyboard", "mouse"}
@@ -140,6 +141,8 @@ def read_command(tokens, item=False):
         elif i > cut:
             operands.append(token)
             places.append(i)
+        elif flag == "--yes":
+            fail(NO_YES)
         elif flag in OWN_FLAGS:
             fail(f"put {flag} before the command.")
         elif name == "wait" and token == "--state":
@@ -483,7 +486,7 @@ def run_light(browser, command):
         fail(f"Lightpanda cannot do that click. Use a ref from `snapshot -i`; inside an iframe, {way_out(browser.lane, 'do it')}.", 1)
     blocked = browser.ask("eval", TAKE_BLOCKED_JS).get("result") if command.tokens[0] in CAN_ASK else ""
     if blocked:
-        fail(f"the page asked [{blocked}] and nothing was confirmed. To answer it, {way_out(browser.lane, 'do it')}.", 3)
+        fail(f"the page asked [{blocked}] and nothing was confirmed. Ask the user to do that action by hand.", 3)
     return done.returncode
 
 
@@ -599,10 +602,46 @@ class SignedTab:
         return code
 
 
+def box_open(browser, tab=None):
+    """The message of the box the page has open, or None. A reply that is not plainly "open" or "none" ends the command."""
+    if tab:
+        tab.guard()
+    done = browser.run("dialog", "status", "--json", capture=True, stdin=subprocess.DEVNULL)
+    try:
+        reply = json.loads(done.stdout)
+        data = reply["data"]
+        known = done.returncode == 0 and reply["success"] is True and isinstance(data["hasDialog"], bool)
+    except (ValueError, KeyError, TypeError):
+        known = False
+    if not known:
+        fail("could not tell whether the page has a confirmation box open, so nothing was done.", 1)
+    return (data.get("message") or "") if data["hasDialog"] else None
+
+
+def refuse_open_box(browser, tab=None):
+    """Called before a command: a box already open is the user's, so it is left as it is."""
+    message = box_open(browser, tab)
+    if message is not None:
+        fail(f"the page already has a box open [{message}]. It was left as it is. Ask the user to answer it.", 3)
+
+
+def dismiss_new_box(browser, tab=None):
+    """Called after a command: a box open now was raised by it, and is answered no."""
+    message = box_open(browser, tab)
+    if message is not None:
+        if tab:
+            tab.guard()
+        browser.must("dialog", "dismiss")
+        fail(f"the page asked [{message}] and it was dismissed, nothing was confirmed. Ask the user to click it in their own browser.", 3)
+
+
 def run_chrome(browser, command):
+    checked = command.name != "dialog"
     if browser.lane == "debug":
         tab = SignedTab(browser)
         tab.ready(command)
+        if checked:
+            refuse_open_box(browser, tab)
         done = tab.act(*command.tokens, capture=True, input=command.input)
         sys.stdout.write(done.stdout)
         sys.stderr.write(done.stderr)
@@ -614,12 +653,12 @@ def run_chrome(browser, command):
             done = tab.act(*command.tokens, input=command.input)
         code = done.returncode
     else:
+        tab = None
+        if checked:
+            refuse_open_box(browser)
         code = browser.run(*command.tokens, input=command.input).returncode
-    box = browser.ask("dialog", "status")
-    if box.get("hasDialog"):
-        browser.must("dialog", "dismiss")
-        fail(f"the page asked [{box.get('message')}] and it was dismissed, nothing was confirmed. "
-             "Ask the user to click it in their own browser.", 3)
+    if checked:
+        dismiss_new_box(browser, tab)
     return code
 
 
@@ -637,6 +676,7 @@ def switch(agent):
             chrome.must("open")
             chrome.must("state", "load", state)
             chrome.must("open", url)
+            dismiss_new_box(chrome)
         light.run("close", capture=True)
     print(f"{url} is now in headless Chrome. Put --chrome on every command from here; text typed but not sent is gone.")
     return 0
@@ -785,10 +825,12 @@ def main():
             agent = args.pop(0) if args else fail("--agent needs a name.")
         else:
             picked.add(flag)
-    if args and args[0] == "--yes":
-        fail("--yes does not exist. A confirmation box is the user's to answer.")
+    if args and args[0].split("=", 1)[0] == "--yes":
+        fail(NO_YES)
     lane = LANES.get(frozenset(picked)) or fail("--safari goes alone.")
     if lane == "safari" and args:
+        if any(t.split("=", 1)[0] == "--yes" for t in args[:args.index("--") if "--" in args else None]):
+            fail(NO_YES)
         command = [SAFARI_NAMES.get(args[0], args[0]), *args[1:]]
         sys.exit(subprocess.run([sys.executable, str(HERE / "safari.py"), *command]).returncode)
     if not args or args[0] in ("-h", "--help"):
