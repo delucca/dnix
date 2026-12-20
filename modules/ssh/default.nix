@@ -33,47 +33,75 @@ in
 {
   options.dnix.ssh = {
     enable = lib.mkEnableOption "the ssh config";
-    tailnet = lib.mkOption { type = lib.types.str; };
+    tailnet = lib.mkOption {
+      type = lib.types.str;
+      description = "Tailnet domain, such as `example.ts.net`, that completes each Tailscale host name.";
+    };
     identityFile = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
+      description = "Private key the guest aliases use; with null no guest alias is rendered.";
     };
     agentSocket = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
+      description = "Path of the ssh agent socket, set as `IdentityAgent` and as the session's `SSH_AUTH_SOCK`; none when null.";
     };
     githubOver443 = lib.mkEnableOption "GitHub through ssh.github.com:443";
     hosts = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
-          tailscale = lib.mkOption { type = lib.types.str; };
-          lan = lib.mkOption { type = lib.types.str; };
-          user = lib.mkOption { type = lib.types.str; };
+          tailscale = lib.mkOption {
+            type = lib.types.str;
+            description = "Tailscale name of the machine, before the tailnet domain.";
+          };
+          lan = lib.mkOption {
+            type = lib.types.str;
+            description = "Address on the local network, used when its port 22 answers with an SSH banner.";
+          };
+          user = lib.mkOption {
+            type = lib.types.str;
+            description = "Account the alias logs in to on the machine.";
+          };
           mux = lib.mkOption {
             type = lib.types.bool;
             default = true;
+            description = "Whether connections share one multiplexed, kept-alive master connection.";
           };
           forwardAgent = lib.mkOption {
             type = lib.types.bool;
             default = false;
+            description = "Whether the ssh agent is forwarded to the machine.";
           };
           forwards = lib.mkOption {
             type = lib.types.listOf lib.types.str;
             default = [ ];
+            description = "Local port forwards, each in `LocalForward` syntax.";
           };
         };
       });
       default = { };
+      description = "Machines reachable on the LAN or over Tailscale, by alias.";
     };
     guests = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
-          tailscale = lib.mkOption { type = lib.types.str; };
-          service = lib.mkOption { type = lib.types.str; };
-          admin = lib.mkOption { type = lib.types.str; };
+          tailscale = lib.mkOption {
+            type = lib.types.str;
+            description = "Tailscale name of the guest, before the tailnet domain.";
+          };
+          service = lib.mkOption {
+            type = lib.types.str;
+            description = "User the alias itself logs in as.";
+          };
+          admin = lib.mkOption {
+            type = lib.types.str;
+            description = "User the `-admin` alias logs in as.";
+          };
         };
       });
       default = { };
+      description = "Tailnet-only guests, each with an alias for its service user and one for its admin user.";
     };
   };
 

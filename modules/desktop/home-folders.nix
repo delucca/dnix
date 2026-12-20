@@ -10,14 +10,17 @@ in
     create = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
+      description = "Folders, relative to the home directory, that activation creates.";
     };
     hidden = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
+      description = "Folders, relative to the home directory, that are hidden in Finder when they exist.";
     };
     icloudLinks = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
+      description = "Names that become links in the home directory to the folder of the same name in iCloud Drive, made only when that folder exists and nothing is in the way; otherwise the link is left alone with a warning.";
     };
   };
 

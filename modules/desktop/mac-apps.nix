@@ -9,6 +9,7 @@ in
   options.dnix.macApps.apps = lib.mkOption {
     type = lib.types.listOf lib.types.package;
     default = [ ];
+    description = "Packages whose `.app` bundles are copied into `/Applications` on a Mac with `dnix.desktop.enable`.";
   };
 
   config = lib.mkIf (config.dnix.desktop.enable && pkgs.stdenv.hostPlatform.isDarwin && cfg.apps != [ ]) {

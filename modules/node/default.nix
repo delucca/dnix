@@ -155,66 +155,107 @@ let
 in
 {
   options.dnix.node = {
-    ssh = mkOption { type = types.str; };
-    sudoPasswordRef = mkOption { type = types.str; };
+    ssh = mkOption {
+      type = types.str;
+      description = "SSH destination of the node, such as `root@example-node`; for the consumer's deployment tooling.";
+    };
+    sudoPasswordRef = mkOption {
+      type = types.str;
+      description = "Reference to the node's sudo password; the consumer's deployment tooling resolves it.";
+    };
 
-    area = mkOption { type = types.str; };
+    area = mkOption {
+      type = types.str;
+      description = "Area suggested to Home Assistant for the node's devices.";
+    };
 
     backup = {
       disk = mkOption {
         type = types.nullOr (types.submodule {
           options = {
-            uuid = mkOption { type = types.str; };
-            mount = mkOption { type = types.str; };
-            storage = mkOption { type = types.str; };
+            uuid = mkOption {
+              type = types.str;
+              description = "Filesystem UUID of the backup disk; its appearance starts the mount unit.";
+            };
+            mount = mkOption {
+              type = types.str;
+              description = "Where the disk is mounted; the consumer supplies the matching systemd mount unit.";
+            };
+            storage = mkOption {
+              type = types.str;
+              description = "Id of the Proxmox storage that points at the disk.";
+            };
           };
         });
         default = null;
+        description = "The external backup disk, or null when the node has none.";
       };
       localStorage = mkOption {
         type = types.str;
         default = "local";
+        description = "Id of the Proxmox storage that holds the node's local backups.";
       };
       observability = {
         enable = mkEnableOption "the backup sensors in Home Assistant";
         expireAfter = mkOption {
           type = types.ints.positive;
           default = 108000;
+          description = "Seconds without an update before the external backup's `last_run` sensor becomes unavailable.";
         };
       };
       hooks = mkOption {
         type = types.listOf types.package;
         default = [ ];
+        description = "Extra vzdump hook programs, run by the dispatcher after the module's own.";
       };
       offsite = mkOption {
         type = types.attrsOf (types.submodule {
           options = {
-            vmid = mkOption { type = types.ints.positive; };
-            remote = mkOption { type = types.str; };
-            rcloneConfig = mkOption { type = types.str; };
+            vmid = mkOption {
+              type = types.ints.positive;
+              description = "Id of the guest whose backup is copied.";
+            };
+            remote = mkOption {
+              type = types.str;
+              description = "Name of the rclone crypt remote the archive and log are copied to.";
+            };
+            rcloneConfig = mkOption {
+              type = types.str;
+              description = "Path of the rclone configuration file on the node, which the consumer provisions.";
+            };
             storage = mkOption {
               type = types.str;
               default = disk.storage;
               defaultText = lib.literalExpression "config.dnix.node.backup.disk.storage";
+              description = "Id of the Proxmox storage whose backup job ships offsite.";
             };
-            weekday = mkOption { type = types.ints.between 1 7; };
+            weekday = mkOption {
+              type = types.ints.between 1 7;
+              description = "ISO weekday, 1 for Monday to 7 for Sunday, on which the copy ships.";
+            };
           };
         });
         default = { };
+        description = "Offsite copies of single guests' backups, by name.";
       };
     };
 
     health = {
       enable = mkEnableOption "the NIC hang and heartbeat sensors in Home Assistant";
-      nic = mkOption { type = types.str; };
+      nic = mkOption {
+        type = types.str;
+        description = "Name of the network interface the health status is labelled with; it does not filter the hang count.";
+      };
       expireAfter = mkOption {
         type = types.ints.positive;
         default = 1200;
+        description = "Seconds after which the heartbeat and storage sensors with no update show as unavailable.";
       };
       thinPool = mkOption {
         type = types.nullOr types.str;
         default = null;
         example = "pve/data";
+        description = "LVM thin pool whose data and metadata use is published in percent; none when null.";
       };
     };
 
@@ -223,6 +264,7 @@ in
       calendar = mkOption {
         type = types.str;
         default = "Mon 02:00";
+        description = "Systemd calendar expression of the trim run.";
       };
     };
 
@@ -231,10 +273,12 @@ in
       nic = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = "Network interface whose runtime power management is pinned on after autotuning; none when null.";
       };
       diskUuid = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = "Filesystem UUID of a USB backup disk whose runtime power management is pinned on and whose autosuspend is turned off; none when null.";
       };
     };
 
@@ -243,10 +287,12 @@ in
       minutes = mkOption {
         type = types.ints.positive;
         default = 15;
+        description = "Minutes with nothing in use before the node powers off.";
       };
       containers = mkOption {
         type = types.listOf types.ints.positive;
         default = [ ];
+        description = "Ids of containers that do not keep the node awake while running, unless one has a login session or a nix-daemon client.";
       };
     };
 
@@ -254,13 +300,18 @@ in
       vms = mkOption {
         type = types.listOf types.ints.positive;
         default = [ ];
+        description = "Ids of the VMs that take turns holding the GPU.";
       };
-      hostpci = mkOption { type = types.str; };
+      hostpci = mkOption {
+        type = types.str;
+        description = "Value of the `hostpci0` entry that gives a VM the GPU.";
+      };
     };
 
     modprobe = mkOption {
       type = types.attrsOf types.lines;
       default = { };
+      description = "Contents of `/etc/modprobe.d/NAME.conf` files, by name.";
     };
   };
 

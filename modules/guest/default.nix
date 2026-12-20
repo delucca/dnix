@@ -7,45 +7,62 @@ in
   imports = [ "${modulesPath}/virtualisation/proxmox-lxc.nix" ];
 
   options.dnix.guest = {
-    node = lib.mkOption { type = lib.types.str; };
-    vmid = lib.mkOption { type = lib.types.int; };
+    node = lib.mkOption {
+      type = lib.types.str;
+      description = "Name of the Proxmox node the container runs on. Held for the consumer's deploy tooling; dnix reads none of it.";
+    };
+    vmid = lib.mkOption {
+      type = lib.types.int;
+      description = "Id the container has in Proxmox. Held for the consumer's deploy tooling; dnix reads none of it.";
+    };
     cores = lib.mkOption {
       type = lib.types.int;
       default = 1;
+      description = "Number of CPU cores the container gets. Held for the consumer's deploy tooling; dnix reads none of it.";
     };
     memory = lib.mkOption {
       type = lib.types.int;
       default = 1024;
+      description = "Memory of the container. Held for the consumer's deploy tooling; dnix reads none of it.";
     };
     swap = lib.mkOption {
       type = lib.types.int;
       default = 512;
+      description = "Swap of the container. Held for the consumer's deploy tooling; dnix reads none of it.";
     };
     rootfs = lib.mkOption {
       type = lib.types.str;
       default = "local-lvm:8";
+      description = "Storage and size of the container's root volume. Held for the consumer's deploy tooling; dnix reads none of it.";
     };
     mounts = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
+      description = "Extra mount points of the container. Held for the consumer's deploy tooling; dnix reads none of it.";
     };
     devices = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
+      description = "Host devices passed through to the container. Held for the consumer's deploy tooling; dnix reads none of it.";
     };
     idmap = lib.mkOption {
       type = lib.types.listOf (lib.types.strMatching "[ug] [0-9]+ [0-9]+ [0-9]+");
       default = [ ];
       description = "Extra `lxc.idmap` values, such as `u 65536 400000 65536`, added to the map the node gives a container by default.";
     };
-    hwaddr = lib.mkOption { type = lib.types.str; };
+    hwaddr = lib.mkOption {
+      type = lib.types.str;
+      description = "MAC address of the container's `eth0`. Held for the consumer's deploy tooling; dnix reads none of it.";
+    };
     description = lib.mkOption {
       type = lib.types.str;
       default = "";
+      description = "Text shown as the container's description in Proxmox. Held for the consumer's deploy tooling; dnix reads none of it.";
     };
     adminUser = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
+      description = "Name of a normal user in `wheel` with passwordless sudo and the authorized keys; none when null.";
     };
     workUser = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
@@ -55,6 +72,7 @@ in
     authorizedKeyFiles = lib.mkOption {
       type = lib.types.listOf lib.types.path;
       default = [ ];
+      description = "Public key files that may log in as root and as the admin and work users.";
     };
   };
 

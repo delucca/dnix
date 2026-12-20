@@ -26,30 +26,45 @@ in
     op.package = lib.mkPackageOption pkgs "_1password-cli" { };
     profiles = lib.mkOption {
       default = { };
+      description = "Profiles rendered into `~/.aws/config`, by name; `default` becomes the default profile.";
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
-          region = lib.mkOption { type = lib.types.str; };
+          region = lib.mkOption {
+            type = lib.types.str;
+            description = "Region the AWS CLI and SDKs use for the profile.";
+          };
           output = lib.mkOption {
             type = lib.types.str;
             default = "json";
+            description = "Output format of the AWS CLI.";
           };
           credentialProcess = lib.mkOption {
             type = lib.types.nullOr lib.types.str;
             default = null;
+            description = "Command that prints AWS credential-process JSON; exclusive with `op`.";
           };
           op = lib.mkOption {
             default = null;
+            description = "1Password item that holds the access key, read when the CLI or an SDK needs it; exclusive with `credentialProcess`.";
             type = lib.types.nullOr (lib.types.submodule {
               options = {
-                vault = lib.mkOption { type = lib.types.str; };
-                item = lib.mkOption { type = lib.types.str; };
+                vault = lib.mkOption {
+                  type = lib.types.str;
+                  description = "1Password vault to read the access key from.";
+                };
+                item = lib.mkOption {
+                  type = lib.types.str;
+                  description = "1Password item in that vault to read the access key from.";
+                };
                 fields.accessKeyId = lib.mkOption {
                   type = lib.types.str;
                   default = "access key";
+                  description = "Label of the item's field that holds the access key id.";
                 };
                 fields.secretAccessKey = lib.mkOption {
                   type = lib.types.str;
                   default = "secret access key";
+                  description = "Label of the item's field that holds the secret access key.";
                 };
               };
             });
@@ -57,6 +72,7 @@ in
           settings = lib.mkOption {
             type = lib.types.attrsOf (lib.types.oneOf [ lib.types.str lib.types.int lib.types.bool ]);
             default = { };
+            description = "Further keys of the profile section; they override the generated ones.";
           };
         };
       });

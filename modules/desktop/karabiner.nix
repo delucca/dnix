@@ -65,14 +65,17 @@ in
     keyboardType = lib.mkOption {
       type = lib.types.enum [ "ansi" "iso" "jis" ];
       default = "ansi";
+      description = "Physical keyboard layout Karabiner's virtual keyboard uses.";
     };
     arrows = lib.mkOption {
       type = lib.types.attrsOf (lib.types.enum [ "up_arrow" "down_arrow" "left_arrow" "right_arrow" ]);
       default = { w = "up_arrow"; a = "left_arrow"; s = "down_arrow"; d = "right_arrow"; };
+      description = "Keys that send a plain arrow while the layer is held, by key code.";
     };
     bindings = lib.mkOption {
       type = lib.types.attrsOf (lib.types.listOf (lib.types.attrsOf lib.types.anything));
       default = { };
+      description = "Keys that send these Karabiner `to` events while the layer is held, by key code.";
     };
   };
 
