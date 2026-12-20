@@ -26,6 +26,7 @@ let
   protected = guest { protectLogin = { enable = true; writable = [ "~/Developer" ]; }; };
   reads = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; }; };
   explicit = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; }; secrets.readCommand = [ "my" "read" ]; };
+  shadowed = guest { skills.use-context7.enable = true; instructionDirs = [ ./instructions ]; };
   writes = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; write = true; }; };
   worker = guest { linearWorker = { enable = true; settings.permissionMode = "auto"; instructions = ../README.md; }; };
   home = c: c.home-manager.users.worker;
@@ -81,6 +82,10 @@ let
     "an explicit read command wins over op-agent's and is the one secrets.json holds" =
       (home explicit).dnix.ai.secrets.readCommand == [ "my" "read" ]
       && (home explicit).home.file.".config/ai/secrets.json".source.value == builtins.toJSON { readCommand = [ "my" "read" ]; };
+    "dependency-sources renders at order 55 from the shipped file, and a same-named file in instructionDirs is dropped" =
+      (home shadowed).dnix.ai.instructions.dependency-sources.order == 55
+      && lib.hasInfix (builtins.readFile ../shared/instructions/55-dependency-sources.md) (home shadowed).dnix.ai.instructionsText
+      && !(lib.hasInfix (builtins.readFile ./instructions/56-dependency-sources.md) (home shadowed).dnix.ai.instructionsText);
     "the SECRETS instruction names the vault" = !(lib.hasInfix "@vault@" (secrets writes));
     "agy's global file is the shared instructions alone by default" =
       agyFile open == (home open).dnix.ai.instructionsText;

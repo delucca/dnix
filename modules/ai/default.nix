@@ -184,13 +184,7 @@ in
 
     dnix.ai.instructions = lib.mkMerge [
       (lib.listToAttrs (lib.concatMap sectionsOf ([ ./shared/instructions ] ++ cfg.instructionDirs)))
-      {
-        dependency-sources = {
-          enable = lib.mkDefault cfg.skills.use-context7.enable;
-          order = 55;
-          source = ./dependency-sources.md;
-        };
-      }
+      { dependency-sources.enable = lib.mkDefault cfg.skills.use-context7.enable; }
     ];
     dnix.ai.instructionsText = lib.concatMapStrings (s: s.text) (lib.sortOn (s: s.order) (lib.attrValues (enabled cfg.instructions)));
 

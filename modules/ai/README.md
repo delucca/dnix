@@ -2,7 +2,7 @@
 
 One set of skills, agents and instructions for Claude Code, Codex and Antigravity CLI (`agy`). The Home Manager module renders each client's files and installs [dsession](launchers/dsession/README.md) for sessions spanning several directories. It can also keep the settings and instructions of [Linear's coding worker](launchers/linear-worker/README.md), and install [dwork](launchers/dwork/README.md), which starts a session from a Linear issue.
 
-The shipped skills live in `shared/skills/`, each with a `SKILL.md` whose front matter says what it is for. The agents live in `shared/agents/` and most instruction sections in `shared/instructions/`. The dependency and secrets sections come from `dependency-sources.md` and `secrets/`.
+The shipped skills live in `shared/skills/`, each with a `SKILL.md` whose front matter says what it is for. The agents live in `shared/agents/` and most instruction sections in `shared/instructions/`. The secrets sections come from `secrets/`.
 
 ## Enable it
 
@@ -43,7 +43,7 @@ Add or override `dnix.ai.skills.<name>` and `dnix.ai.agents.<name>` with `source
 
 Skills with a `secrets.nix` or `requires.nix` are disabled by default. Enable them after supplying their required settings. Secret-reading skills also need `dnix.ai.secrets.readCommand`, or [op-agent](secrets/default.nix); the [credential helper](shared/lib/credential.py) reads references at use time. A skill whose `settings.readCommand` is set reads its own secrets with that command instead, for secrets kept where the shared reader cannot see them. With `opAgent.tokenFile` the SECRETS instruction names op-agent as the only way to a secret, and `opAgent.write` adds how to create and edit items.
 
-Global instructions are ordered sections in `dnix.ai.instructions`, or `NN-name.md` files supplied through `instructionDirs`. Disable a shipped section by its name without the numeric prefix. Client-specific settings and hooks live under `dnix.ai.claude`, `dnix.ai.codex` and `dnix.ai.antigravity`. `dnix.ai.antigravity.extraInstructions` and `dnix.ai.codex.extraInstructions` append text to agy's and Codex's global files, for rules kept above a repository root, which neither reads. To drop the shipped NOTES section, set `dnix.ai.instructions.notes.enable = false`. `dnix.ai.reviewLenses` adds lens briefs for the review skill under `~/.config/ai/review-lenses/`.
+Global instructions are ordered sections in `dnix.ai.instructions`, or `NN-name.md` files supplied through `instructionDirs`. Disable a shipped section by its name without the numeric prefix. A file in `instructionDirs` whose section name matches one in `shared/instructions/` is ignored; replace a shipped section through `dnix.ai.instructions.<name>.text`. Client-specific settings and hooks live under `dnix.ai.claude`, `dnix.ai.codex` and `dnix.ai.antigravity`. `dnix.ai.antigravity.extraInstructions` and `dnix.ai.codex.extraInstructions` append text to agy's and Codex's global files, for rules kept above a repository root, which neither reads. To drop the shipped NOTES section, set `dnix.ai.instructions.notes.enable = false`. `dnix.ai.reviewLenses` adds lens briefs for the review skill under `~/.config/ai/review-lenses/`.
 
 Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live `shared` checkout for skill and helper edits without a switch. Agents are rendered per client and still come from the store. The shared instructions and `docs-researcher` agent expect the consumer to install bilbo separately.
 
