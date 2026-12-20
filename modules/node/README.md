@@ -11,14 +11,11 @@ With [the dnix input available](../../README.md#use-a-module), a minimal module 
 ```nix
 { inputs, ... }: {
   imports = [ inputs.dnix.nixosModules.node ];
-  dnix.node = {
-    ssh = "root@example-node";
-    sudoPasswordRef = "consumer-defined-reference";
-  };
+  dnix.node.trim.enable = true;
 }
 ```
 
-The SSH destination and password reference are metadata for consumer deployment tooling. This repository does not resolve that reference or deploy the node.
+This repository does not deploy the node or hold its SSH destination; the consumer's deployment tooling does.
 See [the option definitions](default.nix) for service settings. Backup sensors and health reporting also need the [observability module](../observability/README.md), broker configuration and `dnix.node.area`.
 
 ## Backups

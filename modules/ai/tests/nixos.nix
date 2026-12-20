@@ -9,9 +9,6 @@ let
       home-manager.nixosModules.home-manager
       {
         dnix.guest = {
-          node = "example-node";
-          vmid = 105;
-          hwaddr = "02:00:00:00:00:01";
           adminUser = "admin";
           workUser = "worker";
         };

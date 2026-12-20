@@ -155,15 +155,6 @@ let
 in
 {
   options.dnix.node = {
-    ssh = mkOption {
-      type = types.str;
-      description = "SSH destination of the node, such as `root@example-node`; for the consumer's deployment tooling.";
-    };
-    sudoPasswordRef = mkOption {
-      type = types.str;
-      description = "Reference to the node's sudo password; the consumer's deployment tooling resolves it.";
-    };
-
     area = mkOption {
       type = types.str;
       description = "Area suggested to Home Assistant for the node's devices.";
