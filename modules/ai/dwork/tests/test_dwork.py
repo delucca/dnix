@@ -23,8 +23,8 @@ LIB = os.path.realpath(sys.argv[2]) if len(sys.argv) > 2 else None
 AGENTS = Path(os.environ.get("DWORK_AGENTS") or Path(__file__).resolve().parents[1] / "AGENTS.md")
 dw = None
 
-# What narya's runner/places.py gives for every name its tests use. Both repos must agree.
-NARYA_NAMES = [
+# What the runner's places module gives for every name its tests use. Both repos must agree.
+RUNNER_NAMES = [
     ("ENG", "ENG"),
     ("Roadmap", "Roadmap"),
     ("ENG-12", "ENG-12"),
@@ -74,7 +74,7 @@ NARYA_NAMES = [
     ("é" * 200, "e" * 60 + "~df20b2"),
 ]
 
-NARYA_PLACES = [
+RUNNER_PLACES = [
     (("ENG", "Roadmap", "ENG-12"), "ENG/Roadmap/ENG-12"),
     (("ENG", None, "ENG-12"), "ENG/no-project/ENG-12"),
     (("ENG", "Casa Nova", "ENG-1"), "ENG/Casa-Nova~04e4b9/ENG-1"),
@@ -247,11 +247,11 @@ class Case(unittest.TestCase):
 
 
 class Places(Case):
-    def test_every_name_of_narya_gives_the_folder_narya_gives(self):
-        for name, folder in NARYA_NAMES:
+    def test_every_name_of_the_runner_gives_the_folder_the_runner_gives(self):
+        for name, folder in RUNNER_NAMES:
             with self.subTest(name=name):
                 self.assertEqual(dw.safe(name), folder)
-        for (team, project, ident), folder in NARYA_PLACES:
+        for (team, project, ident), folder in RUNNER_PLACES:
             with self.subTest(project=project):
                 self.assertEqual(dw.place(self.root, team, project, ident), self.root / folder)
 

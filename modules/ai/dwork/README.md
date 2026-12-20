@@ -71,7 +71,7 @@ dwork checks everything it will use before it makes a folder or posts anything. 
 ## What it does
 
 1. Reads the issue with its comments through the reader, `issue ID --json`. With use-linear, dwork has no sign-in, token or scope of its own.
-2. Makes `<root>/<team key>/<project>/<identifier>/` one part at a time, and stops when a link or a file sits on the way. Each part goes through the same `safe` rule as narya's places, so both give one issue the same folder while `issuesUnder` is empty. An issue without a project goes under `no-project`; a project named `no-project` gets a folder of its own.
+2. Makes `<root>/<team key>/<project>/<identifier>/` one part at a time, and stops when a link or a file sits on the way. Each part goes through the same `safe` rule as the runner's places, so both give one issue the same folder while `issuesUnder` is empty. An issue without a project goes under `no-project`; a project named `no-project` gets a folder of its own.
 3. Reads the project folder's `dirs`: one path a line, `#` starts a comment, `~/` is the home. A line naming no folder is skipped with a warning; more than 20 paths is an error.
 4. Starts or resumes the client, as `launch` says, in the issue's folder through `dsession`, linking the root, the project folder and each folder of `dirs`, in that order.
 
@@ -120,4 +120,4 @@ From the repository root on `aarch64-darwin`:
 nix build .#checks.aarch64-darwin.ai-dwork
 ```
 
-The [tests](tests/test_dwork.py) use stand-ins for the script, `dsession` and the clients, and narya's naming cases as data. The check also evaluates the module with dwork on and off. It is registered in [the AI checks](../tests/default.nix).
+The [tests](tests/test_dwork.py) use stand-ins for the script, `dsession` and the clients, and the runner's naming cases as data. The check also evaluates the module with dwork on and off. It is registered in [the AI checks](../tests/default.nix).
