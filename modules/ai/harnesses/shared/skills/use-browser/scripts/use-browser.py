@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs agent-browser on Lightpanda or Chrome, with or without the user's sign-ins, or drives the user's own Safari.
 
-usage: use-browser.py [--signed-in] [--chrome] [--agent NAME] [--yes] COMMAND [ARG...]
+usage: use-browser.py [--signed-in] [--chrome] [--agent NAME] COMMAND [ARG...]
        use-browser.py --safari COMMAND [ARG...]
 
 Commands of its own:
@@ -43,7 +43,7 @@ LANES = {
     frozenset(): "light", frozenset({"--chrome"}): "chrome", frozenset({"--signed-in"}): "signed",
     frozenset({"--signed-in", "--chrome"}): "debug", frozenset({"--safari"}): "safari",
 }
-OWN_FLAGS = {"--chrome", "--signed-in", "--safari", "--yes", "--agent"}
+OWN_FLAGS = {"--chrome", "--signed-in", "--safari", "--agent"}
 SAFARI_NAMES = {"open": "navigate", "eval": "evaluate", "read": "text"}
 # agent-browser 0.45.0's global flags (flags.rs), which it strips from a command line wherever they stand. Each one but the
 # seven let through leaves the browser this script picked: --profile and --auto-connect reach the user's own Chrome.
@@ -105,7 +105,6 @@ UNMARK_JS = f"document.querySelectorAll('[{MARK}]').forEach((e) => e.removeAttri
 TAKE_BLOCKED_JS = """(() => {
   const blocked = window.top.__useBrowserBlocked || "";
   window.top.__useBrowserBlocked = "";
-  window.top.__useBrowserYes = false;
   return blocked;
 })()"""
 
@@ -469,9 +468,7 @@ def pointer_on_lightpanda(browser, command):
             browser.ask("eval", UNMARK_JS)
 
 
-def run_light(browser, command, yes):
-    if yes:
-        browser.ask("eval", "window.top.__useBrowserYes = true")
+def run_light(browser, command):
     if command.name in POINTER and command.operands:
         done = pointer_on_lightpanda(browser, command)
     else:
@@ -486,8 +483,7 @@ def run_light(browser, command, yes):
         fail(f"Lightpanda cannot do that click. Use a ref from `snapshot -i`; inside an iframe, {way_out(browser.lane, 'do it')}.", 1)
     blocked = browser.ask("eval", TAKE_BLOCKED_JS).get("result") if command.tokens[0] in CAN_ASK else ""
     if blocked:
-        how = "To say yes, repeat that command with --yes. If it is blocked again" if blocked.startswith("confirm") else "To answer it"
-        fail(f"the page asked [{blocked}] and nothing was confirmed. {how}, {way_out(browser.lane, 'do it')}.", 3)
+        fail(f"the page asked [{blocked}] and nothing was confirmed. To answer it, {way_out(browser.lane, 'do it')}.", 3)
     return done.returncode
 
 
@@ -603,7 +599,7 @@ class SignedTab:
         return code
 
 
-def run_chrome(browser, command, yes):
+def run_chrome(browser, command):
     if browser.lane == "debug":
         tab = SignedTab(browser)
         tab.ready(command)
@@ -619,11 +615,11 @@ def run_chrome(browser, command, yes):
         code = done.returncode
     else:
         code = browser.run(*command.tokens, input=command.input).returncode
-    if yes:
-        box = browser.ask("dialog", "status")
-        if box.get("hasDialog"):
-            browser.must("dialog", "accept")
-            print(f"said yes to: {box.get('message')}")
+    box = browser.ask("dialog", "status")
+    if box.get("hasDialog"):
+        browser.must("dialog", "dismiss")
+        fail(f"the page asked [{box.get('message')}] and it was dismissed, nothing was confirmed. "
+             "Ask the user to click it in their own browser.", 3)
     return code
 
 
@@ -763,7 +759,7 @@ def only_listed(lane, command):
     if name == "close" and operands:
         fail(f"`{' '.join(tokens)}`: `close` takes no operand.")
     if name == "dialog" and (lane in ("light", "signed") or operands not in (["status"], ["dismiss"])):
-        fail("`dialog` takes `status` or `dismiss`, in Chrome. Saying yes to a box is `--yes`.")
+        fail("`dialog` takes `status` or `dismiss`, in Chrome. Answering a box is the user's.")
     if lane != "debug":
         return
     if name in ("open", "a11y", "vitals", "record") and (any(map(non_web, operands)) or (name == "open" and operands and not web_page(operands[0]))):
@@ -782,19 +778,17 @@ def only_listed(lane, command):
 
 
 def main():
-    args, picked, agent, yes = sys.argv[1:], set(), "", False
+    args, picked, agent = sys.argv[1:], set(), ""
     while args and args[0] in OWN_FLAGS:
         flag = args.pop(0)
         if flag == "--agent":
             agent = args.pop(0) if args else fail("--agent needs a name.")
-        elif flag == "--yes":
-            yes = True
         else:
             picked.add(flag)
+    if args and args[0] == "--yes":
+        fail("--yes does not exist. A confirmation box is the user's to answer.")
     lane = LANES.get(frozenset(picked)) or fail("--safari goes alone.")
     if lane == "safari" and args:
-        if yes:
-            fail("a question box in Safari is the user's to answer.")
         command = [SAFARI_NAMES.get(args[0], args[0]), *args[1:]]
         sys.exit(subprocess.run([sys.executable, str(HERE / "safari.py"), *command]).returncode)
     if not args or args[0] in ("-h", "--help"):
@@ -846,7 +840,7 @@ def main():
             finally:
                 lock.unlink(missing_ok=True)
             sys.exit(code)
-        sys.exit((run_light if lane in ("light", "signed") else run_chrome)(browser, command, yes))
+        sys.exit((run_light if lane in ("light", "signed") else run_chrome)(browser, command))
 
 
 if __name__ == "__main__":

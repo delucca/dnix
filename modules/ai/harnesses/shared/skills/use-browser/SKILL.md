@@ -61,7 +61,7 @@ The script runs the commands that act on the page and refuses the rest, among th
 
 `agent-browser <command> --help` has the flags and the rest. When a link opens a new tab, read it with `get attr <ref> href` and `open` that: the new tab is out of your reach, and in the debug Chrome it takes the user's screen.
 
-**Confirm boxes.** In Lightpanda the script stops a confirm box, prints its question and exits 3. When the task calls for a yes, repeat the command as `--yes click @e5`. `--yes` answers one box, in Chrome too.
+**Confirm boxes.** An action that raises a confirm box is refused: the script blocks it in Lightpanda, dismisses it in Chrome, prints its question and exits 3. Nothing is confirmed and no flag says yes. Tell the user which click the page asked about, so they do it by hand.
 
 **Several agents at once.** Subagents of one session share its browser. Give each one a name: `--agent checkout open <url>`, and the same name on its later commands. Only one agent at a time can use `--signed-in` without `--chrome`, from its `open` to its `close`; the others get an error that says so. Close as soon as you finish.
 

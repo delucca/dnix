@@ -7,10 +7,6 @@
     root().__useBrowserBlocked = `${kind}: ${message}`;
     throw new Error(`use-browser blocked a ${kind} box: ${message}`);
   };
-  window.confirm = (message) => {
-    if (!root().__useBrowserYes) block("confirm", message);
-    root().__useBrowserYes = false;
-    return true;
-  };
+  window.confirm = (message) => block("confirm", message);
   window.prompt = (message) => block("prompt", message);
 })();

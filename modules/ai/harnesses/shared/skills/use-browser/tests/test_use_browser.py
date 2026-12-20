@@ -269,7 +269,7 @@ class UseBrowserTest(unittest.TestCase):
 
     def test_refuses_flags_that_would_reach_another_browser(self):
         for argv in (["--profile", "Default", "open", "http://a/"], ["open", "http://a/", "--auto-connect"],
-                     ["open", "http://a/", "--engine=chrome"], ["connect", "9222"], ["close", "--all"], ["click", "#a", "--yes"],
+                     ["open", "http://a/", "--engine=chrome"], ["connect", "9222"], ["close", "--all"],
                      ["--safari", "--chrome", "open", "http://a/"], ["open", "http://a/", "--restore", "signed-in"]):
             fake = Fake()
             self.assertEqual(run(fake, *argv)[0], 2, argv)
@@ -309,20 +309,38 @@ class UseBrowserTest(unittest.TestCase):
         code, _, err = run(fake, "click", "#delete")
         self.assertEqual(code, 3)
         self.assertIn("Delete?", err)
-        self.assertNotIn("eval window.top.__useBrowserYes = true --json", fake.sent("light"))
+        
+    def test_yes_is_an_error_on_every_lane(self):
+        for flags in ([], ["--signed-in"], ["--chrome"], ["--signed-in", "--chrome"], ["--safari"]):
+            fake = Fake()
+            self.assertEqual((run(fake, *flags, "--yes", "click", "#a")[0], fake.calls), (2, []), flags)
 
-    def test_yes_is_set_before_the_command_and_taken_back_after(self):
-        fake = Fake()
-        self.assertEqual(run(fake, "--yes", "click", "#delete")[0], 0)
-        sent = fake.sent("light")
-        self.assertEqual(sent[:2], ["eval window.top.__useBrowserYes = true --json", "click #delete"])
-        self.assertIn("__useBrowserYes = false", sent[2])
+    def test_nothing_arms_approval(self):
+        for flags in ([], ["--chrome"]):
+            fake = Fake()
+            run(fake, *flags, "click", "#delete")
+            self.assertFalse([s for s in fake.sent("light") + fake.sent("chrome") if "__useBrowserYes" in s])
+        self.assertNotIn("__useBrowserYes", (SCRIPT.parent / "lightpanda-init.js").read_text())
 
-    def test_yes_accepts_only_an_open_box_in_chrome(self):
-        for box, accepts in (({"hasDialog": True, "message": "Delete?"}, 1), ({"hasDialog": False}, 0)):
-            fake = Fake(dialog_status=box)
-            run(fake, "--chrome", "--yes", "click", "#delete")
-            self.assertEqual(fake.sent("chrome").count("dialog accept"), accepts)
+    def test_a_chrome_box_opened_by_a_command_is_dismissed_and_fails(self):
+        fake = Fake(dialog_status={"hasDialog": True, "message": "Delete?"})
+        code, _, err = run(fake, "--chrome", "click", "#delete")
+        self.assertEqual(code, 3)
+        self.assertIn("Delete?", err)
+        self.assertIn("Ask the user", err)
+        self.assertIn("dialog dismiss", fake.sent("chrome"))
+        self.assertNotIn("dialog accept", fake.sent("chrome"))
+
+    def test_no_box_in_chrome_is_no_failure(self):
+        fake = Fake(dialog_status={"hasDialog": False})
+        self.assertEqual(run(fake, "--chrome", "click", "#delete")[0], 0)
+        self.assertNotIn("dialog dismiss", fake.sent("chrome"))
+
+    def test_lightpanda_blocks_confirm_and_prompt_without_any_flag(self):
+        init = (SCRIPT.parent / "lightpanda-init.js").read_text()
+        self.assertIn('block("confirm", message)', init)
+        self.assertIn('block("prompt", message)', init)
+        self.assertNotIn("return true", init)
 
     def test_switch_moves_the_page_and_leaves_no_state_file(self):
         fake = Fake(get_url={"url": "http://a/b"})
@@ -342,7 +360,7 @@ class UseBrowserTest(unittest.TestCase):
         fake = Fake()
         for command in (["open", "http://a/"], ["open", "http://b/"], ["click", "@e1"]):
             self.assertEqual(run(fake, "--signed-in", "--chrome", *command)[0], 0)
-        self.assertEqual(fake.sent("debug"), ["close", "tab keep live", "open http://a/", "open http://b/", "click @e1"])
+        self.assertEqual(fake.sent("debug"), ["close", "tab keep live", "open http://a/", "dialog status --json", "open http://b/", "dialog status --json", "click @e1", "dialog status --json"])
         self.assertEqual(self.chrome.tabs, {"users": None, "made1": None})
         self.assertEqual(self.chrome.where, [{"background": True}])
         binding = json.loads(next(ub.SOCKETS.glob("*.target")).read_text())
@@ -445,7 +463,7 @@ class UseBrowserTest(unittest.TestCase):
         self.assertEqual(set(self.chrome.tabs), {"users", "made2"})
         self.assertEqual(fake.sent("debug")[-4:], ["click hang", "close", "tab keep live", "open http://made1/"])
         self.assertEqual(run(fake, "--signed-in", "--chrome", "open", "hang")[0], 1)
-        self.assertEqual(fake.sent("debug")[-2:], ["open http://made2/", "open hang"])
+        self.assertEqual(fake.sent("debug")[-3:], ["open http://made2/", "open hang", "dialog status --json"])
 
     def test_linux_keeps_the_daemon_outside_the_sandbox_when_the_service_runs(self):
         folder = tempfile.TemporaryDirectory()
@@ -459,7 +477,7 @@ class UseBrowserTest(unittest.TestCase):
             (code, _, _), fake, _, _ = self.linux("--signed-in", "--chrome", "open", "http://a/", env=env)
             self.assertEqual(code, 0)
             self.assertTrue(all(c[3:6] == ["--cdp", "9222", "--pin-tab"] for c in fake.commands))
-            self.assertEqual(fake.sent("debug"), ["tab keep live", "open http://a/"])
+            self.assertEqual(fake.sent("debug"), ["tab keep live", "open http://a/", "dialog status --json"])
             self.assertTrue(asked and all(s.endswith("-debug") for s in asked))
             asked.clear()
             (code, _, _), fake, _, _ = self.linux("--signed-in", "--chrome", "close", env=env)
@@ -1173,7 +1191,7 @@ class UseBrowserTest(unittest.TestCase):
                          ["screenshot", "/tmp/a.png"], ["pdf", "/tmp/a.pdf"]):
                 fake = Fake()
                 with patch.object(ub, "Browser", built):
-                    self.assertEqual((run(fake, *flags, "--yes", *argv)[0], fake.calls), (2, []), (flags, argv))
+                    self.assertEqual((run(fake, *flags, *argv)[0], fake.calls), (2, []), (flags, argv))
 
     def test_a_close_that_did_not_disconnect_replaces_nothing(self):
         session = self.session_of("--signed-in", "--chrome")
