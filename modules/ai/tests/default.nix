@@ -270,10 +270,6 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-notion/tests/test_notion.py ${shared} 2>&1 | tee $out
   '';
 
-  ai-use-whatsapp = pkgs.runCommand "ai-use-whatsapp" { } ''
-    ${pkgs.python3}/bin/python3 ${shared}/skills/use-whatsapp/tests/test_whatsapp.py ${shared} 2>&1 | tee $out
-  '';
-
   ai-read-slack = pkgs.runCommand "ai-read-slack" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/read-slack/tests/test_read_slack.py ${shared} 2>&1 | tee $out
   '';
