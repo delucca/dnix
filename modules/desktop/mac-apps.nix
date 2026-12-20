@@ -1,12 +1,12 @@
 { config, lib, pkgs, ... }:
 
 let
-  cfg = config.dnix.macApps;
+  cfg = config.dnix.desktop.macApps;
   stampDir = "${config.home.homeDirectory}/.local/state/mac-apps";
   lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 in
 {
-  options.dnix.macApps.apps = lib.mkOption {
+  options.dnix.desktop.macApps.apps = lib.mkOption {
     type = lib.types.listOf lib.types.package;
     default = [ ];
     description = "Packages whose `.app` bundles are copied into `/Applications` on a Mac with `dnix.desktop.enable`.";

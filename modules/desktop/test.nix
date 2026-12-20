@@ -19,11 +19,15 @@ let
   layered = evaluate { enable = true; capsLayer.enable = true; } { };
   linux = evaluateOn "x86_64-linux" { enable = true; capsLayer.enable = true; } { };
   off = evaluate { } { };
+  oldNames = evaluate { enable = true; } {
+    dnix.macApps.apps = [ nixpkgs.legacyPackages.aarch64-darwin.hello ];
+    dnix.homeFolders = { create = [ "a" ]; hidden = [ "b" ]; icloudLinks = [ "c" ]; };
+  };
 
   hasAgent = c: ((c.launchd or { }).agents or { }) ? chrome-devtools;
   names = c: map (p: p.name or "") c.home.packages;
   hasPackage = c: prefix: lib.any (lib.hasPrefix prefix) (names c);
-  ghostty = c: lib.any (p: lib.hasPrefix "ghostty" (p.name or "")) c.dnix.macApps.apps;
+  ghostty = c: lib.any (p: lib.hasPrefix "ghostty" (p.name or "")) c.dnix.desktop.macApps.apps;
 
   cases = {
     "on Darwin the chrome-devtools launchd agent has its label" =
@@ -33,6 +37,15 @@ let
       on.home.activation ? macApps && on.home.activation ? homeFolders;
     "on Darwin ghostty is among the Mac apps and its config is installed" =
       ghostty on && on.xdg.configFile ? "ghostty/config";
+    "a value set under an old name of macApps or homeFolders arrives under the new, beside ghostty" =
+      lib.elem "hello" (map (p: p.pname or "") oldNames.dnix.desktop.macApps.apps)
+      && ghostty oldNames
+      && oldNames.dnix.desktop.homeFolders.create == [ "a" ]
+      && oldNames.dnix.desktop.homeFolders.hidden == [ "b" ]
+      && oldNames.dnix.desktop.homeFolders.icloudLinks == [ "c" ];
+    "each old name of macApps and homeFolders warns that it was renamed" =
+      lib.all (name: lib.any (lib.hasInfix "has been renamed to `dnix.desktop.${name}'") oldNames.warnings)
+        [ "macApps.apps" "homeFolders.create" "homeFolders.hidden" "homeFolders.icloudLinks" ];
     "karabinerConfig exists only with capsLayer" =
       layered.home.activation ? karabinerConfig && !(on.home.activation ? karabinerConfig);
     "on Linux there are no launchd agent, Chrome scripts or Darwin activations" =

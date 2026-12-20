@@ -1,12 +1,12 @@
 { config, lib, pkgs, ... }:
 
 let
-  cfg = config.dnix.homeFolders;
+  cfg = config.dnix.desktop.homeFolders;
   home = config.home.homeDirectory;
   icloud = "${home}/Library/Mobile Documents/com~apple~CloudDocs";
 in
 {
-  options.dnix.homeFolders = {
+  options.dnix.desktop.homeFolders = {
     create = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
