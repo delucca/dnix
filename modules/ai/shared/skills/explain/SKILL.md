@@ -86,7 +86,7 @@ Open with 2–3 sentences: the bottom line up front — what you are about to ex
 
 Example shape:
 
-> Bottom line: the SSH commit signing broke because the agent had no interactive `ssh-agent`, so git couldn't reach the key — I switched it to sign headlessly through the standard agent socket. Want me to start from why the old setup assumed an interactive shell, or from what the fix actually changed?
+> Signed commits broke because git could no longer reach your SSH key. Shall I start with why the old setup stopped working, or with what I changed?
 
 ## Phase 4 — Explanation mode
 

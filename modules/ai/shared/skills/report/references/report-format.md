@@ -7,10 +7,10 @@ The source of truth for the report comment's shape, rules, and rendering. One sk
 Use while work continues on the ticket.
 
 ```
-**Status:** On track | At risk | Blocked — <one sentence answering "should I be worried?">
+**Status:** On track | At risk | Blocked. <one sentence answering "should I be worried?">
 
 **Done:**
-- <specific outcome> ([artifact](url)) — <what it enables, one clause, only when not obvious>
+- <specific outcome> ([artifact](url)), <what it enables, one clause, only when not obvious>
 - <specific outcome> ([artifact](url))
 
 **Found/Decided:** (include only if something notable surfaced)
@@ -25,7 +25,7 @@ Use while work continues on the ticket.
 Use when the work is merged and verified and the ticket is about to be resolved. This comment is what a future reader finds when they open the closed ticket; it states outcomes so nobody re-derives them.
 
 ```
-**Status:** Done — <one line: what shipped>
+**Status:** Done. <one line: what shipped>
 
 **Done:**
 - <outcome> ([artifact](url))
@@ -37,7 +37,7 @@ Use when the work is merged and verified and the ticket is about to be resolved.
 ## Rules
 
 1. **First line is the verdict.** A reader who stops there knows the state and whether to worry.
-2. **Hard cap ~120 words / 10 lines.** Overflow belongs in the ticket description, a doc, or a sub-task — link it instead.
+2. **Hard cap ~120 words / 10 lines.** Reach it by dropping a point, not by squeezing sentences. Overflow belongs in the ticket description, a doc, or a sub-task — link it instead.
 3. **No link, no claim.** Every done-item carries its artifact inline (PR, diff, commit, dashboard, doc), placed where the claim is made — a bottom link dump forces the reader to re-match links to claims.
 4. **Past tense, active voice, named actors.** "Merged X", "Waiting on @name for Y" — never "it was decided".
 5. **Be countable.** Keys, numbers, names, versions. "Made progress", "various fixes", and "mostly done" say nothing.

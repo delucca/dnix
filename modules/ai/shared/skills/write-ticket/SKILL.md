@@ -47,7 +47,7 @@ If a file path is given, `Read` it. Otherwise work from the pasted text or the c
 3. **Do not invent facts.** If a load-bearing detail is missing — for a bug: repro steps, environment, expected vs actual; for a story: the actual user benefit — ask at most one or two targeted questions, or leave a clearly marked `<needs input: …>` placeholder. Never fabricate a version number, error string, metric, or acceptance condition.
 4. **Load the matching template** from `{baseDir}/references/ticket-templates.md` and fill it.
 5. **Write acceptance criteria** that are binary, unambiguous, and about behavior not implementation. Use Given/When/Then for rule-heavy or automatable flows, a testable checklist otherwise. See `{baseDir}/references/frameworks-and-evidence.md` if you need the deeper "how".
-6. **Right-size it.** If it bundles multiple user paths, data types, or rules, or would take more than a few days, propose a **vertical** split (SPIDR: Spike / Path / Interface / Data / Rules — details in `{baseDir}/references/frameworks-and-evidence.md`). Never split by technical layer.
+6. **Right-size it.** If it bundles multiple user paths, data types, or rules, or would take more than a few days, propose a **vertical** split (SPIDR: Spike / Path / Interface / Data / Rules — details in `{baseDir}/references/frameworks-and-evidence.md`). Never split by technical layer. Name each ticket for a result someone can check, not for a build step.
 7. **Self-check** against `{baseDir}/references/quality-checklist.md`. Fix failures before showing the user.
 8. **Output** the ticket in a single copy-paste block (see *Output format*).
 
@@ -63,7 +63,7 @@ If a file path is given, `Read` it. Otherwise work from the pasted text or the c
 - Emit the ticket inside one fenced code block so it copies cleanly.
 - Lead with a specific, searchable **title** (verb-led where natural; front-load the symptom/outcome + component). Never "fix bug" or "feature request".
 - Keep the ticket **tracker-agnostic** by default. If the user named a tracker (Jira, Linear, GitHub, Phabricator), map fields to its conventions and note the mapping in one line beneath the block.
-- Write in plain language. Avoid vague adjectives like "intuitive", "seamless", "robust" — they aren't testable.
+- Write in plain language. Avoid vague adjectives like "intuitive", "seamless", "robust" — they aren't testable. Use words the reader already uses, not labels from your own work.
 
 ## Edge cases
 

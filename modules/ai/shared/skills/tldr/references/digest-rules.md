@@ -15,7 +15,7 @@ full set and the numbers, for when a judgment call needs backing.
    can be truncated anywhere and still work. (Inverted pyramid)
 4. Group supporting detail under 2-4 non-overlapping points. (Minto Pyramid, MECE)
 5. One idea per sentence; one topic per paragraph. (Plain language)
-6. Keep sentences under 20 words, averaging ~15. (Plain language; Army standard)
+6. Write full sentences. Shorten by dropping points, not the words that join them. (Plain language)
 7. Active voice with a named actor: "the migration broke auth", not "auth was
    impacted". (Plain language; AR 25-50)
 8. Front-load keywords: the first two words of every bullet must carry the
@@ -33,15 +33,12 @@ full set and the numbers, for when a judgment call needs backing.
 | Target | Value | Source |
 |--------|-------|--------|
 | Headline | ≤ 6 words of payload, strongest words first | Axios Smart Brevity |
-| Body sentences | < 20 words, average ~15 | Plain-language guidelines; Army writing standard |
 | Paragraphs | ≤ 2 sentences on screens | Plain language; Smart Brevity |
 | How much users actually read | ~20-28% of words on a page; 79% scan | NN/g |
 | Smart Brevity effect | ~40% shorter with the same information | Axios HQ |
 
 ## Reconciling the frameworks
 
-- Smart Brevity's ~6-word aspiration vs plain language's 15-20-word sentences:
-  6 words is for the headline payload, 15-20 for body sentences.
 - Smart Brevity bullets everything; NN/g says bullet walls kill reasoning:
   bullets for enumerable facts, prose for causal chains.
 - Inverted pyramid is a linear importance decay; Minto is a grouped tree:
@@ -87,8 +84,8 @@ Nov 2025) or effort settings (they do not shorten visible responses).
 ## Sources — human frameworks
 
 - BLUF — https://en.wikipedia.org/wiki/BLUF_(communication)
-- BLUF / AR 25-50 mechanics (secondary summaries; the ~15-word figure comes from
-  these, not the regulation text) — https://writemymcoer.com/army-writing-style-guide
+- BLUF / AR 25-50 mechanics (secondary summaries, not the regulation text) —
+  https://writemymcoer.com/army-writing-style-guide
   and https://netsuite.blog/army-writing-regulation-ar-25-50-guide
 - Smart Brevity — https://www.axioshq.com/smart-brevity and
   https://help.axioshq.com/hc/en-us/articles/40406826943891-Understanding-Smart-Brevity

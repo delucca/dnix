@@ -1,6 +1,6 @@
 ---
 name: tldr
-description: Rewrites the last verbose reply, or pasted text, as a headline-first digest. Use for "tldr", "shorter", "condense", or a reply that ran long. NOT for de-AI voice.
+description: Rewrites the agent's last long reply, or pasted text, as a headline-first digest for the user. Use for "tldr", "shorter", "condense", or a reply that ran long. NOT for shortening a text the user will send (write-message).
 argument-hint: "[text or file path, or empty for the last reply] [--budget N] [--once]"
 allowed-tools: Read, Bash(wc *)
 ---
@@ -12,6 +12,7 @@ Take a reply that buried its point under headers, nested bullets, and process na
 ## When NOT to use this skill
 
 - Making text sound human-written / stripping AI tells.
+- Shortening a text the user will send to someone: use `write-message`.
 - Teaching or walking through a topic interactively — use `explain`.
 - Investigating and evaluating a new demand — use `brief`.
 - Auto-condensing every reply via hooks — out of scope; that is harness configuration, not a skill.
@@ -39,7 +40,7 @@ Sort the source into three piles before writing anything:
 
 | Pile | Contents |
 |------|----------|
-| Survives verbatim | figures, percentages, file paths, commands, identifiers, error strings; every question to the user, pending decision, or required action |
+| Survives verbatim | figures, percentages, file paths, commands, identifiers, error strings (a label the agent made up is not an identifier: replace it with what the thing is); every question to the user, pending decision, or required action |
 | Survives compressed | the outcome; the one reason that explains it; any constraint that changes what the reader does next |
 | Dropped | process narration ("first I looked at..."), restatements of the user's request, restated context, hedges, unsolicited caveats, alternatives that were not chosen, anything that does not change the reader's next move |
 
@@ -57,14 +58,14 @@ Format, in order:
 The discipline while writing:
 
 1. Lead with the outcome, never with context.
-2. Sentences under 20 words, active voice, named actors ("the migration broke auth", not "auth was impacted").
+2. Full sentences, active voice, named actors ("the migration broke auth", not "auth was impacted"). Drop points, not the words that join them.
 3. Numbers, paths, and commands stay verbatim. Never smooth "38 failures in `auth_test.go`" into "some test issues".
 4. Nothing new: every claim in the digest must be traceable to the source.
 5. No headers, no tables, no nested bullets; bold at most one load-bearing word or number.
 
-Example digest (source: a ~280-word investigation reply with headers, narration, and a buried question — 79 words after):
+Example digest (source: a ~280-word investigation reply with headers, narration, and a buried question — 81 words after):
 
-> Commit `9f3ac21` broke auth: **38** tests failing in `auth_test.go` since Tuesday.
+> Commit `9f3ac21` broke auth, and **38** tests in `auth_test.go` have failed since Tuesday.
 >
 > The commit changed session token refresh logic, the likely cause.
 > Staging p99 latency also rose 12.5% since Tuesday; correlation is unconfirmed.
@@ -82,7 +83,7 @@ Pipe the drafted digest through `wc -w`. IF it exceeds the budget, THEN cut the 
 
 Output the digest as the entire reply. No preamble ("Here's a condensed version..."), no closing offer, no recap.
 
-IF `--once` was not passed, THEN adopt this as the standing rule for the remainder of the session (it is Anthropic's tested conciseness wording — use it as written): "Keep responses focused, brief, and concise. Keep disclaimers and caveats short, and spend most of the response on the main answer. When asked to explain something, give a high-level summary unless an in-depth explanation is specifically requested." Lead every reply with the outcome and hold the Step 3 structure by default. A direct request for detail always wins over the budget; brevity never overrides what the user actually asked for.
+IF `--once` was not passed, THEN adopt this as the standing rule for the remainder of the session (it is Anthropic's tested conciseness wording — use it as written): "Keep responses focused, brief, and concise. Keep disclaimers and caveats short, and spend most of the response on the main answer. When asked to explain something, give a high-level summary unless an in-depth explanation is specifically requested." Lead every reply with the outcome and hold the Step 3 structure by default, without the digest's labels. A direct request for detail always wins over the budget; brevity never overrides what the user actually asked for.
 
 ## Hard prohibitions
 

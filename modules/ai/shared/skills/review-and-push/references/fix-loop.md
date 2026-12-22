@@ -191,7 +191,7 @@ requires (a lint rule or the repo's rules say so), comments stating a non-obviou
 repo's AGENTS.md or CLAUDE.md comment rule wins.
 
 Survivors go through an installed text-humanizing skill, if one is listed. Collect them with `file:line` into `RUN/comments.md`,
-invoke the skill on that file, then apply its rewrites with Edit, keeping identifiers, markers
+invoke the skill on that file and tell it to keep each comment as short as it was, then apply its rewrites with Edit, keeping identifiers, markers
 (`TODO(owner)`, `SAFETY:`) and required syntax untouched. Under `--no-fix` nothing is edited: the
 removals and rewrites it would make are listed as comment candidates.
 

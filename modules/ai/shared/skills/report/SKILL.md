@@ -8,7 +8,7 @@ allowed-tools: Bash(uv run:*), Bash(git *), Bash(gh *), Bash(cat *), Read, Write
 
 # Report
 
-Post one short, objective, evidence-linked report comment on the ticket that originated the current work: the current state, what was done with a link per claim, and what happens next. The draft is humanized, previewed, and posted only after the user approves the exact text.
+Post one short, objective, evidence-linked report comment on the ticket that originated the current work: the current state, what was done with a link per claim, and what happens next. The draft is previewed, and posted only after the user approves the exact text.
 
 ## When NOT to use this skill
 
@@ -59,37 +59,27 @@ Build a claim-to-link map. A claim with no artifact either gets dropped or becom
 
 ## Step 4 — Draft the report
 
-Read `references/report-format.md` and follow it: pick the variant (**progress** while work continues, **final** when the work is merged/verified and the ticket is about to be resolved), fill the skeleton, and obey every rule in it. Draft in markdown with bold labels and bullets. Weave the user's focus notes from Step 1 in.
+Read `references/report-format.md` and follow it: pick the variant (**progress** while work continues, **final** when the work is merged/verified and the ticket is about to be resolved), fill the skeleton, and obey every rule in it. Draft in markdown with bold labels and bullets, in the language of the ticket and with plain ASCII punctuation. Read `~/.config/ai/common/references/writing.md` for the sentences. Weave the user's focus notes from Step 1 in.
 
 The two non-negotiables, stated here because everything else in the reference serves them:
 
 - **First line is the verdict.** A reader who stops there knows the state and whether to worry.
 - **No link, no claim.** Each done-item carries its artifact inline, where the claim is made.
 
-## Step 5 — Humanize
-
-If a text-humanizing skill is listed, invoke it on the draft via the `Skill` tool, instructing it to:
-
-- keep the source language (the draft is in the language of the ticket it goes to, whichever that is),
-- preserve the label lines (`**Status:**`, `**Done:**`, ...), every link, and the bullet structure — humanize only the prose,
-- keep plain ASCII punctuation; tracker comments are no place for decorative characters.
-
-If no such skill is listed or it errors, do not hand-write a "humanized" version. Label the draft not-yet-humanized in the preview and let the user decide whether to post it as-is.
-
-## Step 6 — Render for the tracker
+## Step 5 — Render for the tracker
 
 - **Linear** and **GitHub** — the markdown draft posts as-is.
 - **Jira** — convert to Jira wiki markup using the table in `references/report-format.md` (`*bold*`, `[label|url]`, `* ` bullets, `{{monospace}}`, `[~username]` mentions). The comment endpoint takes wiki markup, not markdown and not ADF; unconverted markdown posts as literal asterisks and brackets.
 
 Never use headings in either rendering. In a comment thread they shout; bold labels scan just as well at normal size.
 
-## Step 7 — Preview and approve
+## Step 6 — Preview and approve
 
-Show the user the exact final body that will be posted (the rendered version, not the markdown source). Use `AskUserQuestion`: **Post** / **Revise** (take their edits, re-run Steps 5-6 on changed prose) / **Cancel**.
+Show the user the exact final body that will be posted (the rendered version, not the markdown source). Use `AskUserQuestion`: **Post** / **Revise** (take their edits, re-run Step 5 on the changed text) / **Cancel**.
 
 Posting without the user approving this exact text is the one unrecoverable failure of this skill — the comment lands in front of the whole ticket audience.
 
-## Step 8 — Post and confirm
+## Step 7 — Post and confirm
 
 Write the approved body to a temp file first — it is multi-line and quoting it inline breaks:
 
@@ -106,7 +96,6 @@ If the post fails, show the error and keep the approved body visible so it isn't
 - **Jira auth fails** (401/403) — tell the user to re-authenticate; stop with that message. No retry loops.
 - **No ticket identifiable** — ask. Never post to a guessed key.
 - **No post-watermark evidence** — draft the short honest variant ("no material progress since <date>; next: <action>") and still preview it. Silence on a stalled ticket is worse than a modest update.
-- **No humanizing skill, or it errored** — preview the raw draft, labeled as such; user decides.
 - **Post request fails** — surface the error with the body preserved; read the comments back, and if the body is absent retry once, then stop.
 
 ## References
@@ -115,7 +104,7 @@ If the post fails, show the error and keep the approved body visible so it isn't
 
 ## Hard prohibitions
 
-- Never post without the user approving the exact final text in this session. `disable-model-invocation` guards entry; the Step 7 preview guards exit.
+- Never post without the user approving the exact final text in this session. `disable-model-invocation` guards entry; the Step 6 preview guards exit.
 - Never make a claim without an artifact link. Unverifiable claims erode the ticket as a record.
 - Never fabricate progress, metrics, or verification results. Thin evidence means a short honest update, not padding.
 - Never state an ETA the user didn't give. A slipped ETA costs more trust than none; commit to the next update instead.

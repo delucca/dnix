@@ -86,7 +86,7 @@ Otherwise, draft a message following **Conventional Commits** with **imperative 
 ```
 type(scope): imperative description (max ~50 chars)
 
-Why this change was made -- the motivation, context, or problem being
+Why this change was made: the motivation, context, or problem being
 solved. The diff shows *what* changed; the body explains *why*.
 
 Optionally, note any non-obvious tradeoffs, constraints, or decisions
@@ -134,10 +134,10 @@ The human who commits is the author. Period.
 #### Text hygiene
 
 Commit messages must use **plain ASCII only**. Never use:
-- Em dash (U+2014) -- use two hyphens (`--`) or a single hyphen instead
-- En dash (U+2013) -- use a hyphen
-- Smart/curly quotes (U+201C, U+201D, U+2018, U+2019) -- use straight quotes (`"` `'`)
-- Ellipsis character (U+2026) -- use three dots (`...`)
+- Em dash (U+2014), or `--` in its place: rewrite the sentence
+- En dash (U+2013): use a hyphen
+- Smart/curly quotes (U+201C, U+201D, U+2018, U+2019): use straight quotes (`"` `'`)
+- Ellipsis character (U+2026): use three dots (`...`)
 - Any other unicode punctuation or special characters
 
 This prevents AI-generated text from being obvious in git history.
@@ -187,5 +187,5 @@ Never run these as part of this skill:
 - `git rebase` (not part of committing)
 - `--no-verify` (unless user explicitly requests it)
 - `--force` or `--force-with-lease` on push (unless user explicitly requests it)
-- **AI trailers of any kind -- BANNED unconditionally** (`Co-Authored-By`, `AI-Assistant:`, or any other AI metadata)
-- **Unicode punctuation in commit messages** -- use plain ASCII only (no em dashes, smart quotes, etc.)
+- **AI trailers of any kind are BANNED unconditionally** (`Co-Authored-By`, `AI-Assistant:`, or any other AI metadata)
+- **Unicode punctuation in commit messages**: use plain ASCII only (no em dashes, smart quotes, etc.)

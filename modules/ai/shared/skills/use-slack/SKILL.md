@@ -1,7 +1,7 @@
 ---
 name: use-slack
 description: Reads, searches and posts to Slack across every workspace on Slack desktop, even Enterprise Grid. Use for reading a channel or sending a message. NOT for bulk inbox triage.
-allowed-tools: Bash(uv run *), Read
+allowed-tools: Bash(uv run *), Read, Skill
 argument-hint: "[read|thread|search|find-channel|find-user|list-dms|send|raw|discover] [args]"
 ---
 
@@ -146,9 +146,10 @@ uv run $SCRIPT list-dms --workspace acme
 
 `send`, and `raw` with a method that writes, are what change Slack. Before invoking it you MUST:
 
-1. Show the user the **exact** message text.
-2. Show the **destination** (resolved `#channel`/DM and any `--thread-ts`).
-3. Get explicit approval ("Send this?").
+1. Keep the text as it is when the user gave the exact words or already approved a draft. Otherwise draft it with `write-message`, when that skill is listed, because the message goes out under the user's name.
+2. Show the user the **exact** message text.
+3. Show the **destination** (resolved `#channel`/DM and any `--thread-ts`).
+4. Get explicit approval ("Send this?").
 
 Preview the resolved destination without sending using `--dry-run`:
 

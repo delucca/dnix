@@ -1,6 +1,6 @@
 ---
 name: open-pull-request
-description: Creates or updates a GitHub pull request with a human-sounding title and body, no AI attribution. Use for open a PR. NOT for landing on main (merge-and-cleanup).
+description: Creates or updates a GitHub pull request, or rewrites its title and description so a newcomer understands them, with no AI attribution. Use for open a PR or fix a PR description. NOT for landing on main (merge-and-cleanup).
 argument-hint: "[optional title]"
 allowed-tools: Bash(git *), Bash(gh *), Bash(cat *), Bash(ls *), Bash(command *), Bash(wc *), Read, Grep, Glob, Skill, Write
 ---
@@ -15,9 +15,15 @@ allowed-tools: Bash(git *), Bash(gh *), Bash(cat *), Bash(ls *), Bash(command *)
 ## Goal
 
 1. Open or update a GitHub pull request for the current branch.
-2. Write a title and body that read like a terse, competent human engineer wrote them. No AI tells, no marketing tone, no padding.
+2. Write a title and body that a reviewer who has never seen the work understands on the first read, with no marketing tone and no padding.
 3. Never include any AI attribution, trailer, or metadata.
 4. Respect existing repo conventions (PR templates, base branch, label style).
+
+## Only the text
+
+When the user asked only to write or rewrite a title or a description, read the diff and the pull request, follow section 5 and return the text. Do not commit, push, create or edit anything until they ask for it.
+
+When they asked to change the title or description of a pull request that is already open, change only that: draft it with section 5, write the body to a file as section 6 shows, and run `gh pr edit`. Skip sections 1 and 2, because a push would publish commits they did not mention.
 
 ## Pre-flight
 
@@ -106,101 +112,66 @@ Soft warning, not a block. The user may have a reason.
 ```markdown
 ## Why
 
-<One or two sentences. The problem or motivation. What forced this change.>
+<One to three sentences. The purpose or the problem, and what this change asks of the code or of the person who uses it, in words a newcomer understands.>
 
-## What changed
+## <The main topic in one to three plain words, such as "The task", "The new limit" or "What changed">
 
-- <specific bullet, file-level or behavior-level>
-- <another bullet>
+<Short paragraphs of one to three sentences, in the order things happen. Say what there was before, with its number, and then what is different now.>
+
+- <Only for parallel things, such as two ways to do it or three separate changes, each a full sentence.>
+
+## <A second topic, only when there is one, such as "Grading", "Rollout" or "Migration">
+
+<The same shape.>
 
 ## How to test
 
-1. <concrete step>
-2. <expected result>
+<Only checks you ran, with what they showed, or a step the reviewer has to do by hand. Delete the section when there is neither.>
 
 ## Notes
 
-<Only if there is something non-obvious: a tradeoff, a limitation, a rollback
-concern, a follow-up. Delete the section entirely if there is nothing to say.>
+<Only if there is something non-obvious: a tradeoff, a limitation, a rollback concern, a follow-up. Delete the section entirely if there is nothing to say.>
 ```
+
+A small change needs no more than "Why" and "What changed", and a one-line fix needs one sentence and no headings.
 
 **Issue linking:** if the user provided an issue number, or one is obvious from the branch name (`fix/issue-123-...`), add `Closes #N` on its own line at the very bottom of the body. Nothing more.
 
-### Writing style (MANDATORY)
+### Writing style
 
-The body and title must read like a tired human engineer wrote them at 4pm on a Thursday. Not like an AI told to "write a comprehensive PR description".
+Read `~/.config/ai/common/references/writing.md` first. The reader is a reviewer who has never seen this work.
 
-**Banned phrases and openings:**
+- **Give each topic its own heading.** A reviewer looks for the part they need, and three topics under "What changed" become one dense block.
+- **Keep paragraphs short,** with one to three sentences and one point each. Split a paragraph that explains the start, the task and the limits together.
+- **Use a short list where things are parallel,** such as two options, three checks or separate changes. Keep the reasoning between points in sentences.
+- **Explain a tradeoff in a paragraph of its own,** because that is what a newcomer cannot see in the diff.
+- Give a real number from the change when the idea is hard to picture.
+- Leave out what the diff or another file in it already shows, and name the file that holds the detail.
+- Most descriptions fit in 100 to 250 words. When one runs longer, drop a point. Do not pack the same points into fewer sentences.
+- Claim only what the diff or a test run shows, and say what you did not check.
+- Use plain ASCII and no emoji.
 
-- No "This PR ..." openings. Open with the problem or the change itself.
-- No "comprehensive", "robust", "seamless", "leverage", "utilize", "ensure that", "in order to", "a wide range of", "cutting-edge", "state-of-the-art".
-- No "It is worth noting", "Notably", "Importantly", "Firstly", "Overall", "In conclusion", "To summarize".
-- No "Let me know if you have any questions", "Happy to discuss", "Feel free to reach out".
-- No "I've also", "I've made sure to", "I took the liberty of", "As requested".
-- No rule-of-three marketing phrasing like "fast, simple, and reliable" or "clean, modern, and efficient".
-- No motivational adjectives: "powerful", "elegant", "clean", "modern", "intuitive", "delightful".
-- No restating the same point twice with different words.
-- No summary paragraph at the end that repeats what the body already said.
+Good:
 
-**Banned characters. Plain ASCII only:**
+```markdown
+## Why
 
-- No em dash (the long one).
-- No double-hyphen `--` used as a sentence dash. Use a period, parentheses, or a colon instead.
-- No en dash.
-- No curly or smart quotes. Use straight `"` and `'`.
-- No unicode ellipsis. Use three periods if truly needed.
-- No unicode bullets, arrows, checkmarks, or decorative symbols. Markdown `-` bullets only.
-- No emoji anywhere in the title or body.
+A single bad row stopped the whole import, and the user had to find that row by hand. This change lets an import finish and tells the user which rows failed.
 
-**Positive style rules:**
-
-- Short sentences. Fragments are fine. Mix sentence lengths.
-- Concrete over abstract. "Redis times out after 5s" beats "improved Redis reliability".
-- Active voice. "Drops the old cache key on write" beats "The old cache key is dropped on write".
-- Specific file names, function names, numbers. Not "several files", not "various improvements", not "a few tweaks".
-- One-liners are allowed. If the PR is a one-line fix, the body can be one sentence. Do not pad.
-- Leave out what is obvious from the diff. Reviewers can read code.
-- Do not explain the `what` when the diff already shows it. Explain the `why`.
-
-### Good vs bad examples
-
-**Bad (AI style):**
-
-> This PR introduces a comprehensive refactoring of the authentication module to enhance security, improve maintainability, and ensure seamless integration with the existing session handling logic. The changes leverage modern patterns to provide a robust foundation for future development.
-
-**Good (human):**
-
-> Login was writing the user ID to the JWT and to Redis in two separate steps, and they drifted on retry. Moved the Redis write into the login transaction. Also deleted `legacySessionShim`, nothing has called it since the v2 cutover.
-
-**Bad:**
-
-```
 ## What changed
-- Made various improvements to error handling
-- Enhanced logging throughout the service
-- Refactored several files for better maintainability
-```
 
-**Good:**
+The importer used to read the file in one transaction, so one date it could not parse undid 4,000 good rows. It now saves the rows in groups of 500.
 
-```
-## What changed
-- `auth/session.go`: wrap the Redis write in the login tx
-- Delete `auth/legacy_shim.go`, unused since v2
-- One regression test in `session_test.go` covering the retry path
-```
+A row can fail in two ways, and both end up in the report:
 
-**Bad:**
+- The value cannot be parsed, such as a date in the wrong format.
+- The database refuses it, such as a repeated invoice number.
 
-> ## How to test
-> Run the test suite and verify that all tests pass. Ensure the application behaves as expected under normal conditions.
+Smaller groups would lose fewer rows after a crash, but each one adds a commit. With 500, the import takes about as long as before.
 
-**Good:**
+## Notes
 
-```
-## How to test
-1. `go test ./auth/...`
-2. Log in, kill Redis mid-request, log in again. The second login should succeed with no stale session.
+I did not test files over 1 GB.
 ```
 
 ## 6. Create the PR
@@ -245,9 +216,7 @@ Never, as part of this skill:
 - Invent test results, claim things were verified when they were not, or describe behavior you did not observe.
 - Any AI attribution of any form (see section above).
 - Unicode punctuation in any output (em dash, en dash, smart quotes, ellipsis, decorative symbols, emoji).
-- `--` as a sentence dash in the PR title or body.
-- AI-style prose (see banned phrases list in section 5).
-- Padding the body to look thorough. Terse is correct. Blank sections get deleted, not filled with filler.
+- Padding the body to look thorough. Blank sections get deleted, not filled with filler.
 - Mixing unrelated concerns into the same PR. If the branch has two unrelated changes, warn the user and offer to split.
 
 ## Error cases
