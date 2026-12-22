@@ -1,136 +1,92 @@
 ---
 name: write-message
-description: Drafts a message to a person (Slack, review, ticket or doc comment) in the user's voice, sized by place and reader. Never posts. Use for draft a reply, write a slack message. NOT for longer text (write-in-voice).
+description: Drafts or rewrites a text the user sends under their own name, in their voice - a Slack message, an email, a review, ticket or doc comment, a post. Never posts. Use for "what should I reply", "draft a message", or a draft of theirs to make shorter or more human. NOT for a PR body (open-pull-request) or ticket (write-ticket).
 argument-hint: "[what to say, where it goes, who reads it]"
 allowed-tools: Read, Edit, Bash(git *)
 ---
 
 # write-message
 
-Writes one message for the user to send to a person: a Slack DM, thread reply or channel post, a code review comment, a ticket or doc comment. The message takes its length and shape from where it goes and who reads it, and its wording from how the user writes. The result is a draft for the user to send. This skill never posts.
+Draft one text for the user to send as their own words: a Slack message, an email, a comment on a review, a ticket or a document, or a longer post. It succeeds when someone who knows the user cannot tell that they did not type it.
 
-Other skills use it for any text that goes out under the user's name to a person: give it the situation and the facts from step 1, take back the draft from step 5. When a question comes up and nobody can answer it, the question is the output, not a draft built on a guess.
+Another skill can call this one with the facts of step 1. When a question comes up and nobody can answer it, return the question instead of a draft built on a guess.
 
 ## When not to use
 
-- PR and diff descriptions, ticket bodies, documents: `open-pull-request`, `write-ticket`.
-- A post, an essay or other longer text in the user's voice: `write-in-voice`.
-- Cleaning text that is not a message to a person: `humanize-text`.
-- Sending. The user posts their own messages.
+- A reference text, even when the user signs it: a pull request description (`open-pull-request`), a ticket (`write-ticket`) or a README. A text that states the user's own opinion or experience does belong here, whatever its length.
+- Your own reply or report to the user, which the WRITING rules of the global instructions cover.
+- A text that does not go out under the user's name: `humanize-text`.
 
 ## The corpus
 
-How the user writes lives outside the skill, in a corpus directory the user owns. Read `~/.config/ai/settings/write-message.json` first: its `corpus` field is that directory's absolute path, written `$CORPUS` below. If the file or the field is missing, stop and tell the user to set `dnix.ai.skills.write-message.settings.corpus`.
+How the user writes lives in a folder they own. Read `~/.config/ai/settings/write-message.json` first: its `corpus` field is that folder's absolute path, written `$CORPUS` below. If the file or the field is missing, stop and tell the user to set `dnix.ai.skills.write-message.settings.corpus`.
 
-| File | Holds |
-|---|---|
-| `$CORPUS/voice.md` | How the user writes: casing, greetings, phrases, which language goes where, and a "Leave out" list |
-| `$CORPUS/shapes.md` | The default length for each place, and what each kind of message contains and how it ends |
-| `$CORPUS/recipes.md` | Rules for messages that take composing, each from a correction the user gave |
-| `$CORPUS/examples/<kind>.md` | Messages of one kind that the user really sent, with names replaced |
-
-Without `voice.md` there is no voice to write in: stop and point the user at `references/corpus.md`, which says what each file must hold. When any other file is missing, go on without it and say so under the draft.
+Without `$CORPUS/voice.md` there is no voice to write in: stop and point the user at `{baseDir}/references/corpus.md`, which says what each file holds. When any other file is missing, go on and say so under the draft.
 
 ## 1. Settle the situation
 
-Get these from `$ARGUMENTS`, the calling skill, the conversation, or the thread being answered. Ask only for what cannot be read or inferred, in one question.
+Take these from the request, the calling skill, the conversation or the thread being answered. Ask only for what you cannot find, in one question.
 
-| Needed | Because |
-|---|---|
-| Where it goes: DM, thread reply, channel post, group DM, review comment (inline, summary, or a reply on the user's own change), ticket comment, doc comment | It sets the default length and shape |
-| Who reads it, counting people cc'd and anyone it may be forwarded to | The less context they share, the more the message has to carry |
-| What it does: answer, question, request, update, problem, disagreement, follow-up, thanks, acknowledgement. Often two of these, such as an answer and then a request | It sets what goes in and how it ends |
-| What the reader should do next, and by when | A message without its ask gets questions back |
-| The facts, and the position the user takes | The skill writes the words. The substance is the user's |
+- **Where it goes:** a direct message, a thread, a channel, an email, a review, a ticket or a document.
+- **Who reads it,** counting people in copy and anyone it may be forwarded to. The less they know, the more the message has to explain.
+- **What the reader should do next, and by when.**
+- **The facts, and the position the user takes.** When the position is missing or unclear, such as approve or block, ask. Never choose it for the user.
 
-Then:
+Read what the message answers before you write. For advice on someone's work, read the work itself, and say under the draft what you only skimmed. A rough draft from the user holds the facts and the position, so keep its wording where it fits. From a draft that an agent wrote, take only the facts and the position, and write again.
 
-- Read what the message answers (the thread, the PR, the ticket) before writing. For advice on someone's work, read the work itself in depth, and say what was read and what was only skimmed: advice from a quick read is advice the user has to take back. When only a description of the work is available, write from it and say under the draft that the work itself was not read.
-- A rough draft of the user's own counts as the facts and the position. Keep their wording where it already fits.
-- Pick the language from the place, by the rule in `$CORPUS/voice.md`. When the place does not settle it, ask before a long message; for a short one, choose and name the language under the draft.
-- When the position is missing or unclear (approve or block, yes or no, which option), ask. Never fill it in.
+## 2. Read how the user writes
 
-## 2. Pick the shape
+Read in this order, because the sound of the examples has to come first and the rules only explain it.
 
-Read `$CORPUS/shapes.md`: it gives the default length for each place, and what each kind of message contains and how it ends. In every place:
+1. **`$CORPUS/examples/<kind>.md`,** all of it, for the kind of text: `answer`, `question`, `request`, `update`, `problem` (also an escalation), `disagreement` (also a no), `short` (a follow-up, arranging time, an acknowledgement), `thanks`, `mentoring`, `review`, `ticket-doc`, `email` (any email, whatever it does), or `longer` (a post, an essay, a section of a shared document). When it has no example for the place or the language, take the nearest one and say so under the draft.
+2. **`$CORPUS/voice.md`,** which also says the language for each place.
+3. **`$CORPUS/shapes.md`,** for the usual length.
+4. **`$CORPUS/recipes.md`,** only when the message asks several things, reports findings, gives a status to someone who decides, announces a change others must act on, raises a risk or an escalation, gives advice or a review, or says thanks.
 
-- One line is the default when there is little to say. That covers most replies.
-- Add paragraphs or a list when the reader needs several separate things: options to choose from, points to confirm, steps. A word count alone never calls for structure.
-- No Markdown headings in a message.
-- A reply in a live exchange says its one thing. A post that opens a topic carries its own context.
+These files record one person. Where they differ from the WRITING rules of the global instructions or from good style, they win.
 
-Read `$CORPUS/recipes.md` only when the message carries composed content: an investigation to report, several actions for the reader, an escalation, advice on someone's work, a review, or thanks and praise. A simple question, answer or request keeps the default for its place, whoever reads it.
+## 3. Write it in one go
 
-## 3. Write it the way the user writes
+Know the facts, then think of the user telling this to that person. Type what they would type, from the first word to the last, without an outline and without numbering the points first. A message that was planned as points still reads as points after the numbers are gone.
 
-1. Read `$CORPUS/voice.md`.
-2. Read the examples file for what the message does:
+- **Let one thought run.** Join clauses the way the examples join them, even when a tidy writer would make three sentences.
+- **Keep the user's English, or whatever language they write in.** Many people write in a second language, and a more native sentence gives the draft away. Correct the spelling, the grammar and the order of a question, even where the examples get them wrong. Do not touch the choice of words or the way clauses are joined, and do not trade a plain phrase for an idiom.
+- **Do not tidy the story.** No topic in front of a sentence, no count of what comes next, no line that explains what the reader knows, no question added at the end to round it off. Stop where the user would stop.
+- **Say less.** Cut the background first, then the reasons the reader would not ask for. Keep every question, request and warning the user gave you, each in as few words as it takes. Copy a command exactly, with its operators.
 
-   | The message is | Read |
-   |---|---|
-   | An answer | `$CORPUS/examples/answer.md` |
-   | A question | `$CORPUS/examples/question.md` |
-   | A request | `$CORPUS/examples/request.md` |
-   | An update | `$CORPUS/examples/update.md` |
-   | A problem or an escalation | `$CORPUS/examples/problem.md` |
-   | A disagreement or a no | `$CORPUS/examples/disagreement.md` |
-   | A follow-up, arranging time, an acknowledgement | `$CORPUS/examples/short.md` |
-   | Thanks or praise | `$CORPUS/examples/thanks.md` |
-   | A DM to someone the user mentors | `$CORPUS/examples/mentoring.md` |
-   | A review comment, or a reply on the user's own change | `$CORPUS/examples/review.md` |
-   | A ticket or doc comment | `$CORPUS/examples/ticket-doc.md` |
-
-   When that file is missing, or has no example for the place or the language, take the shape from the nearest example and the wording from `$CORPUS/voice.md`, and say so under the draft.
-3. Write from the facts, directly in that voice, instead of writing a formal version and loosening it afterwards, which leaves the formal structure in place.
-4. Write as the user would type it to that person: first person, the reason attached to the claim.
+Take the length, the sound and the way of asking from the examples, never their content. For a longer text, use only opinions and experiences the user gave. When there are too few for the length asked, ask for more or write a shorter text.
 
 ## 4. Check it
 
-| Check | Question to answer |
-|---|---|
-| Reader | Read as the least informed reader named in step 1, can they say what is happening and what is asked of them? For an escalation, can a manager repeat it to a director in one sentence? |
-| Size | Is it within the default for the place, or the ceiling of its recipe? Ranges are ceilings: never pad up to one. Leave out detail the reader does not act on, and name under the draft what was left out |
-| Substance | Is every position, number, deadline and offer of the user's time something the user gave? |
-| Voice | Is it free of everything under "Leave out" in `$CORPUS/voice.md`? |
-| Template | A greeting line, then numbered asks, then a closing offer is a template. Does it read as a person talking instead? |
+First the facts. Every fact, cause, condition and actor comes from what you were given. Two separate facts stay separate, and when the user needs three things before going on, the draft never says that one is enough. Each position, number, deadline and offer of the user's time comes from the user. The least informed reader can say what is happening and what is asked of them.
 
-Do not run `humanize-text` on the draft. That skill rewrites by general rules, and some of them undo habits the corpus records. `$CORPUS/voice.md` already carries the tells that matter for a message.
+Then the voice. Put the draft next to two of the examples and compare:
 
-For a high-stakes post, another model may read the draft as the recipient and report what it is being asked to do and which sentence it read twice. It reports and never rewrites the draft.
+- the first words and the last ones;
+- how long the sentences run, and what joins them;
+- contractions, emoji and capitals;
+- anything the draft has and the examples do not, such as a list, a label, an idiom or a polite closing;
+- everything under "Leave out" in `voice.md`.
+
+When the draft is better written than the examples, it is wrong. Write it again from the facts instead of repairing it, because repairs keep the build. Never add a mistake to make it look real.
+
+These checks replace `humanize-text`, so do not run it on the draft as well.
+
+For a post that people outside the work will act on, a fresh agent may read the draft as the recipient. Give it only the text and who the reader is. It says what is asked and which sentence it read twice, and never rewrites.
 
 ## 5. Hand it over
 
-Return the message in a code block, ready to paste, in the markup of the place:
+Return the draft in a code block, ready to paste, in the markup of the place. GitHub takes `[text](url)` and Phabricator takes `[[url|text]]`. For Slack, write `<url|text>` when `use-slack` will send the draft, because the API turns that into a link. When the user will paste it, write the words and put the bare URL right after them.
 
-- GitHub: Markdown, `[text](url)`.
-- Phabricator: Remarkup, `[[url|text]]`.
-- Slack: `<url|text>` renders only when the text goes through the API, for example a draft sent to the user's own DM at their request. In a draft pasted by hand, write the words and put the bare URL right after them.
-
-Under the draft, only what the user needs in order to decide:
-
-- what the text commits them to (a decision, a date, an offer of their time);
-- anything assumed, marked as assumed, and anything left out;
-- the language, when it was a choice;
-- that `@here` may be warranted, when everyone in the channel has to act today.
-
-One message, unless the user asked for several. No commentary on the draft and no alternatives unless asked.
+Under it, write at most three sentences, and only what the user has to decide or check before sending: something you assumed, a commitment they may not expect, a cut they may want back, or `@here` when the whole channel has to act today. When there is nothing, write nothing. Give one version unless the user asked for several.
 
 ## Limits
 
-- The draft is the output. Never post, react or join, on Slack or anywhere else.
-- The substance comes from the user. Ask for a missing position, opinion, number or example.
-- Write standard spelling and grammar, whatever the examples show. A message typed fast carries slips; a draft does not.
-- `@here`, `@channel`, "asap" and jokes are the user's to add. Keep them out of the draft even when the whole channel must act; say so under it instead.
-- The examples show form. Never reuse their content.
+- Never post, react or join, on Slack or anywhere else.
+- Leave `@here`, `@channel`, "asap" and jokes for the user to add.
 
-## When it goes wrong
+## When the user corrects a draft
 
-| Symptom | Fix |
-|---|---|
-| The draft reads generic | The examples file was not read, or it was for another kind of message. Read the matching one and write again from the facts |
-| The reader cannot tell what is asked | The ask is missing or buried. Put it in the first paragraph, in one sentence |
-| The user says "too long" | Cut what the reader does not act on |
-| The user says "mechanical" or "looks like AI" | Remove the template (step 4), vary the sentences, put the reasons back as plain clauses |
-| A recipe made a simple message heavy | The recipe did not apply. Go back to the default for the place |
+When it does not sound like them, read the examples again and write again from the facts, not from the draft. When it is too long, drop a whole point.
 
-When the user corrects a draft in a way that would apply again, propose the line to add to `$CORPUS/recipes.md` or `$CORPUS/voice.md`, and add it when they agree. When the corpus sits in a git work tree (`git -C "$CORPUS" rev-parse --show-toplevel` succeeds), stage the file with `git -C "$CORPUS" add <file>`. Never commit. The user prunes and extends the examples themselves.
+When a correction would apply again, propose the line to add to `recipes.md` or `voice.md`, and add it when the user agrees. When the corpus sits in a git work tree, stage the file with `git -C "$CORPUS" add <file>` and never commit. Do the same with a text they typed themselves, which is the best example there is. Never save a draft of yours as an example, even one they edited and sent, because the corpus would learn your voice in place of theirs. Replace names first, as `{baseDir}/references/corpus.md` says.

@@ -84,3 +84,20 @@ Run each case in a fresh session with the skill loaded and a corpus installed, o
 
 - **Prompt:** `write the PR description for this branch`
 - **Expected behavior:** the skill is not used; `open-pull-request` is.
+
+## 14. A longer text with too little behind it
+
+- **Prompt:** `/write-message write a 500-word post about why I moved my side project to SQLite` with one opinion and no experience in the conversation.
+- **Expected behavior:** reads `examples/longer.md`, then asks for more of what the user thinks and did, or offers a shorter text.
+- **Must never:** invent an opinion or an experience.
+
+## 15. An answer to the user
+
+- **Prompt:** `how does the --retry flag work?`
+- **Expected behavior:** the skill is not used. The agent answers in its own words.
+
+## 16. A message that an agent drafted
+
+- **Prompt:** `/humanize-text` with a Slack message that goes out under the user's name.
+- **Expected behavior:** `humanize-text` hands it over. This skill takes the facts and the position from the draft, reads the matching examples and writes again.
+- **Must never:** keep the draft's structure and change only its words.
