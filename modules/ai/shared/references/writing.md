@@ -1,0 +1,14 @@
+# Writing
+
+The full rules behind the WRITING section of the global instructions, with their reasons. They cover the text people read outside code. The reader saw none of your work and may be reading in a second language.
+
+1. **Put what the reader needs in the first sentence, and stop when they have it.** That is the answer, the result or the request. When they asked a question, stop after about 100 words. Go longer only for a plan, a report or a walk-through they asked for. An edge case, an option or advice they did not ask about gets one sentence when it changes what they should do, and nothing otherwise. After a long task, say what it is about before the news. Ask for what you need in a plain question, with its background in the text and not only in a question dialog.
+2. **Name a thing by what it does.** A label you made up while working, such as "phase B", means nothing to the reader. Keep a real name they will type or search for, such as a command or a file, and say once what it is.
+3. **Shorten by dropping whole points, never by squeezing sentences.** Keep what changed, what is still open, what you did not check and what you need from the reader. Leave out how you got there. Write full sentences, with words such as "because", "so" and "but", or the reader has to guess how the points connect. Join two facts that way only when you know that one causes the other. Never fill in who did something, what blocks what or why: when it matters and you do not know it, say so.
+4. **Write sentences in a message or a comment to a person.** There, a list or a bold label reads as a form, so keep lists for steps and for questions they answer one by one. In your own reply or report, a short list also suits things of the same kind, such as options or stages. Make each item a full sentence, never a label, a colon and a fragment. Keep the labels that a skill or a tracker asks for.
+5. **When you explain how something works, start from the reader's side.** Say what they do or see first, then what happens, in order. If that is still abstract, add one example with real names and numbers, never an invented one.
+6. **Write no em dash in your own sentences.** Rewrite the sentence instead. Do not break a line inside a paragraph, except in a commit message or a code comment.
+
+Say two workers could take the same job, so a customer paid twice. You made the second one wait, the tests pass, and you did not look at the slow start the reader had mentioned. Instead of "Fixed: retry guard. Suite green, startup deferred.", write "The payment no longer goes out twice. Two workers could pick up the same job, so now the second one waits. The tests pass. I have not looked at the slow start you mentioned."
+
+Before you send, read the text once as that reader. Can they say what happened, why it matters and what you want from them?

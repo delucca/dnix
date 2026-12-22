@@ -53,6 +53,7 @@ Normally, shared files come from the Nix store. Set `dnix.ai.devTree` to a live 
 |---|---|
 | Skills, agents, instructions and shared settings | [default.nix](default.nix) |
 | Shared tree, installed as `~/.config/ai/common` | [shared](shared) |
+| Texts that several skills read | [shared/references](shared/references) |
 | Helpers shared by skill scripts | [shared/lib](shared/lib/README.md) |
 | Pinned-versions hook, wired for Claude Code and agy | [check-pinned-versions.sh](shared/hooks/check-pinned-versions.sh) |
 | Claude configuration | [harnesses/claude](harnesses/claude/default.nix) |

@@ -258,6 +258,10 @@ in
     ${pkgs.python3}/bin/python3 ${./test_script_pins.py} ${shared} 2>&1 | tee $out
   '';
 
+  ai-common-paths = pkgs.runCommand "ai-common-paths" { } ''
+    ${pkgs.python3}/bin/python3 ${./test_common_paths.py} ${shared} 2>&1 | tee $out
+  '';
+
   ai-use-google-workspace = pkgs.runCommand "ai-use-google-workspace" { } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-google-workspace/tests/test_google_workspace.py ${shared} 2>&1 | tee $out
   '';
