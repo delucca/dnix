@@ -60,7 +60,7 @@ If a file path is given, `Read` it. Otherwise work from the pasted text or the c
 
 ## Output format
 
-- Emit the ticket inside one fenced code block so it copies cleanly.
+- Emit the ticket inside one fenced code block so it copies cleanly. Keep each paragraph, step and criterion on one line, however long, because a tracker shows a line break in the middle of a sentence.
 - Lead with a specific, searchable **title** (verb-led where natural; front-load the symptom/outcome + component). Never "fix bug" or "feature request".
 - Keep the ticket **tracker-agnostic** by default. If the user named a tracker (Jira, Linear, GitHub, Phabricator), map fields to its conventions and note the mapping in one line beneath the block.
 - Write in plain language. Avoid vague adjectives like "intuitive", "seamless", "robust" — they aren't testable. Use words the reader already uses, not labels from your own work.
