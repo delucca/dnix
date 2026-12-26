@@ -28,6 +28,7 @@ let
   explicit = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; }; secrets.readCommand = [ "my" "read" ]; };
   shadowed = guest { skills.use-context7.enable = true; instructionDirs = [ ./instructions ]; };
   writes = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; write = true; }; };
+  leaderless = guest { skills.orchestrate.enable = false; };
   worker = guest { linearWorker = { enable = true; settings.permissionMode = "auto"; instructions = ../README.md; }; };
   home = c: c.home-manager.users.worker;
   secrets = c: (home c).dnix.ai.instructions.secrets.text;
@@ -86,6 +87,9 @@ let
       (home shadowed).dnix.ai.instructions.dependency-sources.order == 55
       && lib.hasInfix (builtins.readFile ../shared/instructions/55-dependency-sources.md) (home shadowed).dnix.ai.instructionsText
       && !(lib.hasInfix (builtins.readFile ./instructions/56-dependency-sources.md) (home shadowed).dnix.ai.instructionsText);
+    "the LEVELS section is there only with the orchestrate skill" =
+      lib.hasInfix (builtins.readFile ../shared/instructions/65-levels.md) (home open).dnix.ai.instructionsText
+      && !(lib.hasInfix "## LEVELS" (home leaderless).dnix.ai.instructionsText);
     "the SECRETS instruction names the vault" = !(lib.hasInfix "@vault@" (secrets writes));
     "agy's global file is the shared instructions alone by default" =
       agyFile open == (home open).dnix.ai.instructionsText;
