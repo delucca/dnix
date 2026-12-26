@@ -33,6 +33,8 @@ Choose by what could go wrong and how hard it is to undo, never by the number of
 
 Below, the planner, the builder and the reviewer are whoever plays the plan, work and review roles.
 
+At Normal and Full, the explore role reads first when the plan needs facts spread over many files. Section 4 says how. Leave it out when you already know which files to read.
+
 - Unsure between two levels: take the lower one.
 - The person's words win: a level ("you lead, full"), a team they name, or a model to include ("you lead, with X"), which adds the role that model holds in the settings.
 - If a real risk shows up later, tell the person what it is before moving up a level.
@@ -41,9 +43,9 @@ At every level, start no agent for one mechanical step, for what one or two tool
 
 ## 2. Fill the roles
 
-Read `~/.config/ai/settings/orchestrate.json`. Its `roles` holds `plan`, `planAudit`, `work`, `review` and `audit`, each with a `model` and sometimes an `effort`. A role the person names in the message overrides that role alone.
+Read `~/.config/ai/settings/orchestrate.json`. Its `roles` holds `explore`, `plan`, `planAudit`, `work`, `review` and `audit`, each with a `model` and sometimes an `effort`. A role the person names in the message overrides that role alone.
 
-With no file, or for a role it leaves out: plan and review on this harness's strongest model, work on its mid-tier one, and each audit on a strong model other than the one whose work it judges. With no such model, leave the audit out and say so.
+With no file, or for a role it leaves out: plan and review on this harness's strongest model, work on its mid-tier one, explore on that same one at low effort, and each audit on a strong model other than the one whose work it judges. With no such model, leave the audit out and say so.
 
 How a role runs:
 
@@ -62,6 +64,8 @@ Normal: the tests move and the behaviour stays, so a revert undoes it. About 90 
 Ask only when a choice is the person's, such as scope, taste or a risk to accept. Ask before the work passes twice the estimate, and say what is done and what is left.
 
 ## 4. Plan
+
+The explore role only reads: it changes nothing, runs no build and decides nothing. Start it as a read-only agent where the harness has one, such as `Explore` in Claude. Its brief asks questions, and its answer gives each fact with its file and line, and says what it did not find. Put that answer in the planner's brief. Whoever plans opens the lines the plan rests on, because a summary can leave out what matters.
 
 Planning writes no code and builds nothing. A plan says what done means, what changes and where, what stays as it is, the units and which wait for which, the questions the reviewer will ask, and the checks to run.
 
