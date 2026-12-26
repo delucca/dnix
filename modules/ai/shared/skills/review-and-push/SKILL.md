@@ -44,8 +44,8 @@ starts with `--`). An unknown flag gets the grammar in one line and a question.
 
 - `--gate-only` stops before the commit and push. `wrap-up` and `merge-and-cleanup` use it.
 - `--no-fix` makes the gate write nothing: no gate fix rounds, no fix round, and a report-only
-  comment pass. The `reviewer` agent and `orchestrate` pass it, because their retry loops own fixing
-  and a tree edited with no user present could never be approved.
+  comment pass. The `reviewer` agent passes it, because the retry loop of whoever started it owns
+  fixing and a tree edited with no user present could never be approved.
 - `--no-audit` passes the token `no-audit` to `review`. Without it the cross-harness audit runs
   whenever an auditor is available, and `wrap-up` and `merge-and-cleanup` inherit that default.
 - `--base=REV` gates everything since REV, committed or not.
