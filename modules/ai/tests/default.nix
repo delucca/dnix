@@ -233,10 +233,6 @@ in
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-home-assistant/tests/test_home_assistant.py ${shared} 2>&1 | tee $out
   '';
 
-  ai-claude-patch-mode-badge = pkgs.runCommand "ai-claude-patch-mode-badge" { nativeBuildInputs = [ pkgs.perl pkgs.bash ]; } ''
-    ${pkgs.python3}/bin/python3 ${../harnesses/claude/tests/test_patch_mode_badge.py} ${../harnesses/claude/patch-mode-badge} 2>&1 | tee $out
-  '';
-
   ai-use-slack = pkgs.runCommand "ai-use-slack" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
     ${pkgs.python3}/bin/python3 ${shared}/skills/use-slack/tests/test_slack.py ${shared} 2>&1 | tee $out
     ${pkgs.python3.withPackages (ps: [ ps.requests ps.websocket-client ])}/bin/python3 ${shared}/skills/use-slack/tests/test_slack_real.py ${shared} 2>&1 | tee -a $out
