@@ -169,14 +169,18 @@ in
       message = "dnix.ai: instruction '${name}' has no source or text; a typo in its name?";
     }) cfg.instructions;
 
-    dnix.ai.skills = lib.genAttrs (entries "directory" ./shared/skills) (name: {
-      source = lib.mkDefault (if cfg.devTree == null then "${shared}/skills/${name}" else "${cfg.devTree}/skills/${name}");
-      packages = skillPackages name;
-    } // lib.optionalAttrs (readsSecrets name || required name != [ ]) {
-      enable = lib.mkDefault false;
-    } // lib.optionalAttrs (readsSecrets name) {
-      settings.secrets = lib.mapAttrs (_: lib.mkDefault) (import (secretsFile name) { inherit (cfg.opAgent) vault; });
-    });
+    dnix.ai.skills = lib.mkMerge [
+      (lib.genAttrs (entries "directory" ./shared/skills) (name: {
+        source = lib.mkDefault (if cfg.devTree == null then "${shared}/skills/${name}" else "${cfg.devTree}/skills/${name}");
+        packages = skillPackages name;
+      } // lib.optionalAttrs (readsSecrets name || required name != [ ]) {
+        enable = lib.mkDefault false;
+      } // lib.optionalAttrs (readsSecrets name) {
+        settings.secrets = lib.mapAttrs (_: lib.mkDefault) (import (secretsFile name) { inherit (cfg.opAgent) vault; });
+      }))
+      # plan-day loads organize-work, which is off until it has its map
+      { plan-day.enable = lib.mkDefault cfg.skills.organize-work.enable; }
+    ];
 
     dnix.ai.agents = lib.listToAttrs (map (f: lib.nameValuePair (lib.removeSuffix ".md" f) {
       source = lib.mkDefault "${shared}/agents/${f}";
