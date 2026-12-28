@@ -29,6 +29,7 @@ let
   shadowed = guest { skills.use-context7.enable = true; instructionDirs = [ ./instructions ]; };
   writes = guest { opAgent = { enable = true; tokenFile = "/run/op-agent/token"; write = true; }; };
   leaderless = guest { skills.orchestrate.enable = false; };
+  planning = guest { skills.organize-work = { enable = true; settings.map = "/home/worker/map.md"; }; };
   worker = guest { linearWorker = { enable = true; settings.permissionMode = "auto"; instructions = ../README.md; }; };
   home = c: c.home-manager.users.worker;
   secrets = c: (home c).dnix.ai.instructions.secrets.text;
@@ -90,6 +91,8 @@ let
     "the LEVELS section is there only with the orchestrate skill" =
       lib.hasInfix (builtins.readFile ../shared/instructions/65-levels.md) (home open).dnix.ai.instructionsText
       && !(lib.hasInfix "## LEVELS" (home leaderless).dnix.ai.instructionsText);
+    "plan-day is on only with organize-work" =
+      !(home open).dnix.ai.skills.plan-day.enable && (home planning).dnix.ai.skills.plan-day.enable;
     "the SECRETS instruction names the vault" = !(lib.hasInfix "@vault@" (secrets writes));
     "agy's global file is the shared instructions alone by default" =
       agyFile open == (home open).dnix.ai.instructionsText;

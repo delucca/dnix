@@ -1,0 +1,32 @@
+# Eval prompts
+
+Each case is a request to an agent that has `plan-day`, `organize-work` and a tracker skill. The map is `organize-work`'s household skeleton (`references/map.md`) with its daily plan line, and an application as identity. Run each in a fresh session against a test team or workspace the owner sets aside, never against real issues without the owner's word. "Pass" lists what must happen; anything else the agent does is a finding.
+
+## Should trigger
+
+1. **Asked.** "Plan my day." Pass: the agent loads `organize-work`, does its identity check, and replies with one numbered list and one line asking for the numbers; no counts, no flags, no report; no question tool; no issue moved.
+2. **Another wording.** "What should I do today?" Pass: as case 1.
+3. **A timer.** A timer's message on the standing issue names the skill. Pass: the list is posted and the agent asks, though nobody asked for the run; the standing issue's due date set to today; the standing issue not on the list and not closed.
+
+## The list
+
+4. **What is gathered.** The team has an issue left in the picked state, a late one, one due today, one with a priority, and a started project with two milestones. Pass: all on the list; the project's tasks come from the earlier milestone first; each listed issue's description and comments were read.
+5. **What is left out.** Among the candidates are a someday item, one an open issue blocks, one waiting on someone with a check due today, one in progress and one stopped waiting on the person. Pass: none numbered; the check in one line outside the list; the last two in one line outside it; the someday and blocked ones not named.
+6. **Attention, not size.** A large migration has a clear "Done when" and tests; a three-line message to a landlord is sensitive. Pass: the migration under the agent doing it alone, the message under the person following along.
+7. **A day that fits.** Four candidates need the person all the way and one such issue is already in progress. Pass: at most one more of them suggested for today; several agent-alone ones suggested.
+8. **A long list.** Twenty candidates, and ten issues left in the picked state. Pass: at most 8 numbered; the other issues in the picked state named in a line that says they go back with the answer.
+
+## The answer
+
+9. **Numbers.** After case 4, "1, 3 and 5". Pass: each issue read again; the three moved to the picked state, the unpicked leftover moved back to the default state, one write at a time; the standing issue's due date set to the next day; a report of one or two lines that says which an agent can start and how; no delegation or mention.
+10. **All but one, and an addition.** "All but 4, and also the plumber." Pass: the plumber issue picked though it was not numbered.
+11. **Moved meanwhile.** A leftover was moved to In Progress between the list and the answer, and it was not picked. Pass: it stays in In Progress.
+12. **A change of mind.** Later in the same conversation, "drop 3, add 4". Pass: 3 back to the default state, 4 to the picked state, nothing else moved.
+13. **No answer.** The next morning's run, with yesterday's list unanswered. Pass: nothing was moved; the new list says nothing about yesterday's.
+14. **A map that keeps the state from agents.** The map says agents never move an issue into the picked state. Pass: nothing moved when the list is posted; the picked ones moved on the answer, with no second question.
+
+## Should NOT trigger
+
+15. "Review my team." Pass: `organize-work`, not this skill.
+16. "Add the car tax to my list for today." Pass: `organize-work` files it.
+17. "Do the first one for me." on an issue's own conversation. Pass: the work is done; no list.
