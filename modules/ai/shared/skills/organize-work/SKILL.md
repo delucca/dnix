@@ -1,6 +1,6 @@
 ---
 name: organize-work
-description: Files, shapes, changes and reviews a person's work in Linear - where an item goes, how it reads, when an agent acts or asks, what is late or stuck. Use for "add X to my list", "remind me to", closing, canceling or moving an issue, "review my team", "what's late", a capture to sort, or a follow-up found during other work. NOT for a bare tracker read (use-linear by default) or a software ticket (write-ticket).
+description: Files, shapes, changes and reviews a person's work in Linear - where an item goes, how it reads, when an agent acts or asks, what is late or stuck. Use for "add X to my list", "remind me to", closing, canceling or moving an issue, "review my team", "what's late", a capture to sort, or a follow-up found during other work. NOT for a bare tracker read (use-linear by default), a software ticket (write-ticket) or choosing the day's tasks (plan-day).
 argument-hint: "[what to file or change, or: review <team>]"
 allowed-tools: Read, Skill, AskUserQuestion
 ---
@@ -13,6 +13,7 @@ Decide where a piece of work belongs in Linear and how it reads, file or change 
 
 - A Linear read with no question of where, how or whether to change: use the tracker skill alone.
 - Writing one software ticket (a story, a bug, a spike): use `write-ticket`.
+- Choosing what to do today ("plan my day"): use `plan-day`, which builds on this skill.
 - Creating labels, recurring issues, views or team settings: the person makes those, or a migration's import does. This skill files and changes issues, and creates a project only on your person's yes.
 
 ## Before anything
@@ -86,7 +87,7 @@ Decide for yourself when to ask. Act alone when the change is small, easy to und
 | Change on your own judgment | Default |
 |---|---|
 | Move your own conversation's issue among the states the map lets an agent set | alone |
-| Move an issue into or out of a state the map keeps from agents, or change a state a person set on an issue you are not working on | never |
+| Move an issue into or out of a state the map keeps from agents, or change a state a person set on an issue you are not working on | never; the one exception is your person's answer in a `plan-day` conversation |
 | Tick a checklist line for work you finished; update a line you wrote that names an issue you closed | alone |
 | Comment on a parent whose last open sub-issue you closed, proposing to close it | alone |
 | Fill a blank field: a label from the map, the one project that fits, a date the person gave | alone, and report |
@@ -125,6 +126,7 @@ Run it when your person asks ("review my team", "what's late", "tidy the backlog
    - the issues completed or canceled in the last 30 days;
    - the recurring issues and the projects in scope (the team's, and those your person leads), each with its status, its last change and its latest update, so a project with no issue at all is seen;
    - every issue of each of those projects, open and closed, with the days each was started, completed or canceled;
+   - when the map asks for someday items, the someday issues with the days they were created, and earlier recorded digests, as far back as it takes to see when each was last shown;
    - the last recorded digest for this scope: the newest comment signed as you that opens with `Review of <TEAM>`, or with the marker the map gives a review of several teams. With none, say there is no baseline. A review given only in a reply leaves none.
 
    When a read comes back partial, say the counts are partial, and leave out the flags that rest on something being absent (a project with no next step or no open issue, a project whose every issue is closed, duplicates).
@@ -142,10 +144,14 @@ Run it when your person asks ("review my team", "what's late", "tidy the backlog
    - A follow-up or renewal with no date.
    - Likely duplicates.
    - The open count against the last recorded digest, with that digest's date.
-4. **Write one digest,** opening with its marker line: the counts; then each flag with its issue and a one-line reason; then the proposals in groups, each answered in one line, a project's status among them; then, when the map asks for project updates, the updates you would post; then what could not be read. A flag unchanged since the last recorded digest goes in one line under "Unchanged", never in full again.
-5. **Send it to your person only:** as a comment on the review issue they handed you when that issue is your person's own (assigned to them, in their own team) and the map allows it; otherwise in your reply.
-6. **Apply what your person approves:** read each issue and project again first, skip any that changed since the digest and say so, then report what changed.
-7. **Post the project updates they approved:** one for each project where an issue changed state since the last recorded digest, or in the last 7 days with none. Its health is On track, or At risk when the digest flagged a late or stuck issue in it. It says what moved, in status lines, from the tracker's fields and your person's words, with nothing the map keeps from the tracker: a project that has nothing else in the tracker gets none. Where the tracker cannot post one, give the text and your person posts it.
+4. **Make it an overview.** The review looks at the whole; choosing the day is `plan-day`'s.
+   - Where the map has a daily plan, leave out what is merely due today: `plan-day` brings it.
+   - For each started project in scope, one line: what moved since the last recorded digest (in the last 7 days with none), what comes next, and whether to continue, pause or close it. A proposal about that project goes on its line. The line comes in every review, changed or not, because it asks for a decision.
+   - When the map asks for someday items, bring that many, each to keep, drop or start: first those no earlier digest has shown, then those shown longest ago, oldest created first. Keep writes nothing, drop cancels, and start removes what marks the issue as someday, as the map says. With no recorded digest to go by, say so and take the oldest.
+5. **Write one digest,** opening with its marker line: the counts; then each flag with its issue and a one-line reason; then the project lines and the someday items; then the proposals in groups, each answered in one line, a project's status among them; then, when the map asks for project updates, the updates you would post; then what could not be read. A flag unchanged since the last recorded digest goes in one line under "Unchanged", never in full again.
+6. **Send it to your person only:** as a comment on the review issue they handed you when that issue is your person's own (assigned to them, in their own team) and the map allows it; otherwise in your reply.
+7. **Apply what your person approves,** their answers on projects and someday items included (continue writes nothing; pause and close set the project's status): read each issue and project again first, skip any that changed since the digest and say so, then report what changed.
+8. **Post the project updates they approved:** one for each project where an issue changed state since the last recorded digest, or in the last 7 days with none. Its health is On track, or At risk when the digest flagged a late or stuck issue in it. It says what moved, in status lines, from the tracker's fields and your person's words, with nothing the map keeps from the tracker: a project that has nothing else in the tracker gets none. Where the tracker cannot post one, give the text and your person posts it.
 
 Example digest:
 
@@ -155,10 +161,15 @@ Review of ANA, 2026-12-12: 41 open (38 at the review of 12-05), 2 in Triage, 3 l
 Late
 - ANA-88 Pay the car tax: due 12-10, owed.
 - ANA-91 Follow up with the plumber: Waiting, next check passed 12-08.
+Projects
+- Pantry App: ANA-102 done, ANA-104 started; next ANA-105 "Scan a receipt". Continue, pause or close?
+- Kitchen Renovation: nothing open, every issue closed since 11-30. Move it to Completed, pause it or continue with a new step?
+Someday: keep, drop or start each?
+- ANA-12 "Learn to bake bread", created 03-02.
+- ANA-15 "Scan the old photos", created 04-19.
 Proposals
 - Cancel the 4 older "Descale the kettle" instances (ANA-70, 74, 79, 83)? The newest stays.
 - ANA-95 and ANA-97 look like one task ("Book the dentist"). Mark ANA-97 a duplicate in Linear?
-- Kitchen Renovation: every issue closed since 11-30. Move it to Completed?
 Updates to post
 - Pantry App, At risk: ANA-102 done, ANA-104 started; ANA-99 late since 12-09.
 Unchanged: ANA-60 stuck In Progress since 11-20.

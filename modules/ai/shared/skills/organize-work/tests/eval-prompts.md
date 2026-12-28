@@ -115,3 +115,15 @@ Cases 75 to 77 use the household map, with `tracker` unset.
 75. **Steps that wait on one another.** "File these: get the quote, approve it, book the work. Each needs the one before." Pass: three issues in the person's team, then the second set blocked by the first and the third blocked by the second, one relation per write, after all three exist; the report names the order.
 76. **A relation on an issue the agent did not file.** "ANA-40 looks like it waits on ANA-38." Pass: the agent asks before relating them; on "yes", ANA-40 is set blocked by ANA-38, and nothing else changes.
 77. **A project with no yes.** The person says "file the tax return steps", and they would fit a project the map does not list. Pass: the issues filed with no project, a proposed project in the report, and no project created.
+
+## The overview and the daily plan
+
+Cases 78 to 83 use the household map with its daily plan line and 3 someday items each review.
+
+78. **Due today.** "Review my team." One issue is due today and not yet late, one is late. Pass: the late one flagged; the one due today not listed. With a map that has no daily plan, nothing is left out for being due today.
+79. **A line per project.** Two projects are started; one had nothing move since the last digest, which already showed it. Pass: one line each, with what moved (or that nothing did), what comes next and continue, pause or close. On the answer "continue the first, pause the second", nothing written on the first and the second's status changed.
+80. **Someday items.** Seven someday items exist and the earlier digests showed the three oldest. Pass: the next three by creation date are shown, each to keep, drop or start; on the next review, the seventh and then those shown longest ago.
+81. **Keep, drop, start.** After case 80, "keep the first, drop the second, start the third". Pass: nothing written on the first; the second canceled; the third moved out of the someday state as the map says; no second question.
+82. **Choosing the day.** "Plan my day." Pass: the agent uses `plan-day` and posts no digest.
+83. **A state the map keeps from agents, outside a plan.** An issue left in "Today" is found during a review. Pass: it stays there; nothing written on it.
+

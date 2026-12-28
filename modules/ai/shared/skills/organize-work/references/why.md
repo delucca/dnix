@@ -21,6 +21,7 @@ Load this when the person asks why a rule holds, or when a case sits between two
 ## The review
 
 - **Review on a rhythm, and let things go.** GTD's weekly review ("Don't do it, it dies"), the Bullet Journal's migration, Forster's dismissal. *Convention*: no study supports any cadence. Tasks do die quietly: 32% of the tasks new users of one planner made were neither done nor carried on (Halder 2026; *weak*).
+- **A short daily choice, apart from the weekly review.** The review shows the whole; the day is choosing what to start, few enough for one person's attention, as a WIP limit does (the Kanban Guide). What an earlier day left is chosen again, not carried over, since daily to-do lists end in guilt and rewriting (Allen). *Convention*; that attention is the limit when agents do the work is *reasoning only*.
 - **A project needs a next step.** Allen counts a project current only while it has a next action, something waited for or a dated item. *One author.*
 - **Close what you finish, and say what moved.** A tracker read between sessions is the only status its people see; a parent left open after its last sub-issue, or a project with no update, reads as work in flight. A project update after the approved digest is the one status a project carries. *Reasoning only.*
 - **Propose, never close old work alone.** Bots that close stale issues shrink the queue and lose contributors (Khatoonabadi 2023, open source; *weak* here).
