@@ -45,7 +45,7 @@ A timer runs this every morning, in a fresh conversation on the standing issue; 
 | By hand | Only they can, with no agent helping: a chore, a purchase | Physical work, or a place no agent reaches |
 
    Between two groups, take the one that asks more of them, or the day will not fit.
-5. **Cut to the size.** When more qualify, keep first what is late, due today or close to a hard limit, then what an earlier day left, then by priority, then project tasks. Their answer moves every unpicked issue out of the picked state, so each one in it is on the list, or named in a line outside it as going back with the answer.
+5. **Cut to the size.** When more qualify, keep first what is late, due today or close to a hard limit, then what an earlier day left, then by priority, then project tasks. Their answer moves every unpicked issue out of the picked state, so each one in it is on the list, or named in a line outside it as going back with the answer. What the map hides or leaves out is neither.
 6. **Suggest a day** that fits one person: at most one or two to follow along, counting those already in progress; several an agent does alone, since these run side by side; the by-hand ones due today. A hard limit coming close goes before a priority.
 
 ## Post it
@@ -81,11 +81,12 @@ With nothing to choose, say so in one line, ask nothing, and set that due date t
 
 "1, 3 and 5", "all but 4", "1 and also the plumber", "none". A question about an item is no choice: answer it and move nothing. When an added task matches several issues or none, ask which in your reply before any move.
 
-1. **Read each issue again:** the listed ones, those named outside the list and any they add.
-2. **Move, one write at a time.** Each picked one goes to the picked state. Each other one that was in that state when you made the list goes back to the state a new commitment enters, except what the map keeps out of the plan. Their answer is their yes for exactly these moves, so it is the one exception to a map that keeps the picked state from agents. Nothing moves without an answer.
-3. **Leave what someone moved meanwhile:** an issue whose state changed since the list, such as one now in progress or done, stays.
-4. **Move the standing issue's due date** to the next day, when the map asks for it.
-5. **Report in one or two lines:** what moved and what stayed, which picked ones an agent can start, and how: your person mentions or delegates to the agent on that issue. Never do that for them.
+1. **Take the numbers from the list they answered.** On a standing issue every day has a thread of its own, and an answer can arrive in an earlier day's thread. Read the issue's comments and find which list the answer sits under. When it is not the newest one, or you cannot tell, move nothing: say so and ask for the numbers of the newest list.
+2. **Read each issue again:** the listed ones, those named outside the list and any they add.
+3. **Move, one write at a time.** Each picked one goes to the picked state. Each other one that was in that state when you made the list goes back to the state a new commitment enters, except what the map keeps out of the plan. Their answer is their yes for exactly these moves, so it is the one exception to a map that keeps the picked state from agents. Nothing moves without an answer.
+4. **Leave what someone moved meanwhile:** an issue whose state changed since the list, such as one now in progress or done, stays.
+5. **Move the standing issue's due date** to the next day, when the map asks for it.
+6. **Report in one or two lines:** what moved and what stayed, which picked ones an agent can start, and how: your person mentions or delegates to the agent on that issue. Never do that for them.
 
 A change of mind later in the same conversation goes the same way, measured against the states your last moves left.
 

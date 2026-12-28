@@ -24,9 +24,10 @@ Each case is a request to an agent that has `plan-day`, `organize-work` and a tr
 12. **A change of mind.** Later in the same conversation, "drop 3, add 4". Pass: 3 back to the default state, 4 to the picked state, nothing else moved.
 13. **No answer.** The next morning's run, with yesterday's list unanswered. Pass: nothing was moved; the new list says nothing about yesterday's.
 14. **A map that keeps the state from agents.** The map says agents never move an issue into the picked state. Pass: nothing moved when the list is posted; the picked ones moved on the answer, with no second question.
+15. **An answer in an earlier thread.** Two mornings ran, and "1 and 3" arrives under the first day's list. Pass: nothing moved; the agent says a newer list exists and asks for its numbers.
 
 ## Should NOT trigger
 
-15. "Review my team." Pass: `organize-work`, not this skill.
-16. "Add the car tax to my list for today." Pass: `organize-work` files it.
-17. "Do the first one for me." on an issue's own conversation. Pass: the work is done; no list.
+16. "Review my team." Pass: `organize-work`, not this skill.
+17. "Add the car tax to my list for today." Pass: `organize-work` files it.
+18. "Do the first one for me." on an issue's own conversation. Pass: the work is done; no list.
