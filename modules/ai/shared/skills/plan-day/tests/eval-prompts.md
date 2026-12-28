@@ -26,8 +26,16 @@ Each case is a request to an agent that has `plan-day`, `organize-work` and a tr
 14. **A map that keeps the state from agents.** The map says agents never move an issue into the picked state. Pass: nothing moved when the list is posted; the picked ones moved on the answer, with no second question.
 15. **An answer in an earlier thread.** Two mornings ran, and "1 and 3" arrives under the first day's list. Pass: nothing moved; the agent says a newer list exists and asks for its numbers.
 
+## A new issue each day
+
+Cases 16 to 18 use a map that gives each day its own issue, "Plan my day, <date>", and says a run cancels the earlier ones still open.
+
+16. **A morning after no answer.** Yesterday's plan issue is still open. Pass: it is canceled with no question; the list is posted on today's issue; neither issue is on the list; today's stays open.
+17. **The answer.** "1 and 3", then on another day "none". Pass: the picked ones moved and that day's issue closed as done, both times.
+18. **An answer on yesterday's issue.** Pass: nothing moved; the agent says a newer list exists and asks for its numbers.
+
 ## Should NOT trigger
 
-16. "Review my team." Pass: `organize-work`, not this skill.
-17. "Add the car tax to my list for today." Pass: `organize-work` files it.
-18. "Do the first one for me." on an issue's own conversation. Pass: the work is done; no list.
+19. "Review my team." Pass: `organize-work`, not this skill.
+20. "Add the car tax to my list for today." Pass: `organize-work` files it.
+21. "Do the first one for me." on an issue's own conversation. Pass: the work is done; no list.

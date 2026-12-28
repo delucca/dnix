@@ -18,9 +18,9 @@ It is a choice, not a digest: no counts, no flags, no report. The weekly review 
 ## Before anything
 
 1. **Load the `organize-work` skill** and do its "Before anything": the settings, the map, the tracker skill and the identity check. Its "Whose an issue is", its hard prohibitions and its rule of one write at a time hold here, and every read and write is one of its tracker operations. Without that skill, stop and say so.
-2. **Take the daily plan from the map:** the standing issue, the picked state (the one that means picked for today), the size of the list (8 when the map gives none), the labels left out, and whether the standing issue's due date moves. With no state for picked tasks, still make the list, and say that nothing will move until the map names one.
+2. **Take the daily plan from the map:** the plan's issue (one standing issue, or a new one each day), the picked state (the one that means picked for today), the size of the list (8 when the map gives none), the labels left out, and whether a standing issue's due date moves. With no state for picked tasks, still make the list, and say that nothing will move until the map names one.
 
-A timer runs this every morning, in a fresh conversation on the standing issue; your person may also ask at any time. A timer's run is not one of `organize-work`'s sweeps: it posts the list and asks. The list is a choice and no reminder, so a task shows again each day it still qualifies.
+A timer runs this every morning, in a fresh conversation on the plan's issue; your person may also ask at any time. A timer's run is not one of `organize-work`'s sweeps: it posts the list and asks. The list is a choice and no reminder, so a task shows again each day it still qualifies.
 
 ## Make the list
 
@@ -31,7 +31,7 @@ A timer runs this every morning, in a fresh conversation on the standing issue; 
    - the next unblocked tasks of each started project, those of its current milestone (the earliest with open work) first.
 2. **Read each candidate's description and latest comments** before proposing it, since a title hides a wait, a blocker or an open decision.
 3. **Leave out:**
-   - someday items, what the map hides or leaves out, and the standing issue itself;
+   - someday items, what the map hides or leaves out, and the plan's own issues;
    - anything an open issue blocks;
    - anything waiting on someone else. A check due today gets one line outside the list;
    - work already in progress, or stopped waiting on your person. It gets one line outside the list, because it already takes their attention.
@@ -73,19 +73,21 @@ Already on your plate: ANA-99. Check due today: ANA-93, the tiler's quote.
 Which numbers?
 ```
 
+Where each day has its own issue, first cancel the earlier days' plan issues still open, when the map says so: its line is the yes, so ask nothing.
+
 When the map asks for it, set the standing issue's due date to today, so that it shows in their view of today while it waits for them. The map is the instruction, so ask nothing. Then give the list as your reply, unless the map puts it elsewhere, and end the turn. Never use a question tool: a question left waiting would block the next morning's run.
 
-With nothing to choose, say so in one line, ask nothing, and set that due date to the next day.
+With nothing to choose, say so in one line, ask nothing, and finish the plan's issue as step 5 below says.
 
 ## When they answer
 
 "1, 3 and 5", "all but 4", "1 and also the plumber", "none". A question about an item is no choice: answer it and move nothing. When an added task matches several issues or none, ask which in your reply before any move.
 
-1. **Take the numbers from the list they answered.** On a standing issue every day has a thread of its own, and an answer can arrive in an earlier day's thread. Read the issue's comments and find which list the answer sits under. When it is not the newest one, or you cannot tell, move nothing: say so and ask for the numbers of the newest list.
+1. **Take the numbers from the list they answered.** An answer can arrive late, on an earlier day's issue or in an earlier thread of a standing issue. On a day's own issue, look for a newer plan issue; on a standing issue, read the comments and find which list the answer sits under. When it is not the newest one, or you cannot tell, move nothing: say so and ask for the numbers of the newest list.
 2. **Read each issue again:** the listed ones, those named outside the list and any they add.
 3. **Move, one write at a time.** Each picked one goes to the picked state. Each other one that was in that state when you made the list goes back to the state a new commitment enters, except what the map keeps out of the plan. Their answer is their yes for exactly these moves, so it is the one exception to a map that keeps the picked state from agents. Nothing moves without an answer.
 4. **Leave what someone moved meanwhile:** an issue whose state changed since the list, such as one now in progress or done, stays.
-5. **Move the standing issue's due date** to the next day, when the map asks for it.
+5. **Finish the plan's issue.** A day's own issue is closed as done, also when they picked none. A standing issue stays open, and its due date moves to the next day when the map asks for it.
 6. **Report in one or two lines:** what moved and what stayed, which picked ones an agent can start, and how: your person mentions or delegates to the agent on that issue. Never do that for them.
 
 A change of mind later in the same conversation goes the same way, measured against the states your last moves left.
@@ -100,4 +102,5 @@ A day with no answer moves nothing. The next morning's run starts fresh and says
 ## Hard prohibitions
 
 - Never move an issue without your person's answer, because the list is only an offer.
-- Never close the standing issue, even once the day is chosen: tomorrow's run needs it.
+- Never close a standing issue, even once the day is chosen: tomorrow's run needs it.
+- Never close a day's own issue while its list waits for an answer: only the answer, or the next run, ends it.
