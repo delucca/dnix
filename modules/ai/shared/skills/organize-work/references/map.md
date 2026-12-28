@@ -59,7 +59,7 @@ Where a capture from the phone or the composer lands.
 
 How often each team is reviewed, the issue that starts a review, what a review covers when it spans several teams and the projects a person leads, with its digest's marker, what of a shared team a review covers, which labels the review leaves out (wishlists, say), and the thresholds: how long a capture may wait (a Triage age, say), In Progress with no change, a started project with no open issue and no change, when a late chore counts, and whether untouched Backlog is flagged at all. Say whether the review posts project updates once the person approves its digest, and whether a sweep runs with nobody asking, and when. Say how many someday items each review brings, when it should bring any.
 
-Say whether there is a daily plan (`plan-day`). If so: the issue it runs on (one standing issue, or a new one each day, and then whether a run cancels the earlier ones still open), who starts it and at what hour, the size of its list (8 when unsaid), the state that means picked for today, the labels it leaves out, and whether a standing issue's due date moves so that it shows only while it waits for an answer.
+Say whether there is a daily plan (`plan-day`). If so: the issue it runs on (one standing issue, or a new one each day, and then whether a run cancels the earlier ones still open), who starts it and at what hour, the size of its list (8 when unsaid), the state that means picked for today, the labels it leaves out, and whether a standing issue's due date moves so that it shows only while it waits for an answer. Name the incoming channels it reads, when it reads any: for each, the skill or the read-only command that reads it, what to leave out, and how far back the first read goes.
 
 ## Example skeleton: a household
 
@@ -113,7 +113,7 @@ Ana acts through an application, with her own team and the team the household sh
 ## Review
 - Weekly, from the recurring issue "Weekly review". Triage over 3 days, In Progress over 14 days. Backlog: not flagged.
 - Project updates: after the digest is approved. No sweep. 3 someday items each time.
-- Daily plan: on the standing issue "Plan my day" in ANA, started by a timer on the home server at 07:00, at most 8. What Ana picks goes to Today; the rest go back to Todo. The shopping list is left out. Its due date moves, so it shows only while it waits for Ana.
+- Daily plan: on the standing issue "Plan my day" in ANA, started by a timer on the home server at 07:00, at most 8. What Ana picks goes to Today; the rest go back to Todo. The shopping list is left out. Its due date moves, so it shows only while it waits for Ana. It reads her mail, with `use-email`, newsletters left out; the first read goes back one day.
 ```
 
 ## Example skeleton: an own team and a shared team of many
