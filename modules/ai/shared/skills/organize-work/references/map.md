@@ -25,7 +25,7 @@ Who an issue is assigned to in each team, and who a follow-up an agent found is 
 
 ## Projects
 
-The rule for what becomes a project, and the list of projects with their team. Say where development work lives, and what has no project. Say which project statuses count as not started, started and completed.
+The rule for what becomes a project, and the list of projects with their team. Say where development work lives, and what has no project. Say which project statuses count as not started, started and completed, and which one a paused project takes.
 
 ## States
 
@@ -88,7 +88,7 @@ Ana acts through an application, with her own team and the team the household sh
 
 ## States
 - Backlog: someday, list items, dated reminders not yet due.
-- Todo: committed. In Progress: started. Waiting: waits on someone.
+- Todo: committed. Today: picked in the daily plan; agents never set it on their own. In Progress: started. Waiting: waits on someone.
 - Done. Canceled.
 
 ## Labels
@@ -113,7 +113,7 @@ Ana acts through an application, with her own team and the team the household sh
 ## Review
 - Weekly, from the recurring issue "Weekly review". Triage over 3 days, In Progress over 14 days. Backlog: not flagged.
 - Project updates: after the digest is approved. No sweep. 3 someday items each time.
-- Daily plan: on the standing issue "Plan my day" in ANA, started by a timer on the home server at 07:00, at most 8. Picked for today is the state "Today", which agents never set on their own; the rest go back to Todo. The shopping list is left out. Its due date moves, so it shows only while it waits for Ana.
+- Daily plan: on the standing issue "Plan my day" in ANA, started by a timer on the home server at 07:00, at most 8. What Ana picks goes to Today; the rest go back to Todo. The shopping list is left out. Its due date moves, so it shows only while it waits for Ana.
 ```
 
 ## Example skeleton: an own team and a shared team of many
