@@ -59,7 +59,7 @@ Where a capture from the phone or the composer lands.
 
 How often each team is reviewed, the issue that starts a review, what a review covers when it spans several teams and the projects a person leads, with its digest's marker, what of a shared team a review covers, which labels the review leaves out (wishlists, say), and the thresholds: how long a capture may wait (a Triage age, say), In Progress with no change, a started project with no open issue and no change, when a late chore counts, and whether untouched Backlog is flagged at all. Say whether the review posts project updates once the person approves its digest, and whether a sweep runs with nobody asking, and when. Say how many someday items each review brings, when it should bring any.
 
-Say whether there is a daily plan (`plan-day`). If so: the standing issue it runs on, who starts it and at what hour, the size of its list (8 when unsaid), the state that means picked for today, the labels it leaves out, and whether the standing issue's due date moves so that it shows only while it waits for an answer.
+Say whether there is a daily plan (`plan-day`). If so: the issue it runs on (one standing issue, or a new one each day, and then whether a run cancels the earlier ones still open), who starts it and at what hour, the size of its list (8 when unsaid), the state that means picked for today, the labels it leaves out, and whether a standing issue's due date moves so that it shows only while it waits for an answer.
 
 ## Example skeleton: a household
 
