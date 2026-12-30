@@ -36,6 +36,10 @@ if cts=$(pct list 2>/dev/null); then
       continue
     fi
     ! populated "$ns"/user.slice/user-*.slice/session-*.scope/cgroup.procs || reasons+=("ct $id session")
+    for unit in $UNITS; do
+      # Not cgroup.procs: a unit that makes cgroups of its own has its processes below it.
+      ! grep -qsx 'populated 1' "$ns"/{system,user}.slice/"$unit"/cgroup.events || reasons+=("ct $id $unit")
+    done
     # The daemon's own process is the first line: a second one is a client.
     clients=$(grep -c . "$ns/system.slice/nix-daemon.service/cgroup.procs" 2>/dev/null || true)
     if [ "${clients:-0}" -gt 1 ]; then

@@ -90,6 +90,7 @@ let
     prelude = vars {
       AFTER = toString (cfg.idle.minutes * 60);
       CONTAINERS = toString cfg.idle.containers;
+      UNITS = toString cfg.idle.units;
       CGROUP = "/sys/fs/cgroup";
       RUN = "/run/pve-idle";
       UPTIME = "/proc/uptime";
@@ -283,7 +284,13 @@ in
       containers = mkOption {
         type = types.listOf types.ints.positive;
         default = [ ];
-        description = "Ids of containers that do not keep the node awake while running, unless one has a login session or a nix-daemon client.";
+        description = "Ids of containers that do not keep the node awake while running, unless one has a login session, a nix-daemon client or a running unit of `units`.";
+      };
+      units = mkOption {
+        type = types.listOf (types.strMatching "[A-Za-z0-9:_.@-]+");
+        default = [ ];
+        example = [ "ci-job.service" ];
+        description = "Units, with their suffix, that keep the node awake while they run in one of `containers`. Each is directly in `system.slice` or `user.slice`.";
       };
     };
 
