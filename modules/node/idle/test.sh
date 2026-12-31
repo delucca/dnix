@@ -10,7 +10,7 @@ rc=0
 
 setup() {
   work=$(mktemp -d)
-  export CGROUP="$work/cgroup" RUN="$work/run" UPTIME="$work/uptime" AFTER=900 CONTAINERS="103"
+  export CGROUP="$work/cgroup" RUN="$work/run" UPTIME="$work/uptime" AFTER=900 CONTAINERS="103" UNITS="ci-job.service other.service"
   mkdir -p "$CGROUP/system.slice" "$work/bin"
   echo "1000.50 2000.00" > "$UPTIME"
   : > "$work/calls"
@@ -41,6 +41,13 @@ session_in() {  # <cgroup root> <processes>
   local d="$1/user.slice/user-1000.slice/session-3.scope"
   mkdir -p "$d"
   printf '%s' "$2" > "$d/cgroup.procs"
+}
+
+unit_in() {  # <container> <slice> <unit> <populated: 0 or 1>
+  local d="$CGROUP/lxc/$1/ns/$2/$3"
+  mkdir -p "$d"
+  : > "$d/cgroup.procs"
+  printf 'populated %s\nfrozen 0\n' "$4" > "$d/cgroup.events"
 }
 
 last_busy() { mkdir -p "$RUN"; echo "$1" > "$RUN/last-busy"; }
@@ -185,6 +192,34 @@ mkdir -p "$CGROUP/lxc/103/ns/user.slice/user-1000.slice/user@1000.service"
 echo 4343 > "$CGROUP/lxc/103/ns/user.slice/user-1000.slice/user@1000.service/cgroup.procs"
 run
 check "the container's user manager alone is idle" "idle 4900 of 900" "$(state)"
+
+echo "a named unit in the listed container"
+for slice in system.slice user.slice; do
+  setup
+  last_busy 100
+  now 5000
+  ct 103 running
+  unit_in 103 "$slice" ci-job.service 1
+  run
+  check "running in $slice is busy" "busy: ct 103 ci-job.service" "$(state)"
+  check "no poweroff under it" 0 "$(poweroffs)"
+done
+setup
+last_busy 100
+now 5000
+ct 103 running
+unit_in 103 user.slice ci-job.service 0
+unit_in 103 system.slice docker.service 1
+run
+check "one that ended is idle, and so is a unit nobody named" "idle 4900 of 900" "$(state)"
+setup
+last_busy 100
+now 5000
+ct 103 running
+unit_in 103 user.slice ci-job.service 1
+export UNITS=""
+run
+check "with no unit named, none is a reason" "idle 4900 of 900" "$(state)"
 
 echo "a session on the node"
 setup

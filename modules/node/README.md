@@ -45,7 +45,7 @@ The node counts as busy while any of these holds:
 - `/run/pve-idle/hold` exists.
 - `qm list` shows a VM that is not `stopped`.
 - `pct list` shows a running container that is not in `idle.containers`.
-- A container in `idle.containers` has a login session, or its `nix-daemon` has a client. Both are read from the container's cgroup on the host, so nothing runs inside the guest.
+- A container in `idle.containers` has a login session, its `nix-daemon` has a client, or a unit named in `idle.units` runs there. All are read from the container's cgroup on the host, so nothing runs inside the guest.
 - Someone is logged in on the node.
 
 An unreadable source is a reason to stay up: a failing `qm` or `pct`, a running listed container without its cgroup, a missing `system.slice` or an unreadable uptime. A failed check never powers off.
