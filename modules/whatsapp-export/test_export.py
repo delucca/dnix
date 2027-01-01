@@ -443,6 +443,41 @@ class People(Case):
         self.assertEqual(self.names(), [self.path().name])
         self.assertEqual(self.ids(), ["X1"])
 
+    def apart(self, mine: bool):
+        """One id under a @lid and two phone numbers stays in three conversations, and so does what follows."""
+        rows = [row("X1", chat, "aviso", ago=90, FromMe=mine) for chat in (ANA, BIA, ANA_LID)]
+        self.archive(*rows)
+        self.export()
+        self.archive(*rows, row("L2", ANA_LID, "dois"))
+        self.export()
+        self.assertEqual((self.ids(ANA_LID), self.ids(ANA), self.ids(BIA)), (["X1", "L2"], ["X1"], ["X1"]))
+
+    def test_a_sent_id_under_two_phones_and_a_lid_is_three_people(self):
+        self.apart(mine=True)
+
+    def test_a_received_id_under_a_lid_and_two_phones_leaves_the_lid_alone(self):
+        self.apart(mine=False)
+
+    def test_a_broadcast_copy_deleted_under_the_lid_ties_nobody(self):
+        copies = [row("X1", chat, "aviso", ago=90, FromMe=True) for chat in (ANA, ANA_LID)]
+        self.archive(*copies)
+        self.export()
+        self.archive(copies[0], gone(copies[1]))
+        self.export()
+        self.archive(copies[0], gone(copies[1]), row("L2", ANA_LID, "dois"))
+        self.export()
+        self.assertEqual((self.ids(ANA_LID), self.ids(ANA)), (["X1", "L2"], ["X1"]))
+        self.assertTrue(self.lines(ANA_LID)[0]["deleted"])
+
+    def test_a_mapping_wins_over_ids_that_point_elsewhere(self):
+        lid, phone = row("L1", ANA_LID, "um", ago=90), row("A1", ANA, "dois", ago=80)
+        self.archive(lid, phone)
+        self.export()
+        moved = {**lid, "ChatJID": BIA}
+        self.archive(moved, phone, row("L2", ANA_LID, "três"), resolve={ANA_LID: ANA})
+        self.export()
+        self.assertEqual((self.ids(ANA_LID), self.ids(ANA), self.ids(BIA)), (["L1"], ["A1", "L2"], ["L1"]))
+
     def test_rows_without_an_id_tie_nobody(self):
         self.archive(row("", ANA_LID), row("", BIA), row("L1", ANA_LID, "um"), row("B1", BIA, "um"))
         self.export()

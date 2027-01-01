@@ -37,7 +37,7 @@ A run reads the whole archive with `wacli messages export` and rewrites only the
 - A new message gets a line once it is 20 minutes old, at the end of its month's file. Most edits and quick deletions are over by then.
 - A later edit changes that line. The line keeps its time and its author, except that an author that was a bare number or `unknown` gets the name once it is known.
 - A line is marked deleted only when `wacli messages show` gives the message a `deleted_at`. A message the archive no longer holds stays. A run checks at most 500 missing messages, the newest first.
-- The two chats WhatsApp keeps for one person, under a phone number and under a `@lid`, are one conversation. A person who was already exported under both keeps both files, and new lines go to the phone number's.
+- WhatsApp may keep one person's chat under a phone number and under a `@lid`. Where wacli knows which two belong together, they are one conversation. Where it does not, a `@lid` joins a number only when a received message stands under both, and under no other number, so a chat whose exported messages were all sent by the account can be exported twice. A person already exported under both keeps both files, and new lines go to the phone number's.
 - A file is replaced whole through a rename, so a stopped run leaves each file as it was before or after.
 
 A chat whose file is broken, or whose id cannot name a file, is skipped and counted. The other chats are still written and the run fails. A run that cannot read the whole archive writes nothing. The journal holds counts, error types and line numbers of the script, never text, names or ids.

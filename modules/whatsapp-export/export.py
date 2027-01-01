@@ -371,27 +371,30 @@ def group_people(settings: argparse.Namespace, files: list[Chatfile], rows: list
         merged = people.get(one, frozenset({one})) | people.get(other, frozenset({other}))
         people.update(dict.fromkeys(merged, merged))
 
-    # Which chats each id stands under, in the archive or in the files.
-    held: dict[str, set[str]] = {}
-    for row in rows:
-        if row.id:
-            held.setdefault(row.id, set()).add(row.chat)
-    for chat in files:
-        for _, line in chat.lines:
-            held.setdefault(line["id"], set()).add(chat.jid)
-    tied = set()
-    for jids in held.values():
-        # Only a @lid and a phone number tie: two phone numbers that share an id are two people.
-        for lid in filter(is_lid, jids):
-            for phone in filter(is_phone, jids):
-                join(lid, phone)
-                tied.add(lid)
     jids = {row.chat for row in rows} | {chat.jid for chat in files}
-    lids = sorted(jid for jid in jids if is_lid(jid) and JID.fullmatch(jid) and jid not in tied)
+    lids = sorted(jid for jid in jids if is_lid(jid) and JID.fullmatch(jid))
+    resolved = set()
     if lids:
         for found in wacli(settings, "contacts", "resolve", *lids):
             if found["resolved"] and is_phone(found["jid"]) and JID.fullmatch(found["jid"]):
                 join(found["input"], found["jid"])
+                resolved.add(found["input"])
+    # Which chats each id stands under, in the archive or in the files.
+    held: dict[str, set[str]] = {}
+    for row in rows:
+        held.setdefault(row.id, set()).add(row.chat)
+    for chat in files:
+        for _, line in chat.lines:
+            held.setdefault(line["id"], set()).add(chat.jid)
+    # Only a received message ties: a broadcast puts the id of a sent one in every recipient's chat.
+    phones: dict[str, set[str]] = {}
+    for received in {row.id for row in rows if row.id and not row.from_me}:
+        for lid in filter(is_lid, held[received]):
+            phones.setdefault(lid, set()).update(filter(is_phone, held[received]))
+    for lid, found in phones.items():
+        # Two phone numbers are two people, so a @lid that points to both joins neither.
+        if lid not in resolved and len(found) == 1:
+            join(lid, *found)
     return people
 
 
