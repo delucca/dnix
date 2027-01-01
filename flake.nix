@@ -27,6 +27,7 @@
       guest = ./modules/guest;
       node = ./modules/node;
       observability = ./modules/observability;
+      whatsappExport = ./modules/whatsapp-export;
     };
     lib.ai = {
       shared = ./modules/ai/shared;
@@ -53,6 +54,7 @@
         nix = import ./modules/nix/test.nix { inherit pkgs; };
         remote-login = import ./modules/remote-login/test.nix { inherit pkgs; };
         observability = import ./modules/observability/test.nix { inherit pkgs; };
+        whatsapp-export = import ./modules/whatsapp-export/test.nix { inherit pkgs; };
       };
   };
 }
