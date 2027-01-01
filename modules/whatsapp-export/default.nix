@@ -6,7 +6,6 @@ let
   package = pkgs.writeShellApplication {
     inherit name;
     text = ''
-      [ $# -gt 0 ] || set -- ${lib.escapeShellArgs [ cfg.store cfg.directory ]}
       exec ${pkgs.python3}/bin/python3 -I ${./export.py} ${lib.escapeShellArgs [
         "--wacli" (lib.getExe cfg.wacli)
         "--me" cfg.me
@@ -61,7 +60,7 @@ in
       type = lib.types.package;
       readOnly = true;
       default = package;
-      description = "The `whatsapp-export` command with the settings above. Arguments replace the store and the folder.";
+      description = "The `whatsapp-export` command with the settings above. Its arguments are the store and the folder.";
     };
   };
 
@@ -77,7 +76,7 @@ in
       description = "Export the WhatsApp archive as conversation files";
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = lib.getExe cfg.package;
+        ExecStart = "${lib.getExe cfg.package} ${lib.escapeShellArgs [ cfg.store cfg.directory ]}";
         TimeoutStartSec = "10min";
         User = cfg.user;
         Group = name;
@@ -90,7 +89,6 @@ in
         LimitCORE = 0;
         NoNewPrivileges = true;
         CapabilityBoundingSet = "";
-        AmbientCapabilities = "";
         PrivateNetwork = true;
         RestrictAddressFamilies = "AF_UNIX";
         PrivateTmp = true;

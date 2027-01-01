@@ -18,6 +18,7 @@ let
         MediaCaption = "";
         Filename = "";
         ReactionToID = "";
+        Edited = false;
       }];
       page.has_more = false;
     };
@@ -58,7 +59,7 @@ assert service.User == "wacli" && service.Group == "whatsapp-export";
 assert service.StateDirectory == "whatsapp-export" && service.StateDirectoryMode == "0750" && service.UMask == "0027";
 assert service.PrivateNetwork && service.ProtectSystem == "strict" && !(service ? ReadWritePaths);
 assert service.TimeoutStartSec == "10min" && service.LimitCORE == 0 && service.MemoryMax == "2G";
-assert service.ExecStart == lib.getExe cfg.package;
+assert service.ExecStart == "${lib.getExe cfg.package} /var/lib/wacli /var/lib/whatsapp-export";
 assert config.users.groups.whatsapp-export.members == [ "ana" ];
 assert timer.wantedBy == [ "timers.target" ] && timer.timerConfig.OnCalendar == "*:0/15";
 assert cfg.directory == "/var/lib/whatsapp-export" && holds config.assertions;

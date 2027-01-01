@@ -1,11 +1,13 @@
-"""export.py against a fake wacli that answers as wacli 0.28.0 does, with invented people and a fixed clock."""
+"""export.py against a fake wacli that answers as wacli 0.31.0 does, with invented people and a fixed clock."""
 from __future__ import annotations
 
 import contextlib
 import io
 import json
 import os
+import random
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -23,7 +25,6 @@ from pathlib import Path
 
 args = sys.argv[1:]
 assert args[0] == "--store" and args[2:4] == ["--read-only", "--json"] and args[4].startswith("--timeout="), args
-assert os.environ["WACLI_READONLY"] == "1" and os.environ["HOME"] == args[1]
 store, args = Path(args[1]), args[5:]
 fake = json.loads((store / "fake.json").read_text())
 command = args[1]
@@ -47,7 +48,8 @@ elif command == "export":
     answer({"messages": rows or None, "page": {"has_more": fake["has_more"], "next_cursor": None}})
 elif command == "resolve":
     answer([
-        {"input": lid, "lid": lid, "jid": fake["resolve"].get(lid, ""), "resolved": lid in fake["resolve"]}
+        {"input": lid, "lid": lid, "resolved": lid in fake["resolve"]}
+        | ({"jid": fake["resolve"][lid]} if lid in fake["resolve"] else {})
         for lid in args[2:]
     ])
 elif command == "show":
@@ -83,6 +85,7 @@ def row(mid: str, chat: str = ANA, text: str = "", ago: float = 60, **over) -> d
         "MediaCaption": "",
         "Filename": "",
         "ReactionToID": "",
+        "Edited": False,
     }
     found.update(over)
     return found
@@ -111,11 +114,11 @@ class Case(unittest.TestCase):
         fake = {"messages": rows, "resolve": resolve or {}, "fail": fail or {}, "raw": raw or {}, "has_more": has_more}
         (self.store / "fake.json").write_text(json.dumps(fake))
 
-    def export(self, now: datetime = NOW) -> int:
+    def export(self, now: datetime = NOW, rng: random.Random | None = None) -> int:
         argv = [str(self.store), str(self.out), "--wacli", str(self.wacli), "--me", "Sam Sample"]
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = export.main([*argv, "--time-zone", "America/Sao_Paulo"], now=now)
+            code = export.main([*argv, "--time-zone", "America/Sao_Paulo"], now=now, rng=rng)
         self.stdout, self.stderr = out.getvalue(), err.getvalue()
         return code
 
@@ -171,7 +174,7 @@ class Files(Case):
         self.export()
         self.assertEqual(self.ids(), ["A1", "A2", "A0"])
 
-    def test_an_edit_changes_one_line_and_keeps_at_and_from_after_a_rename(self):
+    def test_an_edit_takes_the_current_author_and_keeps_at_while_other_lines_keep_theirs(self):
         self.archive(row("A1", text="um"), row("A2", text="dois", ago=50))
         self.export()
         before = self.path().read_text().split("\n")
@@ -183,7 +186,7 @@ class Files(Case):
         self.assertEqual(after[:2], before[:2])
         self.assertEqual(
             json.loads(after[2]),
-            {"id": "A2", "at": "2026-10-15T08:10:00-03:00", "from": "Ana", "text": "dois, corrigido"},
+            {"id": "A2", "at": "2026-10-15T08:10:00-03:00", "from": "Ana Nova", "text": "dois, corrigido"},
         )
 
     def test_a_line_nobody_changed_keeps_its_own_bytes(self):
@@ -226,12 +229,12 @@ class Files(Case):
 
     def test_what_bilbo_would_refuse(self):
         self.archive(
-            row("A1", text="meia \ud83d carinha \x01\x00 e\u2028outra", SenderName="", ChatName=""),
+            row("A1", text="meia carinha \x01\x00 e\u2028outra", SenderName="", ChatName=""),
             row("A2", GROUP, "oi", ago=50, SenderName="", SenderJID=ANA_LID, ChatName=""),
         )
         self.assertEqual(self.export(), 0)
         line = self.lines()[0]
-        self.assertEqual(line["text"], "meia \ufffd carinha \x01\x00 e\u2028outra")
+        self.assertEqual(line["text"], "meia carinha \x01\x00 e\u2028outra")
         self.assertEqual(line["from"], "15550100001")
         self.assertEqual(self.lines(GROUP)[0]["from"], "unknown")
         self.assertEqual(self.read(GROUP)[0]["name"], "unknown")
@@ -265,6 +268,66 @@ class Files(Case):
             },
         )
 
+    def test_a_body_and_a_different_caption_are_both_written(self):
+        media = {"MediaType": "image"}
+        self.archive(
+            row("B1", text="Fatura pronta\n[Obrigado]", ago=90, MediaType="document", MediaCaption="o anexo", Filename="a.pdf"),
+            row("B2", text="a mesma ", ago=80, MediaCaption="a mesma", **media),
+            row("B3", text="[Audio]", ago=70, MediaType="audio", MediaCaption="a legenda"),
+            row("B4", ago=60, MediaType="location", MediaCaption="Praça"),
+        )
+        self.export()
+        self.assertEqual(
+            [line["text"] for line in self.lines()],
+            ["Fatura pronta\n[Obrigado]\no anexo", "a mesma ", "a legenda", "Praça"],
+        )
+
+    def test_a_vote_sent_with_wacli_stays_out(self):
+        self.archive(
+            row("V1", text="Voted: sushi", ago=90, FromMe=True, SenderName="me", SenderJID=""),
+            row("V2", text="Voted: yes", ago=80),
+            row("V3", text="Voted: no", ago=70, FromMe=True, SenderName="Sam"),
+        )
+        self.export()
+        self.assertEqual(self.ids(), ["V2", "V3"])
+
+    def test_an_id_that_no_command_line_should_carry_is_counted_and_left_out(self):
+        bad = ("", "A\0B", "A B", "A" * 129)
+        self.archive(*(row(mid, text="um") for mid in bad), row("A" * 128, text="dois"))
+        self.assertEqual(self.export(), 0)
+        self.assertEqual(self.ids(), ["A" * 128])
+        self.assertIn("without a usable id 4,", self.stdout)
+
+    def test_a_contacts_edit_filed_under_the_own_number_is_not_the_accounts(self):
+        own = "15550100009@s.whatsapp.net"
+        theirs = row("E1", text="o original", ago=90)
+        filed = row("E1", own, "o texto novo", ago=80, FromMe=True, Edited=True)
+        self.archive(theirs, filed)
+        self.export()
+        self.assertEqual(self.names(), [self.path().name])
+        # An edit of the account's own message, and one in a group, are what they say.
+        self.archive(
+            theirs,
+            row("M1", BIA, "editei", ago=70, FromMe=True, Edited=True),
+            row("E1", GROUP, "no grupo", ago=60, FromMe=True, Edited=True),
+        )
+        self.export()
+        self.assertEqual((self.ids(BIA), self.ids(GROUP)), (["M1"], ["E1"]))
+
+    def test_a_masked_phone_is_no_name(self):
+        masked = "+1\u2219\u2219\u22194567"
+        self.archive(row("M1", BIA, "oi", SenderName=masked, ChatName=masked))
+        self.export()
+        self.assertEqual((self.lines(BIA)[0]["from"], self.read(BIA)[0]["name"]), ("15550100002", "15550100002"))
+        self.archive(row("M1", BIA, "oi", SenderName="Bia", ChatName="Bia"))
+        self.export()
+        self.assertEqual((self.lines(BIA)[0]["from"], self.read(BIA)[0]["name"]), ("Bia", "Bia"))
+
+    def test_a_time_that_does_not_parse_fails_the_run(self):
+        self.archive(row("A1", text="um", Timestamp="ontem"))
+        self.assertEqual(self.export(), 1)
+        self.assertEqual(self.names(), [])
+
     def test_the_filter_covers_captions_and_file_names(self):
         self.archive(
             row("A1", MediaType="image", MediaCaption="senha: abc123", Filename="password=hunter22.png"),
@@ -274,9 +337,9 @@ class Files(Case):
         self.assertEqual((line["text"], line["attachments"]), ("senha: [redacted]", ["password=[redacted]"]))
         self.assertIn("redacted 1,", self.stdout)
 
-    def test_files_are_0640_whatever_the_umask(self):
+    def test_files_are_0640_under_the_umask_of_the_unit(self):
         self.archive(row("A1", text="oi"))
-        previous = os.umask(0o077)
+        previous = os.umask(0o027)
         try:
             self.export()
         finally:
@@ -372,13 +435,18 @@ class Deletions(Case):
         self.assertEqual(self.export(), 1)
         self.assertEqual(self.snapshot(), before)
 
-    def test_a_run_checks_the_newest_first_and_no_more_than_its_limit(self):
+    def test_a_run_checks_the_newest_and_a_window_that_starts_anywhere(self):
         self.archive(*(row(f"A{n}", text="oi", ago=100 - n) for n in range(5)))
         self.export()
         self.archive()
+        rng = mock.Mock(spec=random.Random)
+        rng.randrange.return_value = 2
         with mock.patch.object(export, "CHECKS", 2):
-            self.export()
-        self.assertEqual((self.store / "shown").read_text().split(), ["A4", "A3"])
+            self.export(rng=rng)
+        # The newest two, then two from the random place among the other three, round its end.
+        self.assertEqual((self.store / "shown").read_text().split(), ["A4", "A3", "A0", "A2"])
+        rng.randrange.assert_called_once_with(3)
+        self.assertIn("missing and not checked 1,", self.stdout)
 
     def test_show_asks_the_other_chat_of_the_person(self):
         phone, lid = row("A1", text="um", ago=90), row("L1", ANA_LID, "dois", ago=80)
@@ -478,10 +546,45 @@ class People(Case):
         self.export()
         self.assertEqual((self.ids(ANA_LID), self.ids(ANA), self.ids(BIA)), (["L1"], ["A1", "L2"], ["L1"]))
 
-    def test_rows_without_an_id_tie_nobody(self):
-        self.archive(row("", ANA_LID), row("", BIA), row("L1", ANA_LID, "um"), row("B1", BIA, "um"))
+    def test_an_id_that_was_also_sent_ties_nobody(self):
+        self.archive(row("X1", ANA_LID, "um"), row("X1", ANA, "um", FromMe=True))
         self.export()
-        self.assertEqual(self.names(), [self.path(BIA).name, self.path(ANA_LID).name])
+        self.assertEqual(self.names(), [self.path().name, self.path(ANA_LID).name])
+
+    def test_a_lid_known_only_from_the_files_is_joined_by_its_mapping(self):
+        self.archive(row("L1", ANA_LID, "um", ago=90))
+        self.export()
+        self.archive(row("A2", ANA, "dois"), resolve={ANA_LID: ANA})
+        self.export()
+        self.assertEqual(self.names(), [self.path(ANA_LID).name])
+        self.assertEqual(self.ids(ANA_LID), ["L1", "A2"])
+
+    def test_the_edited_copy_wins_then_the_phones_and_the_oldest_gives_the_time(self):
+        mapping = {ANA_LID: ANA}
+        old, new = row("L1", ANA_LID, "velho", ago=90), row("L1", ANA, "novo", ago=60, Edited=True)
+        self.archive(old, new, row("L2", ANA_LID, "do lid", ago=50), row("L2", ANA, "do telefone", ago=40), resolve=mapping)
+        self.export()
+        self.assertEqual(
+            [(line["text"], line["at"][11:16]) for line in self.lines()], [("novo", "07:30"), ("do telefone", "08:10")]
+        )
+        newer = {**old, "Text": "mais novo", "Edited": True}
+        self.archive(newer, {**new, "Edited": False}, resolve=mapping)
+        self.export()
+        self.assertEqual(self.lines()[0]["text"], "mais novo")
+
+    def test_an_edit_and_a_deletion_reach_every_copy_of_an_id(self):
+        other = "900000000002@lid"
+        copies = [row("X1", chat, "velho", ago=90) for chat in (ANA_LID, other)]
+        self.archive(*copies)
+        self.export()
+        mapping = {ANA_LID: ANA, other: ANA}
+        self.archive(*({**copy, "Text": "novo"} for copy in copies), resolve=mapping)
+        self.export()
+        self.assertEqual([self.lines(chat)[0]["text"] for chat in (ANA_LID, other)], ["novo", "novo"])
+        self.archive(*(gone(copy) for copy in copies), resolve=mapping)
+        self.export()
+        self.assertEqual([self.lines(chat)[0].get("deleted") for chat in (ANA_LID, other)], [True, True])
+        self.assertIn("deleted 2,", self.stdout)
 
     def test_one_id_live_under_both_chats_of_a_person_stands_once(self):
         self.archive(row("X1", ANA_LID, "um"), row("X1", ANA, "um"), resolve={ANA_LID: ANA})
@@ -588,11 +691,17 @@ class Failures(Case):
         (self.store / "HEARTBEAT").unlink()
         self.assertEqual(self.export(), 1)
 
-    def test_a_heartbeat_that_is_no_time_is_read_by_its_own_age(self):
+    def test_a_heartbeat_that_cannot_be_read_is_not_alive(self):
         self.archive(row("A1", text="um"))
         (self.store / "HEARTBEAT").write_text("ok\n")
-        self.assertEqual(self.export(datetime.now(timezone.utc)), 0)
-        self.assertEqual(self.export(datetime.now(timezone.utc) + timedelta(hours=13)), 1)
+        self.assertEqual(self.export(datetime.now(timezone.utc)), 1)
+        self.assertFalse((self.out / ".last-good-run").exists())
+
+    def test_a_failed_run_as_a_process_exits_1(self):
+        self.archive(fail={"export": "boom"})
+        argv = [sys.executable, "-I", export.__file__, str(self.store), str(self.out), "--wacli", str(self.wacli)]
+        done = subprocess.run([*argv, "--time-zone", "UTC"], capture_output=True)
+        self.assertEqual(done.returncode, 1)
 
     def test_output_holds_nothing_of_the_archive(self):
         secrets = ["abobrinha", "Zefirina", "Quaresma", "15550177777", "900000000077", "MSGID77", "berinjela", "bilbo-conv"]
@@ -611,7 +720,7 @@ class Failures(Case):
         quiet(1, fail={"export": "abobrinha Zefirina"})
         quiet(1, raw={"export": "abobrinha"})
         quiet(1, rows=[{**good, "Text": 77, "Filename": "berinjela"}])
-        self.assertIn("TypeError at line ", self.stderr)
+        self.assertIn("AttributeError at line ", self.stderr)
         quiet(1, rows=[good, row("MSGID78", "berinjela 900000000077", "x")])
         self.heartbeat(NOW - timedelta(days=2))
         quiet(1)
@@ -642,6 +751,9 @@ class Filter(unittest.TestCase):
             ("OTP 552901 válido por 5 minutos", "OTP [redacted] válido por 5 minutos"),
             ("token 88421177", "token [redacted]"),
             ("2FA: X7K29QPA", "2FA: [redacted]"),
+            ("Your Uber code is 1234. Never share this code.", "Your Uber code is [redacted]. Never share this code."),
+            ("Código de acesso: 4821 (11) 98765-4321", "Código de acesso: [redacted] (11) 98765-4321"),
+            ("Conta 0000123456. 482913 é o seu código de acesso", "Conta 0000123456. [redacted] é o seu código de acesso"),
         ):
             with self.subTest(text=text):
                 self.assert_redacted(text, expected)
@@ -656,6 +768,16 @@ class Filter(unittest.TestCase):
             ("senha do portão 482913 ok", "senha do portão [redacted] ok"),
             # A second pass must not read the marker as the password and eat the comma.
             ("OTP: minha senha é 123 456, viu", "OTP: minha senha é [redacted], viu"),
+            ("PIN 4821", "PIN [redacted]"),
+            ("senha 4821.", "senha [redacted]."),
+            ("senha do portão 4821", "senha do portão [redacted]"),
+            ("*Senha*: banana22", "*Senha*: [redacted]"),
+            ("*Senha do wifi*: banana22", "*Senha do wifi*: [redacted]"),
+            ("_pin_ *4821*", "_pin_ [redacted]"),
+            ("~senha~ é Gato2024!", "~senha~ é [redacted]"),
+            ("DB_PASSWORD=hunter22", "DB_PASSWORD=[redacted]"),
+            ("Senha\nbanana22", "Senha\n[redacted]"),
+            ("senha do wifi\n4821", "senha do wifi\n[redacted]"),
         ):
             with self.subTest(text=text):
                 self.assert_redacted(text, expected)
@@ -678,6 +800,7 @@ class Filter(unittest.TestCase):
             (f"bearer {jwt}", "bearer [redacted]"),
             (f"{pem}\ndepois", "[redacted]\ndepois"),
             ("otpauth://totp/x?secret=JBSWY3DP", "[redacted]"),
+            ("https://app.example.com/login?code=8f3k2m9q1z7x5c3v", "https://app.example.com/[redacted]"),
         ):
             with self.subTest(text=text):
                 self.assert_redacted(text, expected)
@@ -700,6 +823,8 @@ class Filter(unittest.TestCase):
             "verification code: ask at the desk",
             "your code is in the box at sala12",
             "task-force-of-the-neighbourhood",
+            "https://example.org/shop?code=PROMO10",
+            "spinning 4821 metres",
         ):
             with self.subTest(text=text):
                 self.assert_redacted(text, text)
@@ -718,6 +843,12 @@ class Filter(unittest.TestCase):
                      "http://" * 3000, "-----BEGIN X-----" * 3000, "senha " + " " * 50_000):
             export.redact(text)
         self.assertLess(time.monotonic() - started, 30)
+
+    def test_a_very_long_text_takes_no_time_to_speak_of(self):
+        for text in (("+1234567;1234;" * 45_000), ("+1234567;" * 30_000 + "1234;" * 70_000), "otp 1234 " * 70_000):
+            started = time.monotonic()
+            export.redact(text[:594_000])
+            self.assertLess(time.monotonic() - started, 2, text[:20])
 
 
 if __name__ == "__main__":

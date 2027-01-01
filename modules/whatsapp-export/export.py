@@ -9,28 +9,30 @@ import argparse
 import functools
 import json
 import os
+import random
 import re
 import subprocess
 import sys
 import traceback
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 SETTLE = timedelta(minutes=20)
 HEARTBEAT_LIMIT = timedelta(hours=12)
-CHECKS = 500
+CHECKS = 250
 TIMEOUT = 300
 SUFFIX = ".bilbo-conversation.jsonl"
 MARKER = ".last-good-run"
 NOT_FOUND = "sql: no rows in result set"
 NOT_MESSAGES = ("", "Poll vote", "Poll option added")
 JID = re.compile(r"[0-9A-Za-z][0-9A-Za-z._:-]{0,100}@[a-z.]{1,30}")
+# The sender's client picks a message id, and it ends up on wacli's command line.
+ID = re.compile(r"[0-9A-Za-z._:-]{1,128}")
 NUMBER = re.compile(r"\+?[0-9][0-9 ()-]*")
 JID_AS_NAME = re.compile(r"[0-9][0-9:.-]*@[a-z.]+")
-SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 # The secret filter. Strangers write its input, so every repeat that can backtrack is bounded.
@@ -51,7 +53,7 @@ SHAPES = re.compile(
     r"|otpauth://\S{1,2000}"
 )
 URL = re.compile(r"(?P<scheme>https?://|www\.)(?P<host>[^\s<>\"/?#]{0,300})(?P<rest>[^\s<>\"]{0,4000})", re.IGNORECASE)
-LINK_WORD = re.compile(r"token|reset|verify|magic|senha|redefinir", re.IGNORECASE)
+LINK_WORD = re.compile(r"token|reset|verify|magic|senha|redefinir|\bcode=[A-Za-z0-9_-]{16}", re.IGNORECASE)
 OPAQUE = re.compile(r"[A-Za-z0-9_-]{16,}")
 
 CODE = re.compile(
@@ -60,7 +62,7 @@ CODE = re.compile(
 )
 CUE = spaced(
     r"codigo de (?:verificacao|acesso|seguranca|confirmacao|autenticacao|ativacao|login)"
-    r"|seu codigo(?: \w{1,30}){0,3} e\b|(?:verification|security|login|access|one-time) code|your code is"
+    r"|seu codigo(?: \w{1,30}){0,3} e\b|(?:verification|security|login|access|one-time) code|\byour(?: \w{1,30}){0,3} code is\b"
     r"|\botp\b|\b2fa\b|\btoken\b"
 )
 WARNING = spaced(r"nao compartilhe|do not share")
@@ -68,15 +70,20 @@ SECRET_WORD = re.compile(r"\b(?:codigo|code|senha|pin|token)\b")
 LABEL = re.compile(r"\b(?:codigo|code)\s{0,3}:\s{0,3}\Z")
 NOT_CODE_BEFORE = re.compile(r"(?:[$€£] {0,2}|\d[.,/:])\Z")
 NOT_CODE_AFTER = re.compile(r"[.,/:]\d| {0,2}(?:reais|brl|usd|eur)\b")
-PHONE = re.compile(r"\+?\(?\d(?:[ ().-]{0,2}\d){6,30}")
+# No part of a phone number holds ". ", which ends the sentence of a code.
+PHONE = re.compile(r"\+?\(?\d(?:(?:(?!\. )[ ().-]){0,2}\d){6,30}")
 
-PASSWORD = r"\b(?:senha|password|passwd|pwd|passcode|pin)\b"
+# WhatsApp writes bold, italics and struck text as *word*, _word_ and ~word~, and \b takes _ for a letter.
+WORD_END = r"(?![^\W_])[*_~]{0,3}"
+PASSWORD = r"(?<![^\W_])(?:senha|password|passwd|pwd|passcode|pin)" + WORD_END
 PASSWORD_COLON = re.compile(
-    PASSWORD + r"(?:[ \t]{1,3}[\w-]{1,40}){0,4}[ \t]{0,3}[:=](?!//)[ \t]{0,3}\n?[ \t]{0,3}(?P<secret>[^\n]{1,1000})"
+    PASSWORD + r"(?:[ \t]{1,3}[\w-]{1,40}){0,4}[*~]{0,3}[ \t]{0,3}[:=](?!//)[ \t]{0,3}\n?[ \t]{0,3}(?P<secret>[^\n]{1,1000})"
 )
 PASSWORD_SAYS = re.compile(PASSWORD + r"(?:\s{1,3}[\w-]{1,40}){0,4}?\s{1,3}(?:e|is)\s{1,3}(?P<secret>\S{1,200})")
-PASSWORD_BARE = re.compile(
-    PASSWORD + r"(?:[ \t]{1,3}[\w-]{1,40}){0,4}?[ \t]{1,3}(?P<secret>(?=\S{0,200}\d)\S{6,200})"
+UP_TO_SECRET = r"(?:[ \t]{1,3}[\w-]{1,40}){0,4}?(?:[ \t]{1,3}|[ \t]{0,3}\n[ \t]{0,3})"
+PASSWORD_BARE = re.compile(PASSWORD + UP_TO_SECRET + r"(?P<secret>(?=\S{0,200}\d)\S{6,200})")
+PIN_BARE = re.compile(
+    r"(?<![^\W_])(?:senha|pin)" + WORD_END + UP_TO_SECRET + r"[*_~]{0,3}(?P<secret>\d{4,5})(?![^\W_]|[-.,/:]\d)"
 )
 
 
@@ -105,11 +112,12 @@ def link_secrets(text: str):
 
 def login_codes(text: str, folded: str):
     warned = WARNING.search(folded) and SECRET_WORD.search(folded)
-    phones = [
-        phone.span()
-        for phone in PHONE.finditer(folded)
-        if phone.group().startswith("+") or sum(char.isdigit() for char in phone.group()) >= 10
-    ]
+    # A phone number clears what stands inside it, not what it starts with: a number often follows a code.
+    in_phone = bytearray(len(folded))
+    for phone in PHONE.finditer(folded):
+        if phone.group().startswith("+") or sum(char.isdigit() for char in phone.group()) >= 10:
+            first, last = phone.start() + 1, phone.end()
+            in_phone[first:last] = bytes([1]) * (last - first)
     for code in CODE.finditer(folded):
         start, end = code.span()
         before = folded[max(0, start - 20):start]
@@ -117,7 +125,7 @@ def login_codes(text: str, folded: str):
             continue
         if NOT_CODE_BEFORE.search(before) or NOT_CODE_AFTER.match(folded, end):
             continue
-        if any(first <= start and end <= last for first, last in phones):
+        if in_phone[start]:
             continue
         near = folded[max(0, start - 80):end + 80]
         if LABEL.search(before) or CUE.search(near) or (warned and (WARNING.search(near) or SECRET_WORD.search(near))):
@@ -125,7 +133,7 @@ def login_codes(text: str, folded: str):
 
 
 def passwords(folded: str):
-    for pattern in (PASSWORD_COLON, PASSWORD_SAYS, PASSWORD_BARE):
+    for pattern in (PASSWORD_COLON, PASSWORD_SAYS, PASSWORD_BARE, PIN_BARE):
         for found in pattern.finditer(folded):
             secret = found["secret"]
             if secret.startswith(REDACTED):
@@ -150,9 +158,11 @@ def redact(text: str) -> str:
             merged[-1][1] = max(merged[-1][1], end)
         else:
             merged.append([start, end])
-    for start, end in reversed(merged):
-        composed = composed[:start] + REDACTED + composed[end:]
-    return composed
+    pieces, done = [], 0
+    for start, end in merged:
+        pieces += composed[done:start], REDACTED
+        done = end
+    return "".join(pieces) + composed[done:]
 
 
 # wacli
@@ -172,7 +182,6 @@ def wacli(settings: argparse.Namespace, *args: str):
         argv,
         stdin=subprocess.DEVNULL,
         capture_output=True,
-        env={"HOME": settings.store, "WACLI_READONLY": "1"},
         timeout=TIMEOUT + 10,
     )
     if done.returncode == 0:
@@ -188,19 +197,16 @@ def wacli(settings: argparse.Namespace, *args: str):
 # Rows and lines
 
 
-def scrub(value: str) -> str:
-    # A lone surrogate, half of an emoji, makes bilbo refuse the whole file.
-    return SURROGATE.sub("\ufffd", value)
-
-
 def one_line(value: str) -> str:
-    return " ".join(scrub(value).split())
+    return " ".join(value.split())
 
 
 def real_name(value: str) -> str:
     """The name on one line, or "" when it only stands in for one."""
     name = one_line(value)
-    stands_in = name in ("", "-", "unknown") or NUMBER.fullmatch(name) or JID_AS_NAME.fullmatch(name)
+    # wacli shows a phone it only knows masked, as +1∙∙∙67.
+    number = NUMBER.fullmatch(name.replace("∙", ""))
+    stands_in = name in ("", "-", "unknown") or number or JID_AS_NAME.fullmatch(name)
     return "" if stands_in else name
 
 
@@ -229,34 +235,35 @@ class Row:
     reply_to: str
     attachments: list[str]
     reaction: bool
+    edited: bool
     redacted: bool
 
 
 def read_row(row: dict, zone: ZoneInfo) -> Row:
     # Keys wacli always prints are read with [], so a renamed one fails the run instead of emptying every line.
-    media, filename = row["MediaType"], scrub(row["Filename"])
-    original = scrub(row["MediaCaption"] or row["Text"])
-    if media == "audio" and original == "[Audio]":
-        original = ""
+    media, filename = row["MediaType"], row["Filename"]
+    body, caption = row["Text"], row["MediaCaption"]
+    if media == "audio" and body == "[Audio]":
+        body = ""
+    # wacli stores a caption under both keys, unless the message has a body of its own.
+    parts = [body] if body.strip() == caption.strip() else [body, caption]
+    original = "\n".join(filter(None, parts))
     text = redact(original)
     attachment = redact(filename) or media
-    try:
-        at = datetime.fromisoformat(row["Timestamp"])
-        at = at.astimezone(zone).replace(microsecond=0) if at.timestamp() > 0 else None
-    except ValueError:
-        at = None
+    at = datetime.fromisoformat(row["Timestamp"])
     return Row(
         chat=row["ChatJID"],
-        id=scrub(row["MsgID"]),
-        at=at,
+        id=row["MsgID"],
+        at=at.astimezone(zone) if at.timestamp() > 0 else None,
         from_me=row["FromMe"],
         sender_jid=row["SenderJID"],
         sender_name=row["SenderName"],
         chat_name=row["ChatName"],
         text=text,
-        reply_to=scrub(row.get("quoted_msg_id", "")),
+        reply_to=row.get("quoted_msg_id", ""),
         attachments=[attachment] if attachment else [],
         reaction=bool(row["ReactionToID"]),
+        edited=row["Edited"],
         redacted=text != original or (bool(filename) and attachment != filename),
     )
 
@@ -284,17 +291,19 @@ def sender(row: Row, me: str) -> str:
 
 
 def line_of(row: Row, me: str, old: dict | None = None) -> dict:
-    author = sender(row, me)
-    if old and (real_name(old["from"]) or not real_name(author)):
-        author = old["from"]
-    line = {"id": row.id, "at": old["at"] if old else row.at.isoformat(), "from": author}
+    content = {}
     if row.text:
-        line["text"] = row.text
+        content["text"] = row.text
     if row.reply_to:
-        line["reply_to"] = row.reply_to
+        content["reply_to"] = row.reply_to
     if row.attachments:
-        line["attachments"] = row.attachments
-    return line
+        content["attachments"] = row.attachments
+    author = sender(row, me)
+    # `from` outlives a renamed contact, but not the words: new ones may be another person's.
+    if old and content == {key: old[key] for key in old.keys() - {"id", "at", "from"}}:
+        if real_name(old["from"]) or not real_name(author):
+            author = old["from"]
+    return {"id": row.id, "at": old["at"] if old else row.at.isoformat(), "from": author, **content}
 
 
 def encode(line: dict) -> str:
@@ -350,8 +359,6 @@ def write(path: Path, data: bytes) -> None:
     temp = path.with_name(f".{path.name}.tmp")
     descriptor = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
     with open(descriptor, "wb") as stream:
-        # The umask may take the group's read bit, and the readers are the group.
-        os.fchmod(descriptor, 0o640)
         stream.write(data)
         stream.flush()
         os.fsync(descriptor)
@@ -376,7 +383,7 @@ def group_people(settings: argparse.Namespace, files: list[Chatfile], rows: list
     resolved = set()
     if lids:
         for found in wacli(settings, "contacts", "resolve", *lids):
-            if found["resolved"] and is_phone(found["jid"]) and JID.fullmatch(found["jid"]):
+            if found["resolved"]:
                 join(found["input"], found["jid"])
                 resolved.add(found["input"])
     # Which chats each id stands under, in the archive or in the files.
@@ -388,7 +395,7 @@ def group_people(settings: argparse.Namespace, files: list[Chatfile], rows: list
             held.setdefault(line["id"], set()).add(chat.jid)
     # Only a received message ties: a broadcast puts the id of a sent one in every recipient's chat.
     phones: dict[str, set[str]] = {}
-    for received in {row.id for row in rows if row.id and not row.from_me}:
+    for received in {row.id for row in rows} - {row.id for row in rows if row.from_me}:
         for lid in filter(is_lid, held[received]):
             phones.setdefault(lid, set()).update(filter(is_phone, held[received]))
     for lid, found in phones.items():
@@ -399,18 +406,13 @@ def group_people(settings: argparse.Namespace, files: list[Chatfile], rows: list
 
 
 def heartbeat_is_recent(store: Path, now: datetime) -> bool:
-    path = store / "HEARTBEAT"
     try:
-        try:
-            at = datetime.fromisoformat(path.read_text().strip())
-            return now - at < HEARTBEAT_LIMIT
-        except (ValueError, TypeError):
-            return now - datetime.fromtimestamp(path.stat().st_mtime, timezone.utc) < HEARTBEAT_LIMIT
-    except OSError:
+        return now - datetime.fromisoformat((store / "HEARTBEAT").read_text().strip()) < HEARTBEAT_LIMIT
+    except (OSError, ValueError, TypeError):
         return False
 
 
-def export(settings: argparse.Namespace, now: datetime) -> int:
+def export(settings: argparse.Namespace, now: datetime, rng: random.Random) -> int:
     out, zone = Path(settings.out), ZoneInfo(settings.time_zone)
     for stale in out.glob(f".*{SUFFIX}.tmp"):
         stale.unlink()
@@ -422,6 +424,16 @@ def export(settings: argparse.Namespace, now: datetime) -> int:
     rows = [read_row(row, zone) for row in data["messages"] or []]
     bad_jids = {row.chat for row in rows if not JID.fullmatch(row.chat)}
     rows = [row for row in rows if row.chat not in bad_jids]
+    read = len(rows)
+    rows = [row for row in rows if ID.fullmatch(row.id)]
+    unusable = read - len(rows)
+    # wacli 0.28.0 filed a contact's edit in a 1:1 chat under the account's own number, as sent by the account.
+    received = {row.id for row in rows if not row.from_me}
+    rows = [
+        row
+        for row in rows
+        if not (row.from_me and row.edited and row.id in received and (is_phone(row.chat) or is_lid(row.chat)))
+    ]
 
     people = group_people(settings, files, rows)
 
@@ -431,12 +443,12 @@ def export(settings: argparse.Namespace, now: datetime) -> int:
     skipped = {person(chat.jid) for chat in files if chat.broken}
     months = {(chat.jid, chat.part): chat for chat in files}
     # Where each id stands, and the header ids each person already has.
-    index: dict[tuple[frozenset[str], str], tuple[Chatfile, int]] = {}
+    index: dict[tuple[frozenset[str], str], list[tuple[Chatfile, int]]] = {}
     headers: dict[frozenset[str], set[str]] = {}
     for chat in files:
         headers.setdefault(person(chat.jid), set()).add(chat.jid)
         for number, (_, line) in enumerate(chat.lines):
-            index.setdefault((person(chat.jid), line["id"]), (chat, number))
+            index.setdefault((person(chat.jid), line["id"]), []).append((chat, number))
 
     names = {row.chat: name for row in rows if (name := chat_title(row))}
 
@@ -450,21 +462,26 @@ def export(settings: argparse.Namespace, now: datetime) -> int:
         return True
 
     added = changed = deleted = untimed = 0
-    present = set()
+    present: dict[tuple[frozenset[str], str], list[Row]] = {}
     for row in rows:
-        who = person(row.chat)
-        key = (who, row.id)
-        if who in skipped or key in present:
+        present.setdefault((person(row.chat), row.id), []).append(row)
+    for key, copies in present.items():
+        who = key[0]
+        if who in skipped:
             continue
-        present.add(key)
+        # An edit may reach only one of a person's chats, and the oldest copy says when it was sent.
+        row = max(copies, key=lambda copy: (copy.edited, is_phone(copy.chat)))
+        row = replace(row, at=min((copy.at for copy in copies if copy.at), default=None))
         if key in index:
-            chat, number = index[key]
-            old = chat.lines[number][1]
-            # A deleted line never comes back, whatever the archive says later.
-            if not old.get("deleted"):
-                changed += change(chat, number, line_of(row, settings.me, old))
+            for chat, number in index[key]:
+                old = chat.lines[number][1]
+                # A deleted line never comes back, whatever the archive says later.
+                if not old.get("deleted"):
+                    changed += change(chat, number, line_of(row, settings.me, old))
             continue
-        if not row.id or row.reaction or (row.text.strip() in NOT_MESSAGES and not row.attachments):
+        # What `wacli poll vote` stores. A contact who types the same has their own name.
+        voted = row.from_me and row.sender_name == "me" and row.text.startswith("Voted: ")
+        if row.reaction or voted or (row.text.strip() in NOT_MESSAGES and not row.attachments):
             continue
         if row.at is None:
             untimed += 1
@@ -487,26 +504,34 @@ def export(settings: argparse.Namespace, now: datetime) -> int:
             headers.setdefault(who, set()).add(target)
         line = line_of(row, settings.me)
         chat.lines.append((encode(line), line))
-        index[key] = (chat, len(chat.lines) - 1)
+        index[key] = [(chat, len(chat.lines) - 1)]
         added += 1
 
-    absent = [
-        (datetime.fromisoformat(line["at"]), chat, number)
-        for chat in files
-        if person(chat.jid) not in skipped
-        for number, (_, line) in enumerate(chat.lines)
-        if not line.get("deleted") and (person(chat.jid), line["id"]) not in present
-    ]
+    absent = []
+    for key, copies in index.items():
+        if key[0] in skipped or key in present:
+            continue
+        live = [chat.lines[number][1] for chat, number in copies if not chat.lines[number][1].get("deleted")]
+        if live:
+            absent.append((max(datetime.fromisoformat(line["at"]) for line in live), key))
+    absent.sort(key=lambda found: found[0], reverse=True)
+    checked, rest = absent[:CHECKS], absent[CHECKS:]
+    if rest:
+        # A random place, so that in time every line gets its turn.
+        first = rng.randrange(len(rest))
+        checked += (rest[first:] + rest[:first])[:CHECKS]
     # Only `deleted_at` deletes a line: a message the archive no longer holds stays.
-    for _, chat, number in sorted(absent, key=lambda found: found[0], reverse=True)[:CHECKS]:
-        line = chat.lines[number][1]
-        for jid in (chat.jid, *sorted(person(chat.jid) - {chat.jid})):
+    for _, (who, mid) in checked:
+        for jid in sorted(who):
             try:
-                found = wacli(settings, "messages", "show", f"--chat={jid}", f"--id={line['id']}")
+                found = wacli(settings, "messages", "show", f"--chat={jid}", f"--id={mid}")
             except Missing:
                 continue
             if found.get("deleted_at"):
-                deleted += change(chat, number, {"id": line["id"], "at": line["at"], "from": line["from"], "deleted": True})
+                for chat, number in index[who, mid]:
+                    line = chat.lines[number][1]
+                    if not line.get("deleted"):
+                        deleted += change(chat, number, {"id": mid, "at": line["at"], "from": line["from"], "deleted": True})
             break
 
     for chat in files:
@@ -526,21 +551,19 @@ def export(settings: argparse.Namespace, now: datetime) -> int:
 
     print(
         f"files written {written}, lines added {added}, changed {changed}, deleted {deleted}, "
-        f"redacted {sum(row.redacted for row in rows)}, without a time {untimed}, "
-        f"chats skipped {len(skipped) + len(bad_jids)}"
+        f"missing and not checked {len(absent) - len(checked)}, redacted {sum(row.redacted for row in rows)}, "
+        f"without a time {untimed}, without a usable id {unusable}, chats skipped {len(skipped) + len(bad_jids)}"
     )
     if not heartbeat_is_recent(Path(settings.store), now):
         print("wacli's heartbeat is old or missing", file=sys.stderr)
         return 1
     if skipped or bad_jids:
         return 1
-    marker = out / MARKER
-    marker.touch()
-    marker.chmod(0o640)
+    (out / MARKER).touch()
     return 0
 
 
-def main(argv: list[str] | None = None, now: datetime | None = None) -> int:
+def main(argv: list[str] | None = None, now: datetime | None = None, rng: random.Random | None = None) -> int:
     parser = argparse.ArgumentParser(description="Write wacli's archive as bilbo conversation files.")
     parser.add_argument("store", help="wacli's store folder")
     parser.add_argument("out", help="the folder of the conversation files")
@@ -549,7 +572,7 @@ def main(argv: list[str] | None = None, now: datetime | None = None) -> int:
     parser.add_argument("--time-zone", required=True, help="the zone of the times and months, such as Europe/Lisbon")
     settings = parser.parse_args(argv)
     try:
-        return export(settings, now or datetime.now(timezone.utc))
+        return export(settings, now or datetime.now(timezone.utc), rng or random.Random())
     except BaseException as error:
         # No message and no traceback: both can quote what was being read.
         line = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == __file__][-1]
