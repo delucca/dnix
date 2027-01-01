@@ -371,22 +371,23 @@ def group_people(settings: argparse.Namespace, files: list[Chatfile], rows: list
         merged = people.get(one, frozenset({one})) | people.get(other, frozenset({other}))
         people.update(dict.fromkeys(merged, merged))
 
-    own = {chat.jid for chat in files}
-    chats = {row.chat for row in rows}
+    # Which chats each id stands under, in the archive or in the files.
     held: dict[str, set[str]] = {}
+    for row in rows:
+        if row.id:
+            held.setdefault(row.id, set()).add(row.chat)
     for chat in files:
         for _, line in chat.lines:
             held.setdefault(line["id"], set()).add(chat.jid)
     tied = set()
-    for row in rows:
-        if row.chat in own:
-            continue
-        for other in sorted(held.get(row.id, ())):
-            # Only a @lid and a phone number tie: two phone numbers that share an id are two people.
-            if (is_lid(row.chat) and is_phone(other)) or (is_phone(row.chat) and is_lid(other)):
-                join(row.chat, other)
-                tied.add(row.chat)
-    lids = sorted(jid for jid in chats | own if is_lid(jid) and JID.fullmatch(jid) and jid not in tied)
+    for jids in held.values():
+        # Only a @lid and a phone number tie: two phone numbers that share an id are two people.
+        for lid in filter(is_lid, jids):
+            for phone in filter(is_phone, jids):
+                join(lid, phone)
+                tied.add(lid)
+    jids = {row.chat for row in rows} | {chat.jid for chat in files}
+    lids = sorted(jid for jid in jids if is_lid(jid) and JID.fullmatch(jid) and jid not in tied)
     if lids:
         for found in wacli(settings, "contacts", "resolve", *lids):
             if found["resolved"] and is_phone(found["jid"]) and JID.fullmatch(found["jid"]):

@@ -428,6 +428,26 @@ class People(Case):
         self.assertEqual(self.ids(ANA_LID), ["L1"])
         self.assertEqual(self.ids(), ["A1", "L2"])
 
+    def test_rows_that_move_after_both_chats_have_files_are_not_appended_again(self):
+        self.archive(row("L1", ANA_LID, "um", ago=90), row("A1", ANA, "dois", ago=80))
+        self.export()
+        self.assertEqual(len(self.names()), 2)
+        self.archive(row("L1", ANA, "um", ago=90), row("A1", ANA, "dois", ago=80), row("A2", ANA, "três"))
+        self.assertEqual(self.export(), 0)
+        self.assertEqual(self.ids(ANA_LID), ["L1"])
+        self.assertEqual(self.ids(), ["A1", "A2"])
+
+    def test_an_id_under_both_chats_of_the_archive_ties_them_without_a_mapping(self):
+        self.archive(row("X1", ANA_LID, "um"), row("X1", ANA, "um"))
+        self.assertEqual(self.export(), 0)
+        self.assertEqual(self.names(), [self.path().name])
+        self.assertEqual(self.ids(), ["X1"])
+
+    def test_rows_without_an_id_tie_nobody(self):
+        self.archive(row("", ANA_LID), row("", BIA), row("L1", ANA_LID, "um"), row("B1", BIA, "um"))
+        self.export()
+        self.assertEqual(self.names(), [self.path(BIA).name, self.path(ANA_LID).name])
+
     def test_one_id_live_under_both_chats_of_a_person_stands_once(self):
         self.archive(row("X1", ANA_LID, "um"), row("X1", ANA, "um"), resolve={ANA_LID: ANA})
         self.assertEqual(self.export(), 0)
