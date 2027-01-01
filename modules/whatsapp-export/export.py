@@ -23,6 +23,8 @@ from zoneinfo import ZoneInfo
 SETTLE = timedelta(minutes=20)
 HEARTBEAT_LIMIT = timedelta(hours=12)
 CHECKS = 250
+# WhatsApp allows "delete for everyone" for about two days.
+DELETABLE = timedelta(days=3)
 TIMEOUT = 300
 SUFFIX = ".bilbo-conversation.jsonl"
 MARKER = ".last-good-run"
@@ -55,10 +57,12 @@ SHAPES = re.compile(
 URL = re.compile(r"(?P<scheme>https?://|www\.)(?P<host>[^\s<>\"/?#]{0,300})(?P<rest>[^\s<>\"]{0,4000})", re.IGNORECASE)
 LINK_WORD = re.compile(r"token|reset|verify|magic|senha|redefinir|\bcode=[A-Za-z0-9_-]{16}", re.IGNORECASE)
 OPAQUE = re.compile(r"[A-Za-z0-9_-]{16,}")
+# After these, a value is a secret also without a digit.
+LINK_VALUE = re.compile(r"(?:token|\bcode)=[A-Za-z0-9_-]{16}", re.IGNORECASE)
 
 CODE = re.compile(
-    r"(?<![\w-])(?:g-\d{4,8}|\d{3}[- ]\d{3}|\d{4,8}"
-    r"|(?P<mixed>(?=[a-z0-9]{0,7}\d)(?=[a-z0-9]{0,7}[a-z])[a-z0-9]{6,8}))(?![\w-])"
+    r"(?<![^\W_]|-)(?:g-\d{4,8}|\d{3}[- ]\d{3}|\d{4,8}"
+    r"|(?P<mixed>(?=[a-z0-9]{0,7}\d)(?=[a-z0-9]{0,7}[a-z])[a-z0-9]{6,8}))(?![^\W_]|-)"
 )
 CUE = spaced(
     r"codigo de (?:verificacao|acesso|seguranca|confirmacao|autenticacao|ativacao|login)"
@@ -67,7 +71,7 @@ CUE = spaced(
 )
 WARNING = spaced(r"nao compartilhe|do not share")
 SECRET_WORD = re.compile(r"\b(?:codigo|code|senha|pin|token)\b")
-LABEL = re.compile(r"\b(?:codigo|code)\s{0,3}:\s{0,3}\Z")
+LABEL = re.compile(r"\b(?:codigo|code)\s{0,3}:\s{0,3}[*_~]{0,3}\Z")
 NOT_CODE_BEFORE = re.compile(r"(?:[$€£] {0,2}|\d[.,/:])\Z")
 NOT_CODE_AFTER = re.compile(r"[.,/:]\d| {0,2}(?:reais|brl|usd|eur)\b")
 # No part of a phone number holds ". ", which ends the sentence of a code.
@@ -87,6 +91,14 @@ PIN_BARE = re.compile(
 )
 
 
+# The characters bilbo drops when it shows a line, so one inside a word hides nothing from its reader.
+UNSEEN = re.compile(
+    r"(?<=\w)[\x00-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\xad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f"
+    r"\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb"
+    r"\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]+(?=\w)"
+)
+
+
 @functools.lru_cache(maxsize=4096)
 def fold_char(char: str) -> str:
     base, *marks = unicodedata.normalize("NFKD", char)
@@ -103,7 +115,7 @@ def fold(text: str) -> str:
 def link_secrets(text: str):
     for url in URL.finditer(text):
         rest = url["rest"]
-        opaque = any(any(char.isdigit() for char in run) for run in OPAQUE.findall(rest))
+        opaque = LINK_VALUE.search(rest) or any(any(char.isdigit() for char in run) for run in OPAQUE.findall(rest))
         if opaque and LINK_WORD.search(url.group()):
             yield url.start("rest") + rest.startswith("/"), url.end()
             if "@" in url["host"]:
@@ -146,7 +158,7 @@ def passwords(folded: str):
 
 
 def redact(text: str) -> str:
-    composed = unicodedata.normalize("NFC", text)
+    composed = UNSEEN.sub("", unicodedata.normalize("NFC", text))
     folded = fold(composed)
     spans = [found.span() for found in SHAPES.finditer(composed)]
     spans += [*link_secrets(composed), *login_codes(composed, folded), *passwords(folded)]
@@ -386,16 +398,19 @@ def group_people(settings: argparse.Namespace, files: list[Chatfile], rows: list
             if found["resolved"]:
                 join(found["input"], found["jid"])
                 resolved.add(found["input"])
-    # Which chats each id stands under, in the archive or in the files.
-    held: dict[str, set[str]] = {}
+    # Which chats each message stands under, in the archive or in the files. The sender picks the id, and a
+    # stranger who copies one does not know when the other message was sent, so the time has to agree too.
+    held: dict[tuple[str, float], set[str]] = {}
     for row in rows:
-        held.setdefault(row.id, set()).add(row.chat)
+        if row.at:
+            held.setdefault((row.id, row.at.timestamp()), set()).add(row.chat)
     for chat in files:
         for _, line in chat.lines:
-            held.setdefault(line["id"], set()).add(chat.jid)
+            held.setdefault((line["id"], datetime.fromisoformat(line["at"]).timestamp()), set()).add(chat.jid)
     # Only a received message ties: a broadcast puts the id of a sent one in every recipient's chat.
     phones: dict[str, set[str]] = {}
-    for received in {row.id for row in rows} - {row.id for row in rows if row.from_me}:
+    sent = {row.id for row in rows if row.from_me}
+    for received in {(row.id, row.at.timestamp()) for row in rows if row.at and row.id not in sent}:
         for lid in filter(is_lid, held[received]):
             phones.setdefault(lid, set()).update(filter(is_phone, held[received]))
     for lid, found in phones.items():
@@ -507,22 +522,29 @@ def export(settings: argparse.Namespace, now: datetime, rng: random.Random) -> i
         index[key] = [(chat, len(chat.lines) - 1)]
         added += 1
 
-    absent = []
+    # The lines to ask about: those no row stands for, and the recent ones whose rows are all under a @lid,
+    # because until the next sync start their deletion may stand under the phone number.
+    doubted = []
     for key, copies in index.items():
-        if key[0] in skipped or key in present:
-            continue
+        who = key[0]
         live = [chat.lines[number][1] for chat, number in copies if not chat.lines[number][1].get("deleted")]
-        if live:
-            absent.append((max(datetime.fromisoformat(line["at"]) for line in live), key))
-    absent.sort(key=lambda found: found[0], reverse=True)
-    checked, rest = absent[:CHECKS], absent[CHECKS:]
+        if who in skipped or not live:
+            continue
+        at = max(datetime.fromisoformat(line["at"]) for line in live)
+        found = present.get(key)
+        lid_only = found and all(is_lid(row.chat) for row in found) and any(map(is_phone, who))
+        if not found or (lid_only and now - at < DELETABLE):
+            doubted.append((at, key))
+    doubted.sort(key=lambda entry: entry[0], reverse=True)
+    checked, rest = doubted[:CHECKS], doubted[CHECKS:]
     if rest:
         # A random place, so that in time every line gets its turn.
         first = rng.randrange(len(rest))
         checked += (rest[first:] + rest[:first])[:CHECKS]
     # Only `deleted_at` deletes a line: a message the archive no longer holds stays.
     for _, (who, mid) in checked:
-        for jid in sorted(who):
+        # wacli looks in the chat it is asked about first, then in the other one it knows for that person.
+        for jid in sorted(who, key=lambda jid: (not is_phone(jid), jid)):
             try:
                 found = wacli(settings, "messages", "show", f"--chat={jid}", f"--id={mid}")
             except Missing:
@@ -551,7 +573,7 @@ def export(settings: argparse.Namespace, now: datetime, rng: random.Random) -> i
 
     print(
         f"files written {written}, lines added {added}, changed {changed}, deleted {deleted}, "
-        f"missing and not checked {len(absent) - len(checked)}, redacted {sum(row.redacted for row in rows)}, "
+        f"not checked {len(doubted) - len(checked)}, redacted {sum(row.redacted for row in rows)}, "
         f"without a time {untimed}, without a usable id {unusable}, chats skipped {len(skipped) + len(bad_jids)}"
     )
     if not heartbeat_is_recent(Path(settings.store), now):

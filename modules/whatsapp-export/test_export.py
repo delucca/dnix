@@ -57,9 +57,10 @@ elif command == "show":
     with (store / "shown").open("a") as log:
         log.write(mid + "\n")
     both = dict(fake["resolve"]) | {phone: lid for lid, phone in fake["resolve"].items()}
-    for row in fake["messages"]:
-        if row["MsgID"] == mid and row["ChatJID"] in (chat, both.get(chat)):
-            answer(row)
+    for jid in (chat, both.get(chat)):
+        for row in fake["messages"]:
+            if row["MsgID"] == mid and row["ChatJID"] == jid:
+                answer(row)
     refuse("sql: no rows in result set")
 '''
 
@@ -446,7 +447,7 @@ class Deletions(Case):
         # The newest two, then two from the random place among the other three, round its end.
         self.assertEqual((self.store / "shown").read_text().split(), ["A4", "A3", "A0", "A2"])
         rng.randrange.assert_called_once_with(3)
-        self.assertIn("missing and not checked 1,", self.stdout)
+        self.assertIn("not checked 1,", self.stdout)
 
     def test_show_asks_the_other_chat_of_the_person(self):
         phone, lid = row("A1", text="um", ago=90), row("L1", ANA_LID, "dois", ago=80)
@@ -456,6 +457,20 @@ class Deletions(Case):
         self.archive(phone, gone(lid), row("L2", ANA_LID, "três", ago=70))
         self.export()
         self.assertTrue(self.lines()[1]["deleted"])
+
+
+    def test_a_recent_deletion_under_the_phone_reaches_a_line_still_live_under_the_lid(self):
+        # Both sort before the phone number, so asking in the order of the ids would ask the @lid first.
+        lid, stray = "100000000001@lid", "100000000002@lid"
+        old, new = row("L0", lid, "velha", ago=60 * 24 * 4), row("L1", lid, "nova", ago=60 * 24 * 2)
+        rows = [old, new, row("A1", ANA, "fica", ago=80), row("S1", stray, "outra", ago=70)]
+        self.archive(*rows, resolve={lid: ANA})
+        self.export()
+        (self.store / "shown").unlink()
+        self.archive(*rows, gone({**old, "ChatJID": ANA}), gone({**new, "ChatJID": ANA}), resolve={lid: ANA})
+        self.assertEqual(self.export(), 0)
+        self.assertEqual({line["id"]: "deleted" in line for line in self.lines()}, {"L0": False, "L1": True, "A1": False})
+        self.assertEqual((self.store / "shown").read_text().split(), ["L1"])
 
 
 class People(Case):
@@ -585,6 +600,14 @@ class People(Case):
         self.export()
         self.assertEqual([self.lines(chat)[0].get("deleted") for chat in (ANA_LID, other)], [True, True])
         self.assertIn("deleted 2,", self.stdout)
+
+    def test_an_id_copied_at_another_time_ties_nobody(self):
+        theirs = row("X1", ANA, "um", ago=90)
+        self.archive(theirs)
+        self.export()
+        self.archive(theirs, row("X1", ANA_LID, "de um estranho", ago=60))
+        self.export()
+        self.assertEqual(self.names(), [self.path().name, self.path(ANA_LID).name])
 
     def test_one_id_live_under_both_chats_of_a_person_stands_once(self):
         self.archive(row("X1", ANA_LID, "um"), row("X1", ANA, "um"), resolve={ANA_LID: ANA})
@@ -751,6 +774,9 @@ class Filter(unittest.TestCase):
             ("OTP 552901 válido por 5 minutos", "OTP [redacted] válido por 5 minutos"),
             ("token 88421177", "token [redacted]"),
             ("2FA: X7K29QPA", "2FA: [redacted]"),
+            ("Seu código de verificação é _482913_", "Seu código de verificação é _[redacted]_"),
+            ("código: _4821_", "código: _[redacted]_"),
+            ("Seu código de verificação é 482\u200b913", "Seu código de verificação é [redacted]"),
             ("Your Uber code is 1234. Never share this code.", "Your Uber code is [redacted]. Never share this code."),
             ("Código de acesso: 4821 (11) 98765-4321", "Código de acesso: [redacted] (11) 98765-4321"),
             ("Conta 0000123456. 482913 é o seu código de acesso", "Conta 0000123456. [redacted] é o seu código de acesso"),
@@ -769,6 +795,7 @@ class Filter(unittest.TestCase):
             # A second pass must not read the marker as the password and eat the comma.
             ("OTP: minha senha é 123 456, viu", "OTP: minha senha é [redacted], viu"),
             ("PIN 4821", "PIN [redacted]"),
+            ("se\u00adnha: banana22", "senha: [redacted]"),
             ("senha 4821.", "senha [redacted]."),
             ("senha do portão 4821", "senha do portão [redacted]"),
             ("*Senha*: banana22", "*Senha*: [redacted]"),
@@ -801,6 +828,8 @@ class Filter(unittest.TestCase):
             (f"{pem}\ndepois", "[redacted]\ndepois"),
             ("otpauth://totp/x?secret=JBSWY3DP", "[redacted]"),
             ("https://app.example.com/login?code=8f3k2m9q1z7x5c3v", "https://app.example.com/[redacted]"),
+            ("https://example.org/reset?token=qwertyuiopasdfgh", "https://example.org/[redacted]"),
+            ("https://example.org/in?code=QwErTyUiOpAsDfGh", "https://example.org/[redacted]"),
         ):
             with self.subTest(text=text):
                 self.assert_redacted(text, expected)
@@ -825,6 +854,7 @@ class Filter(unittest.TestCase):
             "task-force-of-the-neighbourhood",
             "https://example.org/shop?code=PROMO10",
             "spinning 4821 metres",
+            "pala\u200bvra sem segredo",
         ):
             with self.subTest(text=text):
                 self.assert_redacted(text, text)
@@ -845,7 +875,12 @@ class Filter(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 30)
 
     def test_a_very_long_text_takes_no_time_to_speak_of(self):
-        for text in (("+1234567;1234;" * 45_000), ("+1234567;" * 30_000 + "1234;" * 70_000), "otp 1234 " * 70_000):
+        for text in (
+            "+1234567;1234;" * 45_000,
+            "+1234567;" * 30_000 + "1234;" * 70_000,
+            "otp 1234 " * 70_000,
+            "a" + "\u3164\u200b" * 300_000,
+        ):
             started = time.monotonic()
             export.redact(text[:594_000])
             self.assertLess(time.monotonic() - started, 2, text[:20])

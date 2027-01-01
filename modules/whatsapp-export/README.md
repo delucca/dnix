@@ -38,8 +38,8 @@ A run reads the whole archive with `wacli messages export` and rewrites only the
 
 - A new message gets a line once it is 20 minutes old, at the end of its month's file. Most edits and quick deletions are over by then.
 - A later edit changes that line. The line keeps its time, and takes the author that wacli gives the new text. A line whose text stays keeps its author, except that a bare number or `unknown` gets the name once it is known.
-- A line is marked deleted only when `wacli messages show` gives the message a `deleted_at`. A message the archive no longer holds stays. A run checks the newest 250 missing messages and 250 more from a random place, and counts the ones it did not check.
-- WhatsApp may keep one person's chat under a phone number and under a `@lid`. Where wacli knows which two belong together, they are one conversation. Where it does not, a `@lid` joins a number only when a received message stands under both, and under no other number, so a chat whose exported messages were all sent by the account can be exported twice. A person already exported under both keeps both files, and new lines go to the phone number's.
+- A line is marked deleted only when `wacli messages show` gives the message a `deleted_at`. A message the archive no longer holds stays. A message deleted under a phone number while its copy is still under the `@lid` is found too, for 3 days after it was sent. A run asks about the newest 250 of these and of the missing messages, and 250 more from a random place, and counts the ones it did not ask about.
+- WhatsApp may keep one person's chat under a phone number and under a `@lid`. Where wacli knows which two belong together, they are one conversation. Where it does not, a `@lid` joins a number only when a received message stands under both with the same id and time, and under no other number, so a chat whose exported messages were all sent by the account can be exported twice. A person already exported under both keeps both files, and new lines go to the phone number's.
 - A file is replaced whole through a rename, so a stopped run leaves each file as it was before or after.
 
 A chat whose file is broken, or whose id cannot name a file, is skipped and counted. The other chats are still written and the run fails. A run that cannot read the whole archive writes nothing. The journal holds counts, error types and line numbers of the script, never text, names or ids.
@@ -64,6 +64,7 @@ The filter is a set of patterns, so it misses:
 - a code right after a phone number, and a code before the words that name it, as in "482913 is your Instagram code" or "Seu código do Nubank: 482913";
 - a password that is a plain word after `é` or `is`, or more than four words after `senha`;
 - a link written without `http` or `www`;
+- a password behind a character that prints nothing, placed beside a space or a punctuation mark;
 - anything inside an image, a document or a voice note;
 - card numbers, CPF and Pix keys, which stay in, as most delivery codes do;
 - chat names.
