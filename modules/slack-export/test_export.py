@@ -86,7 +86,8 @@ class Slack:
         if faulty is not None:
             return faulty
         if method == "auth.test":
-            return {"ok": True, "user": "sam", "team_id": "T0ACME01", "enterprise_id": self.workspace}
+            grid = {"enterprise_id": self.workspace} if self.workspace else {}
+            return {"ok": True, "user": "sam", "team_id": "T0ACME01", **grid}
         if method == "client.userBoot":
             booted = [chat for chat in self.chats.values() if chat["booted"]]
             return {"ok": True, "channels": [chat["info"] for chat in booted if chat["kind"] != "im"],
@@ -303,6 +304,12 @@ class Files(Case):
         self.export(out=Path(other.name))
         there = json.loads((Path(other.name) / self.path().name).read_text().split("\n")[0])
         self.assertNotEqual(there["id"], self.read()[0]["id"])
+
+    def test_a_workspace_with_no_grid_is_known_by_its_team_id(self):
+        self.slack.workspace = None
+        self.slack.chat(GENERAL, said(ts()))
+        self.assertEqual(self.export(), 0, self.stderr)
+        self.assertEqual(self.read()[0]["id"], f"T0ACME01/{GENERAL}")
 
     def test_the_files_of_another_workspace_stop_the_run(self):
         self.slack.chat(GENERAL, said(ts()))
@@ -608,10 +615,95 @@ class Deletions(Case):
         self.assertEqual(self.export(LATER), 1)
         self.assertEqual(self.snapshot(), before)
 
-    def test_an_answer_that_lacks_all_of_three_lines_fails_the_chat(self):
+    def nothing(self, cid: str):
+        """Every history of the chat comes back empty, a look for one message too."""
+        return lambda method, params: (
+            {"ok": True, "messages": [], "has_more": False}
+            if method == "conversations.history" and params["channel"] == cid else None
+        )
+
+    def test_an_empty_history_for_lines_the_files_hold_fails_the_chat(self):
+        self.export()
+        before = self.snapshot()
+        self.slack.fault = self.nothing(GENERAL)
+        self.assertEqual(self.export(LATER), 1)
+        self.assertEqual(self.snapshot(), before)
+        self.assertIn("empty_answer", self.stderr)
+
+    def test_the_lines_of_any_age_count_against_an_empty_history(self):
+        old = [said(ts(days=20, minutes=100 - n)) for n in range(20)]
+        self.slack.chat(HELP, *old, said(ts(minutes=50)), said(ts(minutes=40)))
+        self.export()
+        before = self.snapshot()
+        self.slack.fault = self.nothing(HELP)
+        self.assertEqual(self.export(TOMORROW), 1)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_two_lines_an_empty_answer_lacks_are_asked_for_and_kept(self):
+        self.slack.delete(GENERAL, self.c)
+        self.export()
+        self.slack.fault = lambda method, params: (
+            {"ok": True, "messages": [], "has_more": False}
+            if method == "conversations.history" and params["oldest"] != params["latest"] else None
+        )
+        self.assertEqual(self.export(LATER), 0, self.stderr)
+        self.assertEqual(self.texts(), ["a", "b"])
+
+    def test_a_dm_whose_only_three_messages_are_deleted_fails_until_a_new_one(self):
+        stamps = [ts(minutes=100 - n) for n in range(3)]
+        self.slack.chat(DM, *(said(at) for at in stamps), kind="im")
+        self.export()
+        self.slack.delete(DM, *stamps)
+        before = self.snapshot()
+        self.assertEqual(self.export(LATER), 1)
+        self.assertEqual(self.snapshot(), before)
+        self.assertIn(f"chat {DM} failed: ", self.stderr)
+        self.slack.post(DM, said(ts(minutes=30), "new"))
+        self.assertEqual(self.export(TOMORROW), 0, self.stderr)
+        self.assertEqual(self.deleted(DM), stamps)
+        self.assertEqual(self.texts(DM)[-1], "new")
+
+    def test_deleting_the_files_ends_the_failure_of_an_emptied_chat(self):
         self.export()
         self.slack.delete(GENERAL, self.a, self.b, self.c)
+        self.assertEqual(self.export(LATER), 1)
+        self.path().unlink()
+        self.assertEqual(self.export(LATER), 0, self.stderr)
+
+    def test_a_deleted_thread_of_a_message_and_two_replies(self):
+        stamps = [ts(minutes=100), ts(minutes=50), ts(minutes=40)]
+        root = stamps[0]
+        self.slack.post(GENERAL, said(root, "root"), *(said(at, "reply", root=root) for at in stamps[1:]))
+        self.export()
+        self.slack.delete(GENERAL, *stamps)
+        self.slack.post(GENERAL, said(ts(minutes=30), "new"))
+        self.assertEqual(self.export(TOMORROW), 0, self.stderr)
+        self.assertEqual(self.deleted(), stamps)
+        self.assertEqual(self.texts()[-1], "new")
+
+    def test_an_empty_thread_whose_first_message_is_still_shown_fails_the_chat(self):
+        root = ts(minutes=100)
+        self.slack.post(GENERAL, said(root, "root"), *(said(ts(minutes=50 - n), "reply", root=root) for n in range(2)))
+        self.export()
         before = self.snapshot()
+        self.slack.fault = lambda method, params: (
+            {"ok": False, "error": "thread_not_found"} if method == "conversations.replies" else None
+        )
+        self.assertEqual(self.export(TOMORROW), 1)
+        self.assertEqual(self.snapshot(), before)
+        self.assertIn("empty_answer", self.stderr)
+
+    def test_an_empty_thread_older_than_the_window_that_a_broadcast_leads_to_fails_the_chat(self):
+        root = ts(days=3)
+        self.slack.chat(GENERAL, said(root, "root"), *(said(ts(days=3, minutes=50 - n), "reply", root=root) for n in range(2)))
+        self.export()
+        before = self.snapshot()
+        # The message of its own makes the light run read the chat.
+        self.slack.post(GENERAL, said(ts(minutes=-50), "new"),
+                        said(ts(minutes=-60), "to all", root=root, subtype="thread_broadcast"))
+        self.slack.fault = lambda method, params: (
+            {"ok": True, "messages": [], "has_more": False} if method == "conversations.replies" else None
+        )
         self.assertEqual(self.export(LATER), 1)
         self.assertEqual(self.snapshot(), before)
         self.assertIn("empty_answer", self.stderr)
@@ -756,6 +848,11 @@ class Ignored(Case):
         self.assertIn("chats ignored 2, ignored ids that match nothing 0,", self.stdout)
         self.assertNotIn(DM, json.dumps(self.slack.calls))
 
+    def test_a_mention_of_an_ignored_channel_does_not_name_it(self):
+        self.slack.post(GENERAL, said(ts(minutes=30), "see <#C0RAND01|secretplans> and <#C0OTHER1|design>"))
+        self.export(ignore=[RANDOM])
+        self.assertIn("see #channel and #design", self.texts())
+
     def test_a_mention_of_an_ignored_channel_asks_nothing_about_it(self):
         self.slack.post(GENERAL, said(ts(minutes=30), "see <#C0RAND01> and <#C0GEN001|>"))
         self.export(ignore=[RANDOM])
@@ -824,6 +921,16 @@ class Unlisted(Case):
                 self.assertIn("gone 1,", self.stdout)
                 self.assertEqual(self.path(DM).read_bytes(), before)
                 self.assertEqual(self.marker(), TOMORROW.timestamp())
+
+    def test_a_dm_only_the_search_shows_that_does_not_answer_fails(self):
+        self.slack.chat(GENERAL, said(ts()))
+        self.slack.chat(DM, said(ts()), kind="im", booted=False, counted=False, found=True)
+        self.slack.fault = lambda method, params: (
+            {"ok": False, "error": "channel_not_found"} if params.get("channel") == DM else None
+        )
+        self.assertEqual(self.export(), 1)
+        self.assertIsNone(self.marker())
+        self.assertIn(f"chat {DM} failed: ", self.stderr)
 
     def test_a_listed_chat_that_does_not_answer_fails(self):
         self.slack.chat(GENERAL, said(ts()))
@@ -997,6 +1104,14 @@ class Failures(Case):
         self.assertEqual(self.export(), 0)
         self.assertEqual(self.read()[-1]["from"], "U0GONE01")
 
+    def test_a_person_slack_does_not_show_is_written_by_id(self):
+        self.slack.post(GENERAL, said(ts(minutes=30), "who", RUI))
+        self.slack.fault = lambda method, params: (
+            {"ok": False, "error": "user_not_visible"} if params == {"user": RUI} else None
+        )
+        self.assertEqual(self.export(), 0, self.stderr)
+        self.assertEqual(self.read()[-1]["from"], RUI)
+
     def test_a_rate_limit_stops_the_run_and_the_chats_done_stay(self):
         self.failing("conversations.history", {"ok": False, "error": "ratelimited"}, HELP)
         self.assertEqual(self.export(), 1)
@@ -1068,16 +1183,21 @@ class Text(Case):
              "text": "", "attachments": [{"fallback": "build failed"}, {"text": "on main"}]},
             said(ts(minutes=70), "look at this", attachments=[{"is_share": True, "fallback": "what someone said"}]),
             {"ts": ts(minutes=60), "user": ANA, "files": [{"title": "notes.pdf"}, {"mode": "tombstone"}, {"mode": "hidden_by_limit"}]},
-            {"ts": ts(minutes=50), "bot_id": "B0BOT001", "text": "by a bot", "bot_profile": {"name": "deploys"}},
+            {"ts": ts(minutes=50), "bot_id": "B0BOT001", "text": "by a bot", "bot_profile": {"name": "deploys"},
+             "attachments": [{"fallback": "with details"}]},
+            {"ts": ts(minutes=45), "bot_id": "B0BOT001", "text": "as a person", "username": "Ana Inventada"},
+            {"ts": ts(minutes=43), "bot_id": "B0BOT001", "text": "by no name"},
             {"ts": ts(minutes=40), "user": ANA, "text": ""},
         )
         self.assertEqual(
             [(line["from"], line.get("text"), line.get("attachments")) for line in lines],
             [("Ana Inventada", "x", None),
-             ("ci", "build failed\non main", None),
+             ("ci (app)", "build failed\non main", None),
              ("Ana Inventada", "look at this\nwhat someone said", None),
              ("Ana Inventada", None, ["notes.pdf", "file"]),
-             ("deploys", "by a bot", None)],
+             ("deploys (app)", "by a bot\nwith details", None),
+             ("Ana Inventada (app)", "as a person", None),
+             ("B0BOT001", "by no name", None)],
         )
 
     def test_system_messages_are_left_out(self):

@@ -37,7 +37,7 @@ OVERLAP = timedelta(days=1)
 JUDGED = timedelta(days=14)
 SEARCHED = timedelta(days=30)
 CHECKS = 20
-# An answer that lacks all of this many lines or more is taken for a wrong one.
+# An empty answer for this many held lines or more is taken for a wrong one.
 ALL_GONE = 3
 # Slack documents about 50 calls a minute.
 PAUSE = 1.5
@@ -50,7 +50,7 @@ MONTH = re.compile(r"\d{4}-\d{2}")
 CODE = re.compile(r"[a-z_]{1,40}|http_\d{3}")
 MARKUP = re.compile(r"<([^<>]*)>")
 USER = re.compile(r"@[UW][A-Z0-9]+")
-# The answers for a chat that no list shows and that was left or removed.
+# The answers for a chat with files that no list shows, when it was left or removed.
 GONE = {"channel_not_found", "not_in_channel"}
 SYSTEM = frozenset(
     [f"{kind}_{what}" for kind in ("channel", "group") for what in ("join", "leave", "topic", "purpose", "name", "archive", "unarchive")]
@@ -100,7 +100,7 @@ class Names:
                 name = found.get("real_name") or profile.get("real_name") or profile.get("display_name") or found.get("name")
             except Failure as error:
                 # Any other error would write the id as a name for good.
-                if error.reason != "user_not_found":
+                if error.reason not in ("user_not_found", "user_not_visible"):
                     raise
                 name = uid
             self.users[uid] = one_line(name or "") or uid
@@ -124,6 +124,7 @@ class Run:
     me: str
     # The channels by id, for a mention that comes without a name.
     channels: dict[str, str]
+    ignored: set[str]
     # All in seconds since the epoch.
     now: float
     start: float
@@ -204,7 +205,8 @@ def plain(run: Run, text: str) -> str:
         if USER.fullmatch(body):
             return "@" + run.names.user(body[1:])
         if body.startswith("#"):
-            return "#" + (label or run.channels.get(body[1:]) or "channel")
+            # The label of an ignored channel is its name.
+            return "#channel" if body[1:] in run.ignored else "#" + (label or run.channels.get(body[1:]) or "channel")
         if body.startswith("!"):
             word = body[1:].partition("^")[0]
             if word in ("here", "channel", "everyone"):
@@ -230,7 +232,7 @@ def render(run: Run, message: dict) -> tuple[dict, bool]:
     quoted = [
         item.get("fallback") or item.get("text") or item.get("title")
         for item in attached
-        if not said.strip() or item.get("is_share")
+        if not said.strip() or item.get("is_share") or message.get("bot_id")
     ]
     original = plain(run, clean("\n".join(part for part in (said, *quoted) if part and part.strip())))
     text = redact(original)
@@ -251,7 +253,9 @@ def author(run: Run, message: dict) -> str:
     if message.get("user"):
         return run.names.user(message["user"])
     bot = message.get("bot_profile") or {}
-    return one_line(message.get("username") or bot.get("name") or message.get("bot_id") or "") or "unknown"
+    name = one_line(message.get("username") or bot.get("name") or "")
+    # An app can post under a person's name.
+    return f"{name} (app)" if name else one_line(message.get("bot_id") or "") or "unknown"
 
 
 def title(run: Run, chat: str, files: list[Chatfile], info: dict | None) -> str:
@@ -308,8 +312,9 @@ def read_chat(run: Run, chat: str, files: list[Chatfile], info: dict | None) -> 
         messages.update((message["ts"], message) for message in found if float(message["ts"]) <= run.latest)
         there = {message["ts"] for message in found if message.get("subtype") != "tombstone"}
         missing = [ts for ts in expected if ts not in there]
-        if missing == expected and sum(float(ts) >= judged_since for ts in expected) >= ALL_GONE:
-            raise Failure("an answer lacks every line it should hold", "empty_answer")
+        # A second look cannot tell: it comes back empty too. A deleted thread is one the history no longer shows.
+        if not found and len(expected) >= ALL_GONE and (root is None or any(root in (message["ts"], message.get("thread_ts")) for message in history)):
+            raise Failure("an empty answer for lines the files hold", "empty_answer")
         doubted.update((ts, root) for ts in missing if float(ts) >= judged_since)
 
     name = None
@@ -498,6 +503,7 @@ def export(settings: argparse.Namespace, tab, now: datetime, sleep, clock) -> in
         workspace=workspace,
         label=settings.name,
         me=auth.get("user", ""),
+        ignored=ignored,
         channels={
             chat: info["name"]
             for chat, info in listed.items()
@@ -541,7 +547,8 @@ def export(settings: argparse.Namespace, tab, now: datetime, sleep, clock) -> in
         except BROKEN as error:
             if stops_the_run(error):
                 raise
-            if not on_a_list and getattr(error, "reason", "") in GONE:
+            # With no file, its messages would be missed under a good marker.
+            if not on_a_list and mine and getattr(error, "reason", "") in GONE:
                 totals["gone"] += 1
                 continue
             print(f"chat {chat} failed: {describe(error)}", file=sys.stderr)
