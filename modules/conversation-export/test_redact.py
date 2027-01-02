@@ -60,6 +60,7 @@ class Filter(unittest.TestCase):
             ("~senha~ é Gato2024!", "~senha~ é [redacted]"),
             ("DB_PASSWORD=hunter22", "DB_PASSWORD=[redacted]"),
             ("Senha\nbanana22", "Senha\n[redacted]"),
+            ("`password`: `abc1`", "`password`: [redacted]"),
             ("senha do wifi\n4821", "senha do wifi\n[redacted]"),
         ):
             with self.subTest(text=text):
@@ -102,6 +103,8 @@ class Filter(unittest.TestCase):
             ("`MY_KEY=abcdefgh` no .env", "`MY_KEY=[redacted]` no .env"),
             ("ROOT_PASSWORD=melancia", "ROOT_PASSWORD=[redacted]"),
             ("my_API_KEY=abcdefgh", "my_API_KEY=[redacted]"),
+            ("`API_KEY` = `abc`", "`API_KEY` = [redacted]`"),
+            ("*API_KEY*=abc", "*API_KEY*=[redacted]"),
         ):
             with self.subTest(text=text):
                 self.assert_redacted(text, expected)
@@ -112,6 +115,7 @@ class Filter(unittest.TestCase):
             ("redis://:abacaxi@cache:6379", "redis://:[redacted]@cache:6379"),
             ("jdbc:mysql://root:pe@ra@db/x", "jdbc:mysql://root:[redacted]@db/x"),
             ("DATABASE_URL=amqp://u:caju@mq", "DATABASE_URL=amqp://u:[redacted]@mq"),
+            ("ftp://sam@example.org:melancia@ftp.example.org", "ftp://sam@example.org:[redacted]@ftp.example.org"),
         ):
             with self.subTest(text=text):
                 self.assert_redacted(text, expected)
@@ -138,8 +142,29 @@ class Filter(unittest.TestCase):
             ("https://chat.googleapis.com/v1/spaces/AAA/messages?key=a&token=b", "https://chat.googleapis.com/v1/spaces/[redacted]"),
             ("https://api.telegram.org/bot123456:AAbbCC/sendMessage", "https://api.telegram.org/bot[redacted]"),
             ("https://maker.ifttt.com/trigger/x/with/key/abc", "https://maker.ifttt.com/trigger/[redacted]"),
+            (
+                "https://prod-00.westus.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?sp=x&sig=ZZZ",
+                "https://prod-00.westus.logic.azure.com:443/workflows/[redacted]",
+            ),
+            (
+                "https://abc123.01.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/abc?sig=ZZZ",
+                "https://abc123.01.environment.api.powerplatform.com:443/powerautomate/[redacted]",
+            ),
         ):
             with self.subTest(text=text):
+                self.assert_redacted(text, expected)
+
+    def test_a_long_value_leaves_no_tail(self):
+        long = "a1" * 1500
+        for text, expected in (
+            (f"API_KEY={long}", "API_KEY=[redacted]"),
+            (f'API_KEY="{"duas palavras " * 50}" ok', "API_KEY=[redacted] ok"),
+            (f"API_KEY='{'duas palavras ' * 50}' ok", "API_KEY=[redacted] ok"),
+            (f"amqp://u:{long}@mq", "amqp://u:[redacted]@mq"),
+            (f"hooks.slack.com/{long}", "hooks.slack.com/[redacted]"),
+            (f"otpauth://totp/{long}", "[redacted]"),
+        ):
+            with self.subTest(text=text[:40]):
                 self.assert_redacted(text, expected)
 
     def test_text_that_only_looks_like_the_new_shapes_stays(self):
@@ -200,7 +225,8 @@ class Filter(unittest.TestCase):
         started = time.monotonic()
         for text in ("senha " * 3000, "a" * 50_000, "1 " * 20_000, "eyJ" + "a" * 50_000, "code 1234 " * 3000,
                      "http://" * 3000, "-----BEGIN X-----" * 3000, "senha " + " " * 50_000,
-                     "A_" * 25_000, "_KEY" * 12_000, "a://b:" * 8000, "x://a:" + "@" * 50_000, "hooks.slack.com/" * 3000):
+                     "A_" * 25_000, "_KEY" * 12_000, "a://b:" * 8000, "x://a:" + "@" * 50_000, "hooks.slack.com/" * 3000,
+                     "otpauth://" * 5000, "x://a@" * 8000, "A_KEY='" * 8000, 'A_KEY="' * 8000, "a." * 25_000):
             redact.redact(text)
         self.assertLess(time.monotonic() - started, 30)
 
@@ -212,6 +238,9 @@ class Filter(unittest.TestCase):
             "a" + "\u3164\u200b" * 300_000,
             "A_" * 300_000,
             "a://b:" * 100_000,
+            "x://a@b:" * 70_000,
+            "a." * 300_000,
+            'A_KEY="' * 90_000,
         ):
             started = time.monotonic()
             redact.redact(text[:594_000])

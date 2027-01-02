@@ -21,23 +21,27 @@ SHAPES = re.compile(
     r"|eyJ[A-Za-z0-9_-]{4,2000}\.[A-Za-z0-9_-]{4,4000}\.[A-Za-z0-9_-]{4,1000})"
     # Not bounded, and linear: the first BEGIN takes all up to its END or the end of the text.
     r"|-----BEGIN [A-Z0-9 ]{0,40}-----[\s\S]*?(?:-----END [A-Z0-9 ]{0,40}-----|\Z)"
-    r"|otpauth://\S{1,2000}"
+    r"|otpauth://\S+"
 )
 # The value in NAME_KEY=value, as an environment file writes it. Only names in capitals, so code such as sort_key=x stays.
 ASSIGNMENT = re.compile(
-    r"(?<![A-Za-z0-9])[A-Z0-9_]{0,80}_(?:KEY|TOKEN|SECRET|PASSWORD)(?:=(?![= \t])|[ \t]{1,3}=(?!=)[ \t]{0,3})"
-    r"(?P<secret>\"[^\"\n]{1,500}\"|'[^'\n]{1,500}'|[\"'`]?[^\s\"'`]{1,2000})"
+    r"(?<![A-Za-z0-9])[A-Z0-9_]{0,80}_(?:KEY|TOKEN|SECRET|PASSWORD)[*_~`]{0,3}(?:=(?![= \t])|[ \t]{1,3}=(?!=)[ \t]{0,3})"
+    r"(?P<secret>\"[^\"\n]+\"|'[^'\n]+'|[\"'`]?[^\s\"'`]+)"
 )
 # The password in scheme://user:password@host.
 USERINFO = re.compile(
-    r"(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s/?#@:<>\"]{0,300}:(?P<secret>[^\s/?#<>\"]{1,500})@"
+    r"(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s/?#:<>\"]{0,300}:(?P<secret>[^\s/?#<>\"]+)@"
 )
 # Whoever holds a webhook's address can post through it.
 WEBHOOK = re.compile(
     r"(?<![A-Za-z0-9-])(?:hooks\.slack\.com/|hooks\.zapier\.com/|hook\.[a-z0-9]{1,10}\.make\.com/"
     r"|discord(?:app)?\.com/api/(?:v\d{1,2}/)?webhooks/|[a-z0-9-]{1,63}\.webhook\.office\.com/"
     r"|outlook\.office(?:365)?\.com/webhook/|chat\.googleapis\.com/v1/spaces/|api\.telegram\.org/bot(?=\d)"
-    r"|maker\.ifttt\.com/trigger/)(?P<secret>[^\s<>\"]{1,2000})",
+    r"|maker\.ifttt\.com/trigger/"
+    # The addresses of Power Automate's flows, which Teams' webhooks are now.
+    r"|(?:[a-z0-9-]{1,63}\.){1,5}logic\.azure\.com(?::443)?/workflows/"
+    r"|(?:[a-z0-9-]{1,63}\.){1,5}environment\.api\.powerplatform\.com(?::443)?/powerautomate/)"
+    r"(?P<secret>[^\s<>\"]+)",
     re.IGNORECASE,
 )
 URL = re.compile(r"(?P<scheme>https?://|www\.)(?P<host>[^\s<>\"/?#]{0,300})(?P<rest>[^\s<>\"]{0,4000})", re.IGNORECASE)
@@ -63,8 +67,8 @@ NOT_CODE_AFTER = re.compile(r"[.,/:]\d| {0,2}(?:reais|brl|usd|eur)\b")
 # No part of a phone number holds ". ", which ends the sentence of a code.
 PHONE = re.compile(r"\+?\(?\d(?:(?:(?!\. )[ ().-]){0,2}\d){6,30}")
 
-# WhatsApp writes bold, italics and struck text as *word*, _word_ and ~word~, and \b takes _ for a letter.
-WORD_END = r"(?![^\W_])[*_~]{0,3}"
+# WhatsApp writes bold, italics and struck text as *word*, _word_ and ~word~, and \b takes _ for a letter. ` marks code.
+WORD_END = r"(?![^\W_])[*_~`]{0,3}"
 PASSWORD = r"(?<![^\W_])(?:senha|password|passwd|pwd|passcode|pin)" + WORD_END
 PASSWORD_COLON = re.compile(
     PASSWORD + r"(?:[ \t]{1,3}[\w-]{1,40}){0,4}[*~]{0,3}[ \t]{0,3}[:=](?!//)[ \t]{0,3}\n?[ \t]{0,3}(?P<secret>[^\n]{1,1000})"
