@@ -7,6 +7,7 @@ Nothing printed here may hold message text, a name, an address or an id, except 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import logging
 import os
@@ -29,6 +30,7 @@ from slack_web import DEBUG_CHROME, SIGNED_OUT, Client, Failure, SignedOut, Unav
 PAGE = "https://app.slack.com/robots.txt"
 FULL_MARKER = ".last-full-run"
 NAMES = ".names.json"
+LOCK = ".lock"
 SETTLE = timedelta(minutes=20)
 FULL_AFTER = timedelta(hours=20)
 FULL_HISTORY = timedelta(days=90)
@@ -160,13 +162,17 @@ def thread(client: Client, chat: str, root: str, **span) -> list[dict]:
         return []
 
 
-def still_there(client: Client, chat: str, ts: str, root: str | None) -> bool:
-    """A second look for one message, a reply only in its thread, which the history does not hold."""
+def alive(messages: list[dict]) -> set[str]:
+    return {message["ts"] for message in messages if message.get("subtype") != "tombstone"}
+
+
+def second_look(client: Client, chat: str, ts: str, root: str | None) -> set[str]:
+    """Looks once more for one message, a reply only in its thread, which the history does not hold."""
     if root:
         found = thread(client, chat, root, oldest=ts, latest=ts)
     else:
         found = pages(client, "conversations.history", channel=chat, oldest=ts, latest=ts)
-    return any(message["ts"] == ts and message.get("subtype") != "tombstone" for message in found)
+    return alive(found)
 
 
 def threads_to_read(run: Run, history: list[dict], replies: dict[str, list[str]]) -> set[str]:
@@ -308,14 +314,17 @@ def read_chat(run: Run, chat: str, files: list[Chatfile], info: dict | None) -> 
     doubted: dict[str, str | None] = {}
     messages: dict[str, dict] = {}
     judged_since = run.now - JUDGED.total_seconds()
+    # What one answer shows is not deleted, whatever another one lacks.
+    shown = set().union(*(alive(found) for found, _, _ in answers))
     for found, root, expected in answers:
         messages.update((message["ts"], message) for message in found if float(message["ts"]) <= run.latest)
-        there = {message["ts"] for message in found if message.get("subtype") != "tombstone"}
-        missing = [ts for ts in expected if ts not in there]
         # A second look cannot tell: it comes back empty too. A deleted thread is one the history no longer shows.
-        if not found and len(expected) >= ALL_GONE and (root is None or any(root in (message["ts"], message.get("thread_ts")) for message in history)):
-            raise Failure("an empty answer for lines the files hold", "empty_answer")
-        doubted.update((ts, root) for ts in missing if float(ts) >= judged_since)
+        empty = not found and len(expected) >= ALL_GONE and (root is None or any(root in (message["ts"], message.get("thread_ts")) for message in history))
+        # Nor is a thread's first message alone an answer, while it counts replies.
+        cut = found and all(message["ts"] == root for message in found) and found[0].get("reply_count", 0) > 0
+        if empty or cut:
+            raise Failure("an empty answer", "empty_answer")
+        doubted.update((ts, root) for ts in expected if ts not in shown and float(ts) >= judged_since)
 
     name = None
     for ts in sorted(messages, key=float):
@@ -347,12 +356,17 @@ def read_chat(run: Run, chat: str, files: list[Chatfile], info: dict | None) -> 
             file.lines.append((encode(line), line))
             counts["added"] += 1
 
+    looked: set[str] = set()
     for ts in sorted(doubted, key=float, reverse=True):
+        # The second look for a reply also shows its thread's first message.
+        if ts in looked:
+            continue
         if run.checks >= CHECKS:
             counts["unchecked"] += 1
             continue
         run.checks += 1
-        if not still_there(run.client, chat, ts, doubted[ts]):
+        looked |= second_look(run.client, chat, ts, doubted[ts])
+        if ts not in looked:
             old = line_of(ts)
             counts["deleted"] += change(ts, {"id": ts, "at": old["at"], "from": old["from"], "deleted": True})
 
@@ -451,11 +465,24 @@ def stops_the_run(error: BaseException) -> bool:
     return isinstance(error, (SignedOut, Unavailable)) or getattr(error, "reason", "") == "ratelimited"
 
 
-def marked(path: Path) -> float | None:
+def marked(path: Path, now: float) -> float | None:
     try:
-        return path.stat().st_mtime
+        at = path.stat().st_mtime
     except FileNotFoundError:
         return None
+    # A marker of a clock that was ahead would keep every run light until its date.
+    return at if at <= now else None
+
+
+def lock(out: Path):
+    """Holds the folder until closed: a second run would remove or rename this one's temporary files."""
+    handle = open(out / LOCK, "a")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        raise Failure("another run holds the folder", "another_run") from None
+    return handle
 
 
 def export(settings: argparse.Namespace, tab, now: datetime, sleep, clock) -> int:
@@ -476,7 +503,7 @@ def export(settings: argparse.Namespace, tab, now: datetime, sleep, clock) -> in
 
     now_s = now.timestamp()
     start = datetime(settings.start.year, settings.start.month, settings.start.day, tzinfo=zone).timestamp()
-    last_good, last_full = marked(out / MARKER), marked(out / FULL_MARKER)
+    last_good, last_full = marked(out / MARKER, now_s), marked(out / FULL_MARKER, now_s)
     full = last_good is None or last_full is None or now_s - last_full > FULL_AFTER.total_seconds()
     # Where a gap in the runs makes a window longer than it is by itself.
     since = start if last_good is None else last_good - OVERLAP.total_seconds()
@@ -585,14 +612,15 @@ def main(argv: list[str] | None = None, open_tab=WebTab, now: datetime | None = 
     # A library's log could quote an answer.
     logging.disable()
     try:
-        tab = open_page(settings, open_tab, sleep, clock)
-        try:
-            return export(settings, tab, now or datetime.now(timezone.utc), sleep, clock)
-        finally:
+        with lock(Path(settings.out)):
+            tab = open_page(settings, open_tab, sleep, clock)
             try:
-                tab.close()
-            except Exception:
-                print("the tab could not be closed", file=sys.stderr)
+                return export(settings, tab, now or datetime.now(timezone.utc), sleep, clock)
+            finally:
+                try:
+                    tab.close()
+                except Exception:
+                    print("the tab could not be closed", file=sys.stderr)
     except BaseException as error:
         print(f"export failed: {describe(error)}", file=sys.stderr)
         return 1

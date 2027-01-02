@@ -81,6 +81,7 @@ The journal of a run holds one line of counts, or the error's type, the script's
 - **Signed out.** Sign in again in that Chrome. The next run reaches back to the last good one. `no_session` can also mean that the network was down.
 - **A broken file** is left alone and its chat is skipped. Delete it, and the next full run writes the 90 days it still reads.
 - **A chat that fails with `empty_answer`.** Where three or more messages of a chat were all deleted and nothing newer is in it, the run cannot tell that from a wrong answer. It fails until a new message arrives there. Do not wait for the lines to age out: a failing chat holds the marker back, and the window keeps reaching a day before it. To end it, delete that chat's files, or add it to `ignore`.
+- **Two runs at once.** One run holds a folder. A second one, such as a run by hand beside the timer, fails with `another_run` before it calls Slack.
 - **Another account.** The files carry the workspace's id, and a run that sees another one stops. Another person signed in to the same workspace is not noticed.
 - **The marker or the folder is lost.** The next run reads from `start`, with the same ids. What was deleted in Slack does not come back.
 

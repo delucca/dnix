@@ -5,6 +5,7 @@ With SLACK_EXPORT_COMMAND set to the built command, that command also runs again
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import io
 import json
 import os
@@ -329,8 +330,46 @@ class Files(Case):
             self.export()
         finally:
             os.umask(previous)
-        written = [self.path(), self.out / ".names.json", self.out / ".last-good-run", self.out / ".last-full-run"]
-        self.assertEqual([stat.S_IMODE(path.stat().st_mode) for path in written], [0o640] * 4)
+        written = [self.path(), *(self.out / name for name in (".names.json", ".lock", ".last-good-run", ".last-full-run"))]
+        self.assertEqual([stat.S_IMODE(path.stat().st_mode) for path in written], [0o640] * 5)
+
+    def test_a_second_run_in_a_folder_touches_nothing(self):
+        self.slack.chat(GENERAL, said(ts()))
+        stale = self.out / f".{self.path().name}.tmp"
+        stale.write_text("half")
+        with open(self.out / ".lock", "a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.assertEqual(self.export(), 1)
+        self.assertRegex(self.stderr, r"^export failed: Failure at export\.py line \d+, another_run\n$")
+        self.assertEqual((self.opened, self.slack.calls), ([], []))
+        self.assertTrue(stale.exists())
+        self.assertEqual(self.export(), 0, self.stderr)
+
+    def test_a_run_holds_its_folder_to_the_end(self):
+        self.slack.chat(GENERAL, said(ts()))
+        refused = []
+
+        def second(method, params):
+            with open(self.out / ".lock", "a") as other:
+                # Even a shared lock is refused, so the run's own is exclusive.
+                try:
+                    fcntl.flock(other, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    refused.append(method)
+        self.slack.fault = second
+        self.assertEqual(self.export(), 0, self.stderr)
+        self.assertEqual(refused, [method for method, _ in self.slack.calls])
+
+    def test_a_marker_from_a_clock_that_was_ahead_counts_as_missing(self):
+        self.slack.chat(GENERAL, said(ts()))
+        ahead = (NOW + timedelta(days=30)).timestamp()
+        for name in (".last-good-run", ".last-full-run"):
+            with self.subTest(name):
+                self.export()
+                os.utime(self.out / name, (ahead, ahead))
+                self.assertEqual(self.export(LATER), 0, self.stderr)
+                self.assertTrue(self.stdout.startswith("full run"), self.stdout)
+                self.assertEqual(self.marker(), LATER.timestamp())
 
     def test_a_stale_temporary_file_is_removed(self):
         stale = self.out / f".{self.path().name}.tmp"
@@ -705,6 +744,52 @@ class Deletions(Case):
             {"ok": True, "messages": [], "has_more": False} if method == "conversations.replies" else None
         )
         self.assertEqual(self.export(LATER), 1)
+        self.assertEqual(self.snapshot(), before)
+        self.assertIn("empty_answer", self.stderr)
+
+    def test_a_message_that_another_answer_shows_is_not_deleted(self):
+        root, reply, sent = ts(minutes=100), ts(minutes=50), ts(minutes=40)
+        self.slack.post(GENERAL, said(root, "root"), said(reply, "reply", root=root),
+                        said(sent, "to all", root=root, subtype="thread_broadcast"))
+        self.export()
+        # The thread leaves out the reply that the history shows.
+        self.slack.fault = lambda method, params: (
+            {"ok": True, "has_more": False, "messages": [said(root, "root"), said(reply, "reply", root=root)]}
+            if method == "conversations.replies" else None
+        )
+        self.assertEqual(self.export(TOMORROW), 0, self.stderr)
+        self.assertEqual(self.deleted(), [])
+        # No second look: one would spend the run's budget on a message already seen.
+        self.assertEqual([params for params in self.slack.asked("conversations.replies") if "oldest" in params], [])
+
+    def test_a_first_message_that_the_second_look_for_a_reply_shows_is_kept(self):
+        root, reply, gone = ts(minutes=100), ts(minutes=50), ts(minutes=40)
+        self.slack.post(GENERAL, said(root, "root"), said(reply, "reply", root=root), said(gone, "gone", root=root))
+        self.export()
+        self.slack.delete(GENERAL, gone)
+
+        def partial(method, params):
+            if method == "conversations.history":
+                return {"ok": True, "has_more": False, "messages": [said(self.a, "a"), said(self.b, "b"), said(self.c, "c")]}
+            if method == "conversations.replies" and "oldest" not in params:
+                return {"ok": True, "has_more": False, "messages": [said(reply, "reply", root=root)]}
+        self.slack.fault = partial
+        self.assertEqual(self.export(TOMORROW), 0, self.stderr)
+        self.assertEqual(self.deleted(), [gone])
+        self.assertEqual([params["oldest"] for _, params in self.slack.calls
+                          if "oldest" in params and params["oldest"] == params.get("latest")], [gone])
+
+    def test_a_thread_answer_of_the_first_message_alone_fails_the_chat(self):
+        root = ts(minutes=100)
+        self.slack.post(GENERAL, said(root, "root"), said(ts(minutes=60), "one", root=root), said(ts(minutes=50), "two", root=root),
+                        said(ts(minutes=40), "three", root=root, subtype="thread_broadcast"))
+        self.export()
+        before = self.snapshot()
+        self.slack.fault = lambda method, params: (
+            {"ok": True, "has_more": False, "messages": [said(root, "root", reply_count=3)]}
+            if method == "conversations.replies" else None
+        )
+        self.assertEqual(self.export(TOMORROW), 1)
         self.assertEqual(self.snapshot(), before)
         self.assertIn("empty_answer", self.stderr)
 
@@ -1297,7 +1382,7 @@ class BuiltCommand(unittest.TestCase):
         done = self.run_command("--chrome", "http://127.0.0.1:1", "--chrome-wait", "0")
         self.assertEqual(done.returncode, 1)
         self.assertRegex(done.stderr, r"^export failed: Unavailable at slack_web\.py line \d+\n$")
-        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertEqual([path.name for path in self.out.iterdir()], [".lock"])
 
 
 if __name__ == "__main__":
