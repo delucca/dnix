@@ -45,13 +45,14 @@ The [flake outputs](flake.nix) export these modules individually; there is no co
 | `nixosModules.node` | [Proxmox node services through system-manager](modules/node/README.md) |
 | `nixosModules.observability` | [Home Assistant MQTT publisher for NixOS or system-manager](modules/observability/README.md) |
 | `nixosModules.whatsappExport` | [wacli's WhatsApp archive as bilbo conversation files](modules/whatsapp-export/README.md) |
+| `nixosModules.slackExport` | [Slack workspaces as bilbo conversation files](modules/slack-export/README.md) |
 
 The Darwin `nix` module uses `dnix.nix.enable = true`. The guest and node modules take effect on import; other enable switches and prerequisites are documented in their READMEs.
 
 ## Packages and checks
 
 `packages.aarch64-darwin.setup-s3` prepares an offsite backup domain; see the [node README](modules/node/README.md#backups).
-`checks.aarch64-darwin` covers the agent tools, AWS, node helpers, observability, the WhatsApp export and the code it shares with other exports, and the shell, ssh, desktop, nix and remote-login modules.
+`checks.aarch64-darwin` covers the agent tools, AWS, node helpers, observability, the WhatsApp and Slack exports and the code they share, and the shell, ssh, desktop, nix and remote-login modules.
 These package and check outputs are exported only for `aarch64-darwin`; that does not describe the platform support of every module.
 
 A consumer's checks read the shared AI tree and the Codex skill budget script as `lib.ai.shared` and `lib.ai.codexSkillBudget`, never by a path inside this repository.
