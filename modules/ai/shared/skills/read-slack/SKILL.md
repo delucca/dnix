@@ -17,9 +17,10 @@ Some machines copy the person's Slack into bilbo twice a day, DMs included. `bil
 
 Read live with this skill for:
 
-- anything since the last copy, which can be 17 hours old;
+- anything since the last copy, which for a reply or an edit in an older thread can be about a day old, and 17 hours otherwise;
+- all of a channel or of a period, because `recall` returns only the best matches;
 - anything that has to be current, such as whether a message still stands as it was;
-- a message's link, a file or a reaction;
+- a message's link;
 - a reply in a thread that began over 90 days ago, which the copy misses;
 - a `[redacted]` part, only when the person asks for that very message;
 - anything `recall` does not find. Read live before you answer that nothing was said.
