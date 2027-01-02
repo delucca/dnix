@@ -28,6 +28,7 @@
       node = ./modules/node;
       observability = ./modules/observability;
       whatsappExport = ./modules/whatsapp-export;
+      slackExport = ./modules/slack-export;
     };
     lib.ai = {
       shared = ./modules/ai/shared;
@@ -55,6 +56,8 @@
         remote-login = import ./modules/remote-login/test.nix { inherit pkgs; };
         observability = import ./modules/observability/test.nix { inherit pkgs; };
         whatsapp-export = import ./modules/whatsapp-export/test.nix { inherit pkgs; };
+        conversation-export = import ./modules/conversation-export/test.nix { inherit pkgs; };
+        slack-export = import ./modules/slack-export/test.nix { inherit pkgs; };
       };
   };
 }

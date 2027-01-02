@@ -3,10 +3,14 @@
 let
   cfg = config.dnix.whatsappExport;
   name = "whatsapp-export";
+  source = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [ ./export.py ../conversation-export/conversation_file.py ../conversation-export/redact.py ];
+  };
   package = pkgs.writeShellApplication {
     inherit name;
     text = ''
-      exec ${pkgs.python3}/bin/python3 -I ${./export.py} ${lib.escapeShellArgs [
+      exec ${pkgs.python3}/bin/python3 -I ${source}/whatsapp-export/export.py ${lib.escapeShellArgs [
         "--wacli" (lib.getExe cfg.wacli)
         "--me" cfg.me
         "--time-zone" (toString cfg.timeZone)
