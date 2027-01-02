@@ -55,7 +55,7 @@ A message with both a body and a caption of its own keeps both. Reactions, poll 
 
 ## Secrets
 
-Text, captions and file names lose login codes near words such as "verification code" or "código de verificação", passwords written after `senha`, `password` or `PIN`, reset and login links that start with `http` or `www` except their host, and keys of known shapes (`sk-`, `ghp_`, `AKIA`, `xox`, JWT, PEM, `otpauth://`). Each becomes `[redacted]`.
+Text, captions and file names lose login codes near words such as "verification code" or "código de verificação", passwords written after `senha`, `password` or `PIN`, reset and login links that start with `http` or `www` except their host, keys of known shapes (`sk-`, `ghp_`, `AKIA`, `xox`, JWT, PEM, `otpauth://`), the value in `NAME_KEY=value` and in names ending in `_TOKEN`, `_SECRET` or `_PASSWORD`, the password in `scheme://user:password@host`, and the secret part of a webhook address of Slack, Discord, Teams, Google Chat, Telegram, Zapier, Make or IFTTT. Each becomes `[redacted]`.
 
 The filter is a set of patterns, so it misses:
 
@@ -64,6 +64,9 @@ The filter is a set of patterns, so it misses:
 - a code right after a phone number, and a code before the words that name it, as in "482913 is your Instagram code" or "Seu código do Nubank: 482913";
 - a password that is a plain word after `é` or `is`, or more than four words after `senha`;
 - a link written without `http` or `www`;
+- an assignment to a name in small letters or without `_`, such as `api_key=` or `TOKEN=`, unless another rule catches it;
+- the password of an address when it holds `/`, `?` or `#` unescaped;
+- webhooks of other services;
 - a password behind a character that prints nothing, placed beside a space or a punctuation mark;
 - anything inside an image, a document or a voice note;
 - card numbers, CPF and Pix keys, which stay in, as most delivery codes do;

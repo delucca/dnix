@@ -23,6 +23,23 @@ SHAPES = re.compile(
     r"|-----BEGIN [A-Z0-9 ]{0,40}-----[\s\S]*?(?:-----END [A-Z0-9 ]{0,40}-----|\Z)"
     r"|otpauth://\S{1,2000}"
 )
+# The value in NAME_KEY=value, as an environment file writes it. Only names in capitals, so code such as sort_key=x stays.
+ASSIGNMENT = re.compile(
+    r"(?<![A-Za-z0-9])[A-Z0-9_]{0,80}_(?:KEY|TOKEN|SECRET|PASSWORD)(?:=(?![= \t])|[ \t]{1,3}=(?!=)[ \t]{0,3})"
+    r"(?P<secret>\"[^\"\n]{1,500}\"|'[^'\n]{1,500}'|[\"'`]?[^\s\"'`]{1,2000})"
+)
+# The password in scheme://user:password@host.
+USERINFO = re.compile(
+    r"(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s/?#@:<>\"]{0,300}:(?P<secret>[^\s/?#<>\"]{1,500})@"
+)
+# Whoever holds a webhook's address can post through it.
+WEBHOOK = re.compile(
+    r"(?<![A-Za-z0-9-])(?:hooks\.slack\.com/|hooks\.zapier\.com/|hook\.[a-z0-9]{1,10}\.make\.com/"
+    r"|discord(?:app)?\.com/api/(?:v\d{1,2}/)?webhooks/|[a-z0-9-]{1,63}\.webhook\.office\.com/"
+    r"|outlook\.office(?:365)?\.com/webhook/|chat\.googleapis\.com/v1/spaces/|api\.telegram\.org/bot(?=\d)"
+    r"|maker\.ifttt\.com/trigger/)(?P<secret>[^\s<>\"]{1,2000})",
+    re.IGNORECASE,
+)
 URL = re.compile(r"(?P<scheme>https?://|www\.)(?P<host>[^\s<>\"/?#]{0,300})(?P<rest>[^\s<>\"]{0,4000})", re.IGNORECASE)
 LINK_WORD = re.compile(r"token|reset|verify|magic|senha|redefinir|\bcode=[A-Za-z0-9_-]{16}", re.IGNORECASE)
 OPAQUE = re.compile(r"[A-Za-z0-9_-]{16,}")
@@ -81,6 +98,13 @@ def fold(text: str) -> str:
     return text.lower() if text.isascii() else "".join(map(fold_char, text))
 
 
+def shaped_secrets(text: str):
+    for pattern in (ASSIGNMENT, USERINFO, WEBHOOK):
+        for found in pattern.finditer(text):
+            if not found["secret"].startswith(REDACTED):
+                yield found.span("secret")
+
+
 def link_secrets(text: str):
     for url in URL.finditer(text):
         rest = url["rest"]
@@ -130,7 +154,7 @@ def redact(text: str) -> str:
     composed = UNSEEN.sub("", unicodedata.normalize("NFC", text))
     folded = fold(composed)
     spans = [found.span() for found in SHAPES.finditer(composed)]
-    spans += [*link_secrets(composed), *login_codes(composed, folded), *passwords(folded)]
+    spans += [*shaped_secrets(composed), *link_secrets(composed), *login_codes(composed, folded), *passwords(folded)]
     if not spans:
         return text
     merged: list[list[int]] = []

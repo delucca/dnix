@@ -90,6 +90,79 @@ class Filter(unittest.TestCase):
             with self.subTest(text=text):
                 self.assert_redacted(text, expected)
 
+    def test_assignments(self):
+        for text, expected in (
+            ("API_KEY=abcdefgh", "API_KEY=[redacted]"),
+            ("export SERVICE_TOKEN=qwertyuiop e roda", "export SERVICE_TOKEN=[redacted] e roda"),
+            ('CLIENT_SECRET = "duas palavras" ok', "CLIENT_SECRET = [redacted] ok"),
+            ("SIGNING_SECRET='duas palavras'", "SIGNING_SECRET=[redacted]"),
+            # A second pass must not read the marker as the secret and take what follows it.
+            ('APP_SECRET="duas palavras",ok', "APP_SECRET=[redacted],ok"),
+            ('APP_KEY="sem fim', "APP_KEY=[redacted] fim"),
+            ("`MY_KEY=abcdefgh` no .env", "`MY_KEY=[redacted]` no .env"),
+            ("ROOT_PASSWORD=melancia", "ROOT_PASSWORD=[redacted]"),
+            ("my_API_KEY=abcdefgh", "my_API_KEY=[redacted]"),
+        ):
+            with self.subTest(text=text):
+                self.assert_redacted(text, expected)
+
+    def test_the_password_of_an_address(self):
+        for text, expected in (
+            ("postgres://app:melancia@db.example.org:5432/x", "postgres://app:[redacted]@db.example.org:5432/x"),
+            ("redis://:abacaxi@cache:6379", "redis://:[redacted]@cache:6379"),
+            ("jdbc:mysql://root:pe@ra@db/x", "jdbc:mysql://root:[redacted]@db/x"),
+            ("DATABASE_URL=amqp://u:caju@mq", "DATABASE_URL=amqp://u:[redacted]@mq"),
+        ):
+            with self.subTest(text=text):
+                self.assert_redacted(text, expected)
+
+    def test_webhooks(self):
+        for text, expected in (
+            (
+                "posta em https://hooks.slack.com/services/T0AAA/B0BBB/abcdefghij ok",
+                "posta em https://hooks.slack.com/[redacted] ok",
+            ),
+            ("hooks.slack.com/triggers/E0A/1/abc", "hooks.slack.com/[redacted]"),
+            (
+                "https://discord.com/api/webhooks/123456789/abcDEF-ghi_jkl",
+                "https://discord.com/api/webhooks/[redacted]",
+            ),
+            ("https://canary.discordapp.com/api/v10/webhooks/1/abc", "https://canary.discordapp.com/api/v10/webhooks/[redacted]"),
+            (
+                "https://acme.webhook.office.com/webhookb2/abc@def/IncomingWebhook/ghi",
+                "https://acme.webhook.office.com/[redacted]",
+            ),
+            ("https://outlook.office.com/webhook/abc/IncomingWebhook/def", "https://outlook.office.com/webhook/[redacted]"),
+            ("https://hooks.zapier.com/hooks/catch/123/abcdef/", "https://hooks.zapier.com/[redacted]"),
+            ("https://hook.eu1.make.com/abcdefgh", "https://hook.eu1.make.com/[redacted]"),
+            ("https://chat.googleapis.com/v1/spaces/AAA/messages?key=a&token=b", "https://chat.googleapis.com/v1/spaces/[redacted]"),
+            ("https://api.telegram.org/bot123456:AAbbCC/sendMessage", "https://api.telegram.org/bot[redacted]"),
+            ("https://maker.ifttt.com/trigger/x/with/key/abc", "https://maker.ifttt.com/trigger/[redacted]"),
+        ):
+            with self.subTest(text=text):
+                self.assert_redacted(text, expected)
+
+    def test_text_that_only_looks_like_the_new_shapes_stays(self):
+        for text in (
+            "KEY=value",
+            "sort_key=created_at",
+            "a API_KEY fica no cofre",
+            "API_KEY= (pergunte ao time)",
+            "if API_TOKEN == None:",
+            "deixa _SECRET= vazio",
+            'API_KEY=""',
+            "ana@example.org",
+            "postgres://db.example.org:5432/app",
+            "ssh://git@example.org/repo.git",
+            "https://example.org:8443/a@b",
+            "https://example.org/sala/12:30@recepcao",
+            "veja https://api.slack.com/messaging/webhooks",
+            "o endereço é hooks.slack.com.",
+            "https://discord.com/channels/123/456",
+        ):
+            with self.subTest(text=text):
+                self.assert_redacted(text, text)
+
     def test_what_stays(self):
         for text in (
             "chego às 1430",
@@ -126,7 +199,8 @@ class Filter(unittest.TestCase):
     def test_hostile_text_does_not_stall(self):
         started = time.monotonic()
         for text in ("senha " * 3000, "a" * 50_000, "1 " * 20_000, "eyJ" + "a" * 50_000, "code 1234 " * 3000,
-                     "http://" * 3000, "-----BEGIN X-----" * 3000, "senha " + " " * 50_000):
+                     "http://" * 3000, "-----BEGIN X-----" * 3000, "senha " + " " * 50_000,
+                     "A_" * 25_000, "_KEY" * 12_000, "a://b:" * 8000, "x://a:" + "@" * 50_000, "hooks.slack.com/" * 3000):
             redact.redact(text)
         self.assertLess(time.monotonic() - started, 30)
 
@@ -136,6 +210,8 @@ class Filter(unittest.TestCase):
             "+1234567;" * 30_000 + "1234;" * 70_000,
             "otp 1234 " * 70_000,
             "a" + "\u3164\u200b" * 300_000,
+            "A_" * 300_000,
+            "a://b:" * 100_000,
         ):
             started = time.monotonic()
             redact.redact(text[:594_000])
