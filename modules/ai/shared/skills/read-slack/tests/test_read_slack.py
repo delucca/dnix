@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -200,9 +201,48 @@ class ReadOnly(unittest.TestCase):
                 s.call(method, channel="C0TEST01")
         self.assertEqual(w["calls"], [])
 
+    def test_client_counts_is_a_read(self):
+        self.assertIn("client.counts", rs.READS)
+
     def test_the_page_refuses_a_write_too(self):
         self.assertIn("reads.includes(method)", rs.API_JS)
         self.assertFalse([m for m in rs.READS if m.startswith(("chat.", "reactions.")) or m.endswith((".mark", ".join", ".invite"))])
+
+
+class Errors(unittest.TestCase):
+    def read(self, error: str, times: int) -> tuple[int, int]:
+        """The exit code and the history calls of a read whose first `times` of them answer `error`."""
+        w = world()
+        tab = FakeTab(w)
+        real, left = tab.api, [times]
+
+        def api(method, params, url):
+            if method == "conversations.history" and left[0]:
+                left[0] -= 1
+                w["calls"].append(method)
+                return {"ok": False, "error": error}
+            return real(method, params, url)
+        tab.api = api
+        out, c = io.StringIO(), Clock()
+        with contextlib.redirect_stdout(out):
+            code = rs.main(["--url", URL, "read", "C0TEST01"], open_tab=lambda cdp: tab, run=no_command, sleep=c.sleep, clock=c)
+        return code, w["calls"].count("conversations.history")
+
+    def test_a_network_or_server_error_is_tried_twice_more(self):
+        for error, times, expected in (("page_error", 2, (0, 3)), ("page_error", 3, (3, 3)),
+                                       ("http_503", 2, (0, 3)), ("http_503", 3, (1, 3))):
+            with self.subTest(error=error, times=times):
+                self.assertEqual(self.read(error, times), expected)
+
+    def test_any_other_error_is_asked_once(self):
+        for error, code in (("ratelimited", 1), ("invalid_auth", 3), ("http_404", 1)):
+            with self.subTest(error=error):
+                self.assertEqual(self.read(error, 1), (code, 1))
+
+    def test_a_page_that_throws_has_a_code_of_its_own(self):
+        tab = object.__new__(rs.WebTab)
+        tab.page = types.SimpleNamespace(call=lambda *a, **k: {"exceptionDetails": {}})
+        self.assertEqual(tab.api("auth.test", {}, URL), {"ok": False, "error": "page_error"})
 
 
 class Reading(unittest.TestCase):
