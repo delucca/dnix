@@ -89,4 +89,4 @@ Removing a file does not remove it from bilbo: use `bilbo forget`. That holds on
 
 ## Checks
 
-`nix build .#checks.aarch64-darwin.whatsapp-export` runs the exporter's tests against a fake wacli, and the built command once.
+`nix build .#checks.aarch64-darwin.whatsapp-export` runs the exporter's tests against a fake wacli, and the built command once. The secret filter's tests are in the [`conversation-export`](../conversation-export/test_redact.py) check.

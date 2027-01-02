@@ -24,6 +24,10 @@ let
     };
   };
   wacli = pkgs.writeShellScriptBin "wacli" "echo ${lib.escapeShellArg message}";
+  source = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [ ./export.py ./test_export.py ../conversation-export/conversation_file.py ../conversation-export/redact.py ];
+  };
 
   eval = settings: (lib.evalModules {
     modules = [
@@ -67,7 +71,7 @@ assert !(holds (eval settings).assertions);
 assert (eval { }).systemd.services == { };
 pkgs.runCommand "whatsapp-export" { nativeBuildInputs = [ pkgs.python3 ]; } ''
   set -euo pipefail
-  python3 -I ${./.}/test_export.py
+  python3 -I ${source}/whatsapp-export/test_export.py
 
   # The command as the unit runs it, but in folders of its own: its python finds the zone with no PYTHONTZPATH.
   mkdir store files

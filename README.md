@@ -51,7 +51,7 @@ The Darwin `nix` module uses `dnix.nix.enable = true`. The guest and node module
 ## Packages and checks
 
 `packages.aarch64-darwin.setup-s3` prepares an offsite backup domain; see the [node README](modules/node/README.md#backups).
-`checks.aarch64-darwin` covers the agent tools, AWS, node helpers, observability, the WhatsApp export and the shell, ssh, desktop, nix and remote-login modules.
+`checks.aarch64-darwin` covers the agent tools, AWS, node helpers, observability, the WhatsApp export and the code it shares with other exports, and the shell, ssh, desktop, nix and remote-login modules.
 These package and check outputs are exported only for `aarch64-darwin`; that does not describe the platform support of every module.
 
 A consumer's checks read the shared AI tree and the Codex skill budget script as `lib.ai.shared` and `lib.ai.codexSkillBudget`, never by a path inside this repository.
